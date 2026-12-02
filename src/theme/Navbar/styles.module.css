@@ -104,6 +104,8 @@
   top: calc(100% + 12px);
   inset-inline-start: 0;
   width: min(300px, calc(100vw - 44px));
+  max-block-size: calc(100dvh - 80px);
+  overflow-y: auto;
   padding: 6px;
   border: 1px solid var(--header-hover);
   border-radius: 24px;
@@ -233,7 +235,9 @@
 
 .navLink[aria-current] {
   background: var(--header-active);
+  box-shadow: inset 0 0 0 1px #9c8d8d;
   color: var(--header-active-text);
+  font-weight: 600;
 }
 
 .utilities {
@@ -253,7 +257,7 @@
   height: 40px;
   margin: 0;
   padding: 0 10px 0 12px;
-  border: 1px solid #766666;
+  border: 1px solid #9c8d8d;
   border-radius: 999px;
   background: #2e2324;
   box-shadow: none;
@@ -263,7 +267,7 @@
 }
 
 .search :global(.DocSearch-Button):hover {
-  border-color: #9c8d8d;
+  border-color: #d4c3c2;
   background: var(--header-hover);
   color: var(--header-text);
 }
@@ -291,15 +295,20 @@
 .search :global(.DocSearch-Button-Key) {
   display: grid;
   place-items: center;
-  width: 17px;
+  min-width: 20px;
+  width: auto;
   height: 18px;
   margin: 0;
-  padding: 0;
+  padding: 0 4px;
   border: 0;
   border-radius: 4px;
   background: var(--header-hover);
   box-shadow: none;
   color: inherit;
+}
+
+.search :global(.DocSearch-Button-Key--ctrl) {
+  min-width: 33px;
 }
 
 .tradeLink {
@@ -474,5 +483,11 @@
   .appsButton {
     width: 40px;
     height: 40px;
+  }
+}
+
+@media print {
+  :global(.navbar.navbar--fixed-top).navbar {
+    display: none;
   }
 }

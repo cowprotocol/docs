@@ -1,6 +1,6 @@
 @font-face {
   font-family: 'Studio Feixen Sans';
-  src: url('/fonts/StudioFeixenSans-Regular.woff2') format('woff2');
+  src: url('../assets/fonts/StudioFeixenSans-Regular.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -8,7 +8,7 @@
 
 @font-face {
   font-family: 'Studio Feixen Sans';
-  src: url('/fonts/StudioFeixenSans-Medium.woff2') format('woff2');
+  src: url('../assets/fonts/StudioFeixenSans-Medium.woff2') format('woff2');
   font-weight: 500;
   font-style: normal;
   font-display: swap;
@@ -16,7 +16,7 @@
 
 @font-face {
   font-family: 'Studio Feixen Sans';
-  src: url('/fonts/StudioFeixenSans-Semibold.woff2') format('woff2');
+  src: url('../assets/fonts/StudioFeixenSans-Semibold.woff2') format('woff2');
   font-weight: 600;
   font-style: normal;
   font-display: swap;
@@ -24,7 +24,7 @@
 
 @font-face {
   font-family: 'Studio Feixen Sans';
-  src: url('/fonts/StudioFeixenSans-Bold.woff2') format('woff2');
+  src: url('../assets/fonts/StudioFeixenSans-Bold.woff2') format('woff2');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -32,7 +32,7 @@
 
 @font-face {
   font-family: 'Inter Variable';
-  src: url('/fonts/Inter-roman.var.woff2') format('woff2');
+  src: url('../assets/fonts/Inter-roman.var.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -40,7 +40,7 @@
 
 @font-face {
   font-family: 'Inter Variable';
-  src: url('/fonts/Inter-italic.var.woff2') format('woff2');
+  src: url('../assets/fonts/Inter-italic.var.woff2') format('woff2');
   font-weight: 100 900;
   font-style: italic;
   font-display: swap;
@@ -89,7 +89,7 @@ html[data-theme='light']:root {
   --ifm-breadcrumb-color-active: #23191A;
   --ifm-breadcrumb-item-background-active: transparent;
   --ifm-blockquote-color: #382E2E;
-  --ifm-blockquote-border-left-color: #23191A;
+  --ifm-blockquote-border-color: #23191A;
   --ifm-table-head-background: #FFEDEC;
   --ifm-table-background: #FFFFFF;
   --ifm-global-shadow-lw: 0 8px 24px rgba(35, 25, 26, 0.06);
@@ -97,6 +97,9 @@ html[data-theme='light']:root {
   --docusaurus-highlighted-code-line-bg: rgba(35, 25, 26, 0.06);
   --docsearch-primary-color: #23191A;
   --docsearch-highlight-color: #23191A;
+  --docsearch-focus-color: #23191A;
+  --docsearch-logo-color: #23191A;
+  --docsearch-background-color: #FFEDEC;
   --docsearch-text-color: #23191A;
   --docsearch-secondary-text-color: #685B5B;
   --docsearch-muted-color: #685B5B;
@@ -111,7 +114,6 @@ html[data-theme='light']:root {
   --docsearch-key-background: #FFEDEC;
   --docsearch-key-color: #504444;
   --docsearch-footer-background: #FFFFFF;
-  --docsearch-footer-shadow: 0 -1px 0 0 #F0DEDE;
   --docsearch-container-background: rgba(35, 25, 26, 0.45);
   --docsearch-border-radius: 12px;
 }
@@ -149,13 +151,16 @@ html[data-theme='dark']:root {
   --ifm-breadcrumb-color-active: #FFF8F7;
   --ifm-breadcrumb-item-background-active: transparent;
   --ifm-blockquote-color: #F4ECEB;
-  --ifm-blockquote-border-left-color: #9C8D8D;
+  --ifm-blockquote-border-color: #9C8D8D;
   --ifm-table-head-background: #23191A;
   --ifm-table-background: #1E1617;
   --ifm-code-background: #2A2021;
   --docusaurus-highlighted-code-line-bg: rgba(255, 248, 247, 0.08);
   --docsearch-primary-color: #FFF8F7;
   --docsearch-highlight-color: #FFF8F7;
+  --docsearch-focus-color: #FFF8F7;
+  --docsearch-logo-color: #FFF8F7;
+  --docsearch-background-color: #23191A;
   --docsearch-text-color: #FFF8F7;
   --docsearch-secondary-text-color: #D4C3C2;
   --docsearch-muted-color: #B8A7A7;
@@ -171,14 +176,21 @@ html[data-theme='dark']:root {
   --docsearch-key-background: #23191A;
   --docsearch-key-color: #D4C3C2;
   --docsearch-footer-background: #1E1617;
-  --docsearch-footer-shadow: inset 0 1px 0 0 #382E2E;
   --docsearch-container-background: rgba(10, 7, 8, 0.72);
   --docsearch-border-radius: 12px;
 }
 
-.DocSearch-Modal {
-  border-radius: 20px;
-  overflow: hidden;
+@media (min-width: 769px) {
+  .DocSearch-Container .DocSearch-Modal {
+    border-radius: 20px;
+    overflow: hidden;
+  }
+}
+
+.DocSearch-Screen-Icon svg,
+.DocSearch-NoResults-Prefill-List svg {
+  color: var(--docsearch-icon-color);
+  stroke: currentColor;
 }
 
 h1,
@@ -209,7 +221,7 @@ h3,
 .markdown a:not([class*='button']):not(.hash-link):not(.card) {
   color: var(--ifm-link-color);
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-color: color-mix(in srgb, currentColor 65%, transparent);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
   transition: color 0.15s ease, text-decoration-color 0.15s ease;
@@ -243,23 +255,39 @@ h3,
 }
 
 .pagination-nav__link,
-.card {
+a.card {
   background: var(--ifm-background-surface-color);
   border-color: var(--cow-border);
   border-radius: 16px;
 }
 
-.pagination-nav__link:hover,
-.card:hover {
+.pagination-nav__link {
   border-color: var(--cow-border-strong);
+}
+
+.pagination-nav__link:hover,
+a.card:hover {
+  border-color: var(--ifm-heading-color);
 }
 
 .theme-admonition {
   background: var(--ifm-background-surface-color);
   color: var(--ifm-color-content);
   border: 1px solid var(--cow-border);
-  border-inline-start-color: var(--ifm-alert-border-color);
+  border-inline-start: var(--ifm-alert-border-left-width) solid var(--ifm-alert-border-color);
   border-radius: 12px;
+}
+
+html[data-theme='light'] .theme-admonition.alert--secondary {
+  --ifm-alert-border-color: #685B5B;
+}
+
+html[data-theme='light'] .theme-admonition.alert--info {
+  --ifm-alert-border-color: #287387;
+}
+
+html[data-theme='light'] .theme-admonition.alert--warning {
+  --ifm-alert-border-color: #8A5B00;
 }
 
 .theme-admonition [class*='admonitionHeading'] {
@@ -278,22 +306,27 @@ h3,
 }
 
 .markdown .theme-code-block pre {
-  /* Prism sets the background color inline. */
-  background-color: var(--cow-code-bg) !important;
   border-radius: inherit;
 }
 
-.theme-code-block button:has(> [class*='copyButtonIcons']) {
+.theme-code-block [class*='buttonGroup'] button {
   background: var(--cow-code-bg);
   border-color: var(--cow-border-strong);
+  color: var(--ifm-color-content);
 }
 
-.markdown .theme-code-block:is(:hover, :focus-within) button:has(> [class*='copyButtonIcons']) {
-  opacity: 0.75;
-}
-
-.markdown .theme-code-block button:has(> [class*='copyButtonIcons']):is(:hover, :focus) {
+.markdown .theme-code-block:is(:hover, :focus-within) [class*='buttonGroup'] button {
   opacity: 1;
+}
+
+html[data-theme='light'] .theme-code-block [class*='copyButtonSuccessIcon'] {
+  color: #298338;
+}
+
+@media (hover: none) {
+  .markdown .theme-code-block [class*='buttonGroup'] button {
+    opacity: 1;
+  }
 }
 
 .markdown table {

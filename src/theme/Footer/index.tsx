@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react'
+import React, { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import Link from '@docusaurus/Link'
 import ArrowIcon from '@site/static/img/cowfi/arrow-right-circular.svg'
 import CowDaoLogo from '@site/static/img/cowfi/logo-cowdao.svg'
@@ -10,25 +10,32 @@ import styles from './styles.module.css'
 export default function Footer() {
   const [isExpanded, setIsExpanded] = useState(true)
   const footerRef = useRef<HTMLElement>(null)
-  const scrollOnExpand = useRef(false)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const expandAction = useRef<'scroll' | 'focus' | null>(null)
   const contentId = useId()
 
   useEffect(() => {
-    if (isExpanded && scrollOnExpand.current) {
-      scrollOnExpand.current = false
-      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      footerRef.current?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'end' })
+    if (!isExpanded || !expandAction.current) {
+      return
     }
+    const action = expandAction.current
+    expandAction.current = null
+    if (action === 'focus') {
+      contentRef.current?.querySelector<HTMLAnchorElement>('a[href]')?.focus()
+      return
+    }
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    footerRef.current?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'end' })
   }, [isExpanded])
 
-  function toggleFooter() {
-    scrollOnExpand.current = !isExpanded
+  function toggleFooter(event: MouseEvent<HTMLButtonElement>) {
+    expandAction.current = !isExpanded ? (event.detail === 0 ? 'focus' : 'scroll') : null
     setIsExpanded(!isExpanded)
   }
 
   return (
     <footer className={styles.footer} data-expanded={isExpanded} ref={footerRef}>
-      <div id={contentId} hidden={!isExpanded}>
+      <div id={contentId} ref={contentRef} hidden={!isExpanded}>
         <div className={styles.content}>
           <div className={styles.descriptionSection}>
             <CowDaoLogo className={styles.daoLogo} role="img" aria-label="CoW DAO" focusable="false" />

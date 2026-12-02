@@ -1,4 +1,7 @@
  .card {
+   --ifm-heading-color: #1b1b1b;
+   --ifm-link-color: #1f5aa6;
+   --ifm-link-hover-color: #b94724;
    width: min(640px, 100%);
    margin: 0;
    background: #ffffff;

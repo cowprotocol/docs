@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState, type KeyboardEvent } from 'r
 import clsx from 'clsx'
 import Link from '@docusaurus/Link'
 import { useLocation } from '@docusaurus/router'
+import useRouteContext from '@docusaurus/useRouteContext'
 import { ThemeClassNames } from '@docusaurus/theme-common'
 import { useNavbarMobileSidebar, useNavbarSecondaryMenu } from '@docusaurus/theme-common/internal'
 import SearchBar from '@theme/SearchBar'
@@ -32,24 +33,72 @@ const apps = [
 ]
 
 const navigationItems = [
-  { label: 'Protocol', to: '/cow-protocol', section: '/cow-protocol' },
-  { label: 'Concepts', to: '/category/concepts', section: '/cow-protocol/concepts' },
-  { label: 'Tutorials', to: '/category/tutorials', section: '/cow-protocol/tutorials' },
-  { label: 'Reference', to: '/category/technical-reference', section: '/cow-protocol/reference' },
-  { label: 'Governance', to: '/governance', section: '/governance' },
+  {
+    label: 'Protocol',
+    to: '/cow-protocol',
+    section: '/cow-protocol',
+    categories: ['/category/integrate'],
+  },
+  {
+    label: 'Concepts',
+    to: '/category/concepts',
+    section: '/cow-protocol/concepts',
+    categories: [
+      '/category/benefits',
+      '/category/flash-loans',
+      '/category/how-it-works',
+      '/category/introduction',
+      '/category/order-types',
+    ],
+  },
+  {
+    label: 'Tutorials',
+    to: '/category/tutorials',
+    section: '/cow-protocol/tutorials',
+    categories: ['/category/solver'],
+  },
+  {
+    label: 'Reference',
+    to: '/category/technical-reference',
+    section: '/cow-protocol/reference',
+    categories: [
+      '/category/apis',
+      '/category/contracts',
+      '/category/core',
+      '/category/programmatic',
+      '/category/sdks',
+    ],
+  },
+  {
+    label: 'Governance',
+    to: '/governance',
+    section: '/governance',
+    categories: [],
+  },
 ]
 
 function matchesSection(pathname: string, section: string) {
   return pathname === section || pathname.startsWith(`${section}/`)
 }
 
-function NavigationLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+function NavigationLinks({
+  pathname,
+  isDocsRoute,
+  onNavigate,
+}: {
+  pathname: string
+  isDocsRoute: boolean
+  onNavigate?: () => void
+}) {
   const path = pathname.replace(/\/$/, '')
-  // Let the more specific sections override the broader Protocol match.
-  const activeItem = navigationItems.reduce<string | undefined>(
-    (active, { to, section }) => (path === to || matchesSection(path, section) ? to : active),
-    undefined,
-  )
+  // Only match docs routes so 404s under a section stay consistent with static /404.html SSR.
+  const activeItem = isDocsRoute
+    ? navigationItems.reduce<string | undefined>(
+        (active, { to, section, categories }) =>
+          path === to || matchesSection(path, section) || categories.includes(path) ? to : active,
+        undefined,
+      )
+    : undefined
 
   return navigationItems.map(({ label, to }) => (
     <Link
@@ -145,13 +194,15 @@ function AppsSwitcher() {
       ref={container}
       onKeyDown={handleMenuKeys}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
+        // Ignore null relatedTarget (WebKit button clicks); pointerdown handles outside clicks.
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
           setOpen(false)
         }
       }}
     >
       <button
         type="button"
+        tabIndex={0}
         className={clsx(styles.iconButton, styles.appsButton)}
         ref={trigger}
         aria-label="CoW apps"
@@ -212,11 +263,13 @@ function TradeLink() {
 function MobileDrawer({
   id,
   pathname,
+  isDocsRoute,
   shown,
   close,
 }: {
   id: string
   pathname: string
+  isDocsRoute: boolean
   shown: boolean
   close: () => void
 }) {
@@ -284,7 +337,7 @@ function MobileDrawer({
         {shown && (
           <div className={styles.drawerContent}>
             <nav className={styles.drawerLinks} aria-label="Documentation sections">
-              <NavigationLinks pathname={pathname} onNavigate={close} />
+              <NavigationLinks pathname={pathname} isDocsRoute={isDocsRoute} onNavigate={close} />
             </nav>
             {docsMenu && (
               <nav className={clsx('menu', styles.docsMenu)} aria-label="Documentation pages">
@@ -303,7 +356,10 @@ function MobileDrawer({
 
 export default function Navbar() {
   const location = useLocation()
+  const routeContext = useRouteContext()
+  const isDocsRoute = routeContext.plugin.name === 'docusaurus-plugin-content-docs'
   const previousLocation = useRef(location)
+  const mobileToggleRef = useRef<HTMLButtonElement>(null)
   const { shown, toggle } = useNavbarMobileSidebar()
   const drawerId = useId()
 
@@ -326,7 +382,7 @@ export default function Navbar() {
           <AppsSwitcher key={location.pathname} />
           <Brand />
           <div className={styles.desktopLinks}>
-            <NavigationLinks pathname={location.pathname} />
+            <NavigationLinks pathname={location.pathname} isDocsRoute={isDocsRoute} />
           </div>
           <div className={styles.utilities}>
             <div className={styles.search}>
@@ -347,12 +403,19 @@ export default function Navbar() {
             </div>
             <button
               type="button"
+              ref={mobileToggleRef}
               className={clsx(styles.iconButton, styles.mobileToggle)}
               aria-label="Toggle navigation menu"
               aria-haspopup="dialog"
               aria-controls={drawerId}
               aria-expanded={shown}
-              onClick={toggle}
+              onClick={() => {
+                if (!shown) {
+                  // WebKit does not focus buttons on click; establish a return target for dialog close.
+                  mobileToggleRef.current?.focus({ preventScroll: true })
+                }
+                toggle()
+              }}
             >
               {shown ? (
                 <CloseIcon aria-hidden="true" focusable="false" />
@@ -363,7 +426,13 @@ export default function Navbar() {
           </div>
         </div>
       </nav>
-      <MobileDrawer id={drawerId} pathname={location.pathname} shown={shown} close={toggle} />
+      <MobileDrawer
+        id={drawerId}
+        pathname={location.pathname}
+        isDocsRoute={isDocsRoute}
+        shown={shown}
+        close={toggle}
+      />
     </>
   )
 }
