@@ -8,14 +8,14 @@
   align-items: center;
   gap: 6px;
   padding: 6px 14px;
-  border: 1px solid var(--cow-border-strong);
+  border: 1px solid var(--cow-border);
   border-radius: 999px;
-  background: var(--cow-bg-subtle);
+  background: var(--ifm-background-surface-color);
   color: var(--ai-trigger-color, var(--ifm-heading-color));
   font-family: inherit;
   font-size: 0.85rem;
   cursor: pointer;
-  transition: border-color 0.15s, color 0.15s;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
 }
 
 :global(html[data-theme='dark']) .trigger {
@@ -23,8 +23,9 @@
 }
 
 .trigger:hover {
-  border-color: var(--ifm-link-color);
-  color: var(--ifm-link-color);
+  border-color: var(--cow-border-strong);
+  background: var(--cow-bg-subtle);
+  color: var(--ifm-heading-color);
 }
 
 .trigger:focus-visible,
@@ -59,7 +60,8 @@
   padding: 6px;
   border: 1px solid var(--cow-border);
   border-radius: 16px;
-  background: var(--ifm-background-color);
+  background: var(--ifm-background-surface-color);
+  box-shadow: var(--ifm-global-shadow-lw);
 }
 
 .item {
@@ -81,8 +83,8 @@
 }
 
 .item:hover {
-  background: var(--ifm-background-surface-color);
-  color: var(--ifm-color-emphasis-900);
+  background: var(--cow-bg-subtle);
+  color: var(--ifm-heading-color);
   text-decoration: none;
 }
 

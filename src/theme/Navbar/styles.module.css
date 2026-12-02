@@ -12,7 +12,7 @@
   width: 100%;
   height: var(--ifm-navbar-height, 76px);
   padding: 10px 16px;
-  background: transparent;
+  background: linear-gradient(to bottom, var(--cow-bg) 0%, var(--cow-bg) 52%, transparent 100%);
   box-shadow: none;
   pointer-events: none;
 }
@@ -22,8 +22,8 @@
   --header-surface: #23191a;
   --header-hover: #382e2e;
   --header-text: #fff8f7;
-  --header-active: rgba(249, 150, 238, 0.18);
-  --header-active-text: #fccaf2;
+  --header-active: #504444;
+  --header-active-text: #ffffff;
   --header-font: var(--cow-font-display, 'Studio Feixen Sans', sans-serif);
 }
 
