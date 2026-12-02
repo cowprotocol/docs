@@ -8,7 +8,51 @@ import rehypeKatex from 'rehype-katex'
 const config: Config = {
   title: 'CoW Protocol Documentation',
   tagline: 'The leading intents-based DEX aggregation protocol',
-  favicon: 'img/favicon.png',
+  headTags: [
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'icon',
+        type: 'image/png',
+        href: '/img/favicon-light-mode.png',
+        media: '(prefers-color-scheme: light)',
+      },
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'icon',
+        type: 'image/png',
+        href: '/img/favicon-dark-mode.png',
+        media: '(prefers-color-scheme: dark)',
+      },
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'icon',
+        type: 'image/png',
+        href: '/img/favicon-light-mode.png',
+        media: '(prefers-color-scheme: no-preference)',
+      },
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'apple-touch-icon',
+        sizes: '180x180',
+        href: '/img/apple-touch-icon.png',
+      },
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'mask-icon',
+        href: '/img/safari-pinned-tab.svg',
+        color: '#23191A',
+      },
+    },
+  ],
 
   // Set the production url of your site here
   url: 'https://docs.cow.fi',

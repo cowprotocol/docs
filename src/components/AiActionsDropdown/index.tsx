@@ -100,8 +100,9 @@ export default function AiActionsDropdown() {
   return (
     <div className={styles.wrapper} ref={ref}>
       <button className={styles.trigger} onClick={() => setOpen(!open)} aria-label="LLM Ready">
-        <svg className={styles.triggerIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M7 17L17 7M17 7H8M17 7v9" />
+        <svg className={styles.triggerIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M10 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2 2-6Z" />
+          <path d="M20 2v6m-3-3h6" />
         </svg>
         <strong>Use with LLM</strong>
         <svg className={`${styles.chevron} ${open ? styles.chevronOpen : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">

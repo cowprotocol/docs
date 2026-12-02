@@ -8,23 +8,29 @@
   align-items: center;
   gap: 6px;
   padding: 6px 14px;
-  border: none;
-  border-radius: 8px;
-  background: #052B65;
-  color: #fff;
+  border: 1px solid var(--cow-border-strong);
+  border-radius: 999px;
+  background: var(--cow-bg-subtle);
+  color: var(--ai-trigger-color, var(--ifm-heading-color));
+  font-family: inherit;
   font-size: 0.85rem;
   cursor: pointer;
-  transition: opacity 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, color 0.15s;
 }
 
 :global(html[data-theme='dark']) .trigger {
-  background: #CAE9FF;
-  color: #052B65;
+  --ai-trigger-color: #FFF8F7;
 }
 
 .trigger:hover {
-  opacity: 0.9;
-  box-shadow: var(--ifm-global-shadow-lw);
+  border-color: var(--ifm-link-color);
+  color: var(--ifm-link-color);
+}
+
+.trigger:focus-visible,
+.item:focus-visible {
+  outline: 2px solid var(--ifm-link-color);
+  outline-offset: 2px;
 }
 
 .triggerIcon {
@@ -51,10 +57,9 @@
   z-index: 100;
   min-width: 260px;
   padding: 6px;
-  border: 1px solid var(--ifm-color-emphasis-200);
-  border-radius: 10px;
+  border: 1px solid var(--cow-border);
+  border-radius: 16px;
   background: var(--ifm-background-color);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
 
 .item {
@@ -67,7 +72,9 @@
   border-radius: 8px;
   background: none;
   color: var(--ifm-color-emphasis-800);
+  font-family: inherit;
   font-size: 0.85rem;
+  text-align: start;
   text-decoration: none;
   cursor: pointer;
   transition: background 0.12s;
