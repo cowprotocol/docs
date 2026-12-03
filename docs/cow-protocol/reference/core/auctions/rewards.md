@@ -117,7 +117,10 @@ The metric is computed in three steps.
 In each auction, solver $$i$$ has a local consistency budget
 
 $$
-\textrm{localConsistencyBudget}_i = \max(\beta \cdot \textrm{protocolFee}^{\textrm{in time}}_i - \max(\textrm{totalScore} - \textrm{referenceScore}_i, 0), 0),
+\begin{aligned}
+\textrm{localConsistencyBudget}_i = \max(&\beta \cdot \textrm{protocolFee}^{\textrm{in time}}_i \\
+&- \max(\textrm{totalScore} - \textrm{referenceScore}_i, 0), 0),
+\end{aligned}
 $$
 
 where $$\textrm{protocolFee}^{\textrm{in time}}_i$$ is the protocol fee (excluding partner fees) earned from the solutions that solver $$i$$ settled onchain within the auction deadline.
