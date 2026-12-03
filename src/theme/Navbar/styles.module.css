@@ -277,7 +277,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  min-width: 0;
+  min-width: auto;
 }
 
 .search :global(.DocSearch-Search-Icon) {
@@ -295,20 +295,30 @@
 .search :global(.DocSearch-Button-Key) {
   display: grid;
   place-items: center;
+  width: 20px;
   min-width: 20px;
-  width: auto;
-  height: 18px;
+  height: 20px;
   margin: 0;
-  padding: 0 4px;
-  border: 0;
-  border-radius: 4px;
-  background: var(--header-hover);
+  padding: 0;
+  border: 1px solid rgba(255, 248, 247, 0.16);
+  border-radius: 5px;
+  background: rgba(255, 248, 247, 0.1);
   box-shadow: none;
   color: inherit;
 }
 
+.search :global(.DocSearch-Button-Key:first-child) {
+  margin-right: 0;
+}
+
 .search :global(.DocSearch-Button-Key--ctrl) {
+  width: 33px;
   min-width: 33px;
+}
+
+.search :global(.DocSearch-Button):hover :global(.DocSearch-Button-Key) {
+  border-color: rgba(255, 248, 247, 0.28);
+  background: rgba(255, 248, 247, 0.16);
 }
 
 .tradeLink {
@@ -428,7 +438,7 @@
   height: 48px;
 }
 
-@media (max-width: 1240px) {
+@media (max-width: 1340px) {
   .search :global(.DocSearch-Button) {
     justify-content: center;
     width: 40px;
@@ -441,27 +451,47 @@
   }
 }
 
-@media (min-width: 997px) and (max-width: 1240px) {
+@media (min-width: 997px) and (max-width: 1340px) {
   .bar {
-    --desktop-gap: clamp(4px, calc(2.5vw - 21px), 6px);
+    --desktop-gap: clamp(4px, calc(1.5vw - 11px), 6px);
 
     gap: var(--desktop-gap);
   }
 
   .desktopLinks {
-    --nav-link-padding: clamp(3px, calc(4.5vw - 42px), 14px);
+    --nav-link-padding: clamp(8px, calc(3vw - 24px), 14px);
 
-    gap: 1px;
-    margin-inline-start: 2px;
+    gap: 2px;
+    margin-inline-start: clamp(4px, calc(2vw - 16px), 12px);
   }
 
   .desktopUtilities,
   .utilities {
     gap: var(--desktop-gap);
   }
+}
+
+@media (min-width: 997px) and (max-width: 1120px) {
+  .brandWordmark {
+    height: 22px;
+  }
+
+  .navLink {
+    padding: 7px 6px;
+    font-size: 13.5px;
+  }
+
+  .iconButton,
+  .search :global(.DocSearch-Button) {
+    width: 34px;
+    height: 34px;
+  }
 
   .desktopUtilities .tradeLink {
-    padding-inline: clamp(10px, calc(5vw - 40px), 16px);
+    height: 38px;
+    gap: 5px;
+    padding-inline: 11px;
+    font-size: 13.5px;
   }
 }
 
