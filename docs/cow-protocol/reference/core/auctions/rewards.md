@@ -107,43 +107,43 @@ $$
 
 where the sum runs over all solvers. The core team has a mandate to adapt this metric when they see fit; every change will be announced in advance on the [CoW Protocol forum](https://forum.cow.fi).
 
-**Current metric: local payments from the budget of each executed order.**
-Since the accounting period starting on November 24, 2026, the consistency reward for bidding on an order is paid from the budget that this order itself contributed, as proposed in [this forum post](https://forum.cow.fi/t/proposal-for-consistency-rewards-v2-2/3809).
+**Current metric: local payments from the consistency budget of each executed order.**
+Since the accounting period starting on November 24, 2026, each solver's share of the consistency budget is proportional to its local payments, which are paid from the consistency budgets that the executed orders themselves contributed, as proposed in [this forum post](https://forum.cow.fi/t/proposal-for-consistency-rewards-v2-2/3809).
 This replaces an earlier metric that gave every executed fill-or-kill market order the same weight, independent of the protocol fee the order paid.
 
 The metric is computed in three steps.
 
-**1. Local budget per auction and solver.**
-In each auction, solver $$i$$ has a local budget
+**1. Local consistency budget per auction and solver.**
+In each auction, solver $$i$$ has a local consistency budget
 
 $$
-\textrm{localBudget}_i = \max(\beta \cdot \textrm{protocolFee}^{\textrm{in time}}_i - \max(\textrm{totalScore} - \textrm{referenceScore}_i, 0), 0),
+\textrm{localConsistencyBudget}_i = \max(\beta \cdot \textrm{protocolFee}^{\textrm{in time}}_i - \max(\textrm{totalScore} - \textrm{referenceScore}_i, 0), 0),
 $$
 
 where $$\textrm{protocolFee}^{\textrm{in time}}_i$$ is the protocol fee (excluding partner fees) earned from the solutions that solver $$i$$ settled onchain within the auction deadline.
 The term that is subtracted is the performance reward solver $$i$$ would have received, before capping, had all of its winning solutions settled in time.
 
-If all winning solutions of solver $$i$$ settle in time, the local budget is equal to solver $$i$$'s contribution to the consistency budget in that auction.
-If some of them do not, the reward the solver lost and the penalty it paid are not part of the local budget.
-A failed settlement therefore does not increase the budget of the solver's other orders in the same auction, on which the solver is itself a bidder.
+If all winning solutions of solver $$i$$ settle in time, the local consistency budget is equal to solver $$i$$'s contribution to the consistency budget in that auction.
+If some of them do not, neither the performance reward that is not paid nor the penalty is added to the local consistency budget.
+A failed settlement therefore does not increase the consistency budget of the solver's other orders in the same auction, on which the solver is itself a bidder.
 
-**2. Budget per order.**
-The local budget is split among the orders that solver $$i$$ settled in time in that auction, in proportion to their protocol fees:
+**2. Consistency budget per order.**
+The local consistency budget is split among the orders that solver $$i$$ settled in time in that auction, in proportion to their protocol fees:
 
 $$
-\textrm{orderBudget}(o) = \textrm{localBudget}_i \cdot \frac{\textrm{protocolFee}(o)}{\sum_{o'} \textrm{protocolFee}(o')},
+\textrm{orderConsistencyBudget}(o) = \textrm{localConsistencyBudget}_i \cdot \frac{\textrm{protocolFee}(o)}{\sum_{o'} \textrm{protocolFee}(o')},
 $$
 
 where $$\textrm{protocolFee}(o)$$ is the protocol fee (excluding partner fees) earned from order $$o$$ and the sum runs over all orders settled in time by solver $$i$$ in that auction.
-An order that does not pay a protocol fee has no budget.
+An order that does not pay a protocol fee has no consistency budget.
 
 **3. Local payments per order.**
 A solver bids on an order if it submits a solution containing that order.
-The budget of an executed order is split among all solvers that bid on the order in the auction in which it was executed, including the winner, in proportion to their settlement success rate multiplied by the surplus they proposed.
+The consistency budget of an executed order is split among all solvers that bid on the order in the auction in which it was executed, including the winner, in proportion to their settlement success rate multiplied by the surplus they proposed.
 The local payment to solver $$j$$ for order $$o$$ is
 
 $$
-\textrm{localPayment}_j(o) = \textrm{orderBudget}(o) \cdot \frac{\textrm{successRate}_j \cdot \textrm{surplus}_j(o)}{\sum_{k} \textrm{successRate}_k \cdot \textrm{surplus}_k(o)},
+\textrm{localPayment}_j(o) = \textrm{orderConsistencyBudget}(o) \cdot \frac{\textrm{successRate}_j \cdot \textrm{surplus}_j(o)}{\sum_{k} \textrm{successRate}_k \cdot \textrm{surplus}_k(o)},
 $$
 
 where $$\textrm{surplus}_j(o)$$ is the largest surplus that any of solver $$j$$'s solutions proposed for order $$o$$ in that auction (the difference between the proposed execution amounts and the order's limit amounts), and the sum runs over all solvers that bid on the order.
@@ -170,17 +170,17 @@ $$
 where the sum runs over all executions of orders in the period.
 All executed orders are in scope, including out-of-market limit orders and partially fillable orders.
 
-The local payments of all solvers add up to less than the consistency budget if settlements failed during the period.
-The remainder comes from penalties, from performance rewards that were not paid because a solution did not settle in time, and from the upper cap of solutions settled after the deadline.
-Since consistency rewards are proportional to local payments, this remainder is distributed in proportion to local payments as well.
+The local payments of all solvers in an accounting period can add up to less than the consistency budget of that period.
+The remainder comes from penalties, from performance rewards that were not paid because a solution did not settle in time, from $$\beta$$ times the protocol fee of solutions that settled onchain only after the auction deadline, and from orders for which no local payment is made.
+It is distributed by scaling the local payments of an accounting period with a common factor such that the consistency rewards add up to the consistency budget of that period.
 
 For example, suppose solver 1 wins an auction on Ethereum mainnet with a single order and settles it in time.
 The order pays a protocol fee of 0.01 ETH, so the upper cap is 0.005 ETH.
 The difference between the total score and the reference score is 0.002 ETH, which is paid as performance reward.
-The local budget is the remaining 0.003 ETH, and it is the budget of that order.
+The local consistency budget is the remaining 0.003 ETH, and it is the consistency budget of that order.
 Solvers 1 and 2 bid on the order with proposed surplus of 0.006 ETH and 0.004 ETH, and have success rates of 0.8 and 0.6 in the accounting period.
-Their weights are 0.0048 and 0.0024, so they receive 2/3 and 1/3 of the order's budget: local payments of 0.002 ETH and 0.001 ETH, respectively.
-Had the difference between the total score and the reference score been 0.005 ETH or more, the performance reward would have been at its cap and the order would have had no budget.
+Their weights are 0.0048 and 0.0024, so they receive 2/3 and 1/3 of the order's consistency budget: local payments of 0.002 ETH and 0.001 ETH, respectively.
+Had the difference between the total score and the reference score been 0.005 ETH or more, the performance reward would have been at its cap and the order would have had no consistency budget.
 
 ### Buffer accounting
 
