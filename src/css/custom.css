@@ -193,6 +193,15 @@ html[data-theme='dark']:root {
   stroke: currentColor;
 }
 
+@media (min-width: 997px) {
+  .theme-layout-main.main-wrapper {
+    width: 100%;
+    max-width: 1792px;
+    margin-inline: auto;
+    padding-inline: 16px;
+  }
+}
+
 h1,
 .markdown h1 {
   font-size: 2.25rem;
