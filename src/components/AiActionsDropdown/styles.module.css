@@ -8,23 +8,30 @@
   align-items: center;
   gap: 6px;
   padding: 6px 14px;
-  border: none;
-  border-radius: 8px;
-  background: #052B65;
-  color: #fff;
+  border: 1px solid var(--cow-border);
+  border-radius: 999px;
+  background: var(--ifm-background-surface-color);
+  color: var(--ai-trigger-color, var(--ifm-heading-color));
+  font-family: inherit;
   font-size: 0.85rem;
   cursor: pointer;
-  transition: opacity 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
 }
 
 :global(html[data-theme='dark']) .trigger {
-  background: #CAE9FF;
-  color: #052B65;
+  --ai-trigger-color: #FFF8F7;
 }
 
 .trigger:hover {
-  opacity: 0.9;
-  box-shadow: var(--ifm-global-shadow-lw);
+  border-color: var(--cow-border-strong);
+  background: var(--cow-bg-subtle);
+  color: var(--ifm-heading-color);
+}
+
+.trigger:focus-visible,
+.item:focus-visible {
+  outline: 2px solid var(--ifm-link-color);
+  outline-offset: 2px;
 }
 
 .triggerIcon {
@@ -51,10 +58,10 @@
   z-index: 100;
   min-width: 260px;
   padding: 6px;
-  border: 1px solid var(--ifm-color-emphasis-200);
-  border-radius: 10px;
-  background: var(--ifm-background-color);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--cow-border);
+  border-radius: 16px;
+  background: var(--ifm-background-surface-color);
+  box-shadow: var(--ifm-global-shadow-lw);
 }
 
 .item {
@@ -66,16 +73,18 @@
   border: none;
   border-radius: 8px;
   background: none;
-  color: var(--ifm-color-emphasis-800);
+  color: var(--ifm-color-content);
+  font-family: inherit;
   font-size: 0.85rem;
+  text-align: start;
   text-decoration: none;
   cursor: pointer;
   transition: background 0.12s;
 }
 
 .item:hover {
-  background: var(--ifm-background-surface-color);
-  color: var(--ifm-color-emphasis-900);
+  background: var(--cow-bg-subtle);
+  color: var(--ifm-heading-color);
   text-decoration: none;
 }
 
@@ -99,10 +108,34 @@
 
 .itemDesc {
   font-size: 0.75rem;
-  color: var(--ifm-color-emphasis-700);
+  color: var(--ifm-color-content-secondary);
   line-height: 1.3;
 }
 
 .copied .itemLabel {
-  color: #16a34a;
+  color: #157339;
+}
+
+:global(html[data-theme='dark']) .copied .itemLabel {
+  color: #4ade80;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger,
+  .chevron,
+  .item {
+    transition: none;
+  }
 }

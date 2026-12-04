@@ -1,20 +1,112 @@
-import { themes as prismThemes } from 'prism-react-renderer'
+import { themes as prismThemes, type PrismTheme } from 'prism-react-renderer'
 import type { Config } from '@docusaurus/types'
 import type * as Preset from '@docusaurus/preset-classic'
 
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 
+const baseUrl = '/'
+const withBaseUrl = (assetPath: string) => `${baseUrl}${assetPath.replace(/^\/+/, '')}`
+
+const cowLightPrismTheme: PrismTheme = {
+  plain: {
+    ...prismThemes.github.plain,
+    backgroundColor: '#FFFFFF',
+  },
+  styles: [
+    ...prismThemes.github.styles,
+    {
+      types: ['comment', 'prolog', 'doctype', 'cdata'],
+      style: { color: '#6E6A61', fontStyle: 'italic' },
+    },
+    {
+      types: ['string', 'attr-value'],
+      style: { color: '#A9224C' },
+    },
+    {
+      types: [
+        'entity',
+        'url',
+        'symbol',
+        'number',
+        'boolean',
+        'variable',
+        'constant',
+        'property',
+        'regex',
+        'inserted',
+      ],
+      style: { color: '#0D6768' },
+    },
+    {
+      types: ['atrule', 'keyword', 'attr-name', 'selector'],
+      style: { color: '#006884' },
+    },
+    {
+      types: ['function', 'deleted', 'tag'],
+      style: { color: '#A22633' },
+    },
+  ],
+}
+
+const cowDarkPrismTheme: PrismTheme = {
+  plain: {
+    ...prismThemes.dracula.plain,
+    backgroundColor: '#1E1617',
+  },
+  styles: [
+    ...prismThemes.dracula.styles,
+    {
+      types: ['comment'],
+      style: { color: '#8797CA' },
+    },
+  ],
+}
+
 const config: Config = {
   title: 'CoW Protocol Documentation',
   tagline: 'The leading intents-based DEX aggregation protocol',
-  favicon: 'img/favicon.png',
+  headTags: [
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'icon',
+        type: 'image/png',
+        href: withBaseUrl('img/favicon-light-mode.png'),
+      },
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'icon',
+        type: 'image/png',
+        href: withBaseUrl('img/favicon-dark-mode.png'),
+        media: '(prefers-color-scheme: dark)',
+      },
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'apple-touch-icon',
+        sizes: '180x180',
+        href: withBaseUrl('img/apple-touch-icon.png'),
+      },
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'mask-icon',
+        href: withBaseUrl('img/safari-pinned-tab.svg'),
+        color: '#23191A',
+      },
+    },
+  ],
 
   // Set the production url of your site here
   url: 'https://docs.cow.fi',
   // Set the /<baseUrl>/ pathname under which your site is served
   // For GitHub pages deployment, it is often '/<projectName>/'
-  baseUrl: '/',
+  baseUrl,
 
   // GitHub pages deployment config.
   // If you aren't using GitHub pages, you don't need these.
@@ -206,8 +298,8 @@ const config: Config = {
       copyright: `Copyright © ${new Date().getFullYear()} CoW Protocol`,
     },
     prism: {
-      theme: prismThemes.github,
-      darkTheme: prismThemes.dracula,
+      theme: cowLightPrismTheme,
+      darkTheme: cowDarkPrismTheme,
       additionalLanguages: ['solidity', 'json', 'toml'],
     },
     colorMode: {

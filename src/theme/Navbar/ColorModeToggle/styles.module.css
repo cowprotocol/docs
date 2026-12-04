@@ -1,0 +1,47 @@
+.toggle {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(255, 248, 247, 0.78);
+  cursor: pointer;
+}
+
+.toggle:enabled:hover {
+  background: #382e2e;
+  color: #fff8f7;
+}
+
+.toggle:focus-visible {
+  outline: 2px solid #fff8f7;
+  outline-offset: 2px;
+}
+
+.toggle:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.toggle svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Match Docusaurus' pre-hydration theme so the visible action is correct before React loads. */
+.sun,
+:global(html[data-theme='dark']) .moon {
+  display: none;
+}
+
+:global(html[data-theme='dark']) .sun {
+  display: block;
+}
