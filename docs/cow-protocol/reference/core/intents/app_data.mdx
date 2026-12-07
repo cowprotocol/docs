@@ -45,6 +45,8 @@ Avoid all the pain of creating and parsing `appData` by using either the:
 
 If not using the CoW Explorer appData utility or the app-data SDK, make sure to follow the [appData schema](#schema) and upload your file to IPFS before placing orders using the resulting digest.
 
+[Eth-flow](/cow-protocol/reference/contracts/periphery/eth-flow) orders only put the `appData` hash on-chain. Register the full `appData` with the [Order book API](/cow-protocol/reference/apis/orderbook) (`PUT /api/v1/app_data/{appDataHash}`) before placing them, otherwise anything it sets, such as partner fees, hooks or `enableFastPath`, is ignored.
+
 :::
 
 ## Schema
