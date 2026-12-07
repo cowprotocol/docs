@@ -52,7 +52,10 @@ line up:
 
 1. **You opt in.** Set `enableFastPath` in the order's
    [`appData`](/cow-protocol/reference/core/intents/app-data). It is signed with
-   the order, so without it an order is never fast-pathed.
+   the order, so without it an order is never fast-pathed. For an
+   [Eth-flow](/cow-protocol/reference/contracts/periphery/eth-flow) order, only
+   the `appData` hash goes on-chain, so register the full `appData` with
+   `PUT /api/v1/app_data/{appDataHash}` before calling `createOrder`.
 2. **The winning solver settles in time.** The solver that provided the winning
    quote settles the order within the fast-path deadline.
 
@@ -63,13 +66,27 @@ auction.
 
 Fast path only fits orders that are ready to settle the moment they are placed.
 
-- **Market (fill-or-kill) orders.** Partially fillable orders are not fast-pathed.
-- **No pre-signed or smart-contract (ERC-1271) orders.** Pre-signed and ERC-1271
-  orders aren't ready to settle right after placement, so the fast path can't
-  complete before the window closes.
-- **Place it against the fast-path quote you received, unchanged.** An order that
-  doesn't match a fast-path quote, for example one with a different limit price,
-  won't be fast-pathed and settles through the normal auction instead.
+Supported:
+
+- **Market (fill-or-kill) orders** signed with
+  [`EIP-712`](/cow-protocol/reference/core/signing-schemes#eip-712),
+  [`eth_sign`](/cow-protocol/reference/core/signing-schemes#eth_sign) or
+  [`ERC-1271`](/cow-protocol/reference/core/signing-schemes#erc-1271)
+  (smart-contract wallets).
+- **[Eth-flow](/cow-protocol/reference/contracts/periphery/eth-flow) orders**,
+  if their full `appData` is registered (see above).
+
+Not supported:
+
+- **Partially fillable orders.**
+- **[Pre-signed](/cow-protocol/reference/core/signing-schemes#presign) orders.**
+  A pre-signed order isn't ready to settle until its pre-signature is on-chain,
+  so the fast path can't complete before the window closes.
+
+The order also has to match the fast-path quote you received and be placed
+before the quote's `expiration`. An order that doesn't, for example one with a
+different limit price, won't be fast-pathed and settles through the normal
+auction instead.
 
 If an order can't use fast path for any of these reasons, nothing breaks: it just
 settles the normal way, through the auction.

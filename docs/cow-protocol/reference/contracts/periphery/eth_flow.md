@@ -170,6 +170,12 @@ Users _should_ provide a valid `quoteId` when placing an order. This is not enfo
 
 :::
 
+:::caution
+
+The contract only stores the `appData` hash. Register the full `appData` with the [Order book API](/cow-protocol/reference/apis/orderbook) (`PUT /api/v1/app_data/{appDataHash}`) before placing the order, otherwise anything it sets, such as partner fees, hooks or `enableFastPath`, is ignored.
+
+:::
+
 ### `orders`
 
 The Eth-flow contract stores users' intents as a `mapping`:
