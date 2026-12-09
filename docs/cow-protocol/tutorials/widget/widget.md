@@ -371,6 +371,34 @@ createCowSwapWidget(document.getElementById('cowswap-widget'), {
 })
 ```
 
+### RPC URLs
+
+When you pass your own provider (`standaloneMode: false`), the widget still reads chain data through CoW Swap's RPCs. Use `rpcUrls` to replace them with your own RPC, per network:
+
+```typescript
+import { createCowSwapWidget, CowSwapWidgetParams } from '@cowprotocol/widget-lib'
+
+const params: CowSwapWidgetParams = {
+  appCode: 'NAME-OF-YOUR-APP',
+  standaloneMode: false,
+  rpcUrls: {
+    1: 'https://eth.your-rpc.example',
+    42161: 'https://arb.your-rpc.example',
+  },
+}
+
+createCowSwapWidget(document.getElementById('cowswap-widget'), { params, provider: window.ethereum })
+```
+
+- `createCowSwapWidget` and `updateParams` throw if a URL isn't `https`, or if `standaloneMode` isn't explicitly `false`.
+- Networks left out keep CoW Swap's RPCs.
+- When your RPC fails, some reads, including balances, fall back to Reown's RPC (`rpc.walletconnect.org`), except on Ink, Plasma and Robinhood. Other reads have no fallback.
+- If CoW Swap's balance service is down, the widget polls token balances for the active token lists through your RPC, about every 30 seconds.
+- The URLs are sent in the widget iframe URL and may appear in error reports. Use domain-restricted API keys, not secret ones.
+- Changing `rpcUrls` with `updateParams` reloads the widget iframe.
+
+In the [widget configurator](https://widget.cow.fi), set it under Advanced → "RPC URL" (one field per network, dapp mode only).
+
 ## Configuration
 
 ### `CowSwapWidgetParams`
@@ -416,6 +444,7 @@ createCowSwapWidget(document.getElementById('cowswap-widget'), {
 | `disableCustomRecipient`              | `boolean`              | false               | Disables setting a custom recipient for all trading widgets (swap, limit, twap). Note: cross-chain swaps rely on custom recipient functionality, so set `disableCrossChainSwap` to `true` as well if you want the recipient to always equal the order owner.                                                                |
 | `disableWindowOpen`                   | `boolean`              | false               | When `true`, the host page will not use `window.open` to open links requested by the widget.                                                                                                                                                                                                                               |
 | `standaloneMode`                      | `boolean`              | false               | When enabled, the widget uses its own Ethereum provider and the user can connect a wallet from within the widget.                                                                                                                                                                                                          |
+| `rpcUrls`                             | `Partial<Record<TargetChainId, string>>` | ---               | Your own RPC URL per network, used instead of CoW Swap's RPCs. `https` only. Requires `standaloneMode: false`. Networks left out keep CoW Swap's RPCs. See [RPC URLs](#rpc-urls) section for more details.                                                                                                                 |
 | `hideNetworkSelector`                 | `boolean`              | false               | Hides the network selector in the widget UI.                                                                                                                                                                                                                                                                               |
 | `hideLogo`                            | `boolean`              | false               | Hides the logo in the widget.                                                                                                                                                                                                                                                                                              |
 | `hideBridgeInfo`                      | `boolean`              | false               | Hides bridge info in the swap form.                                                                                                                                                                                                                                                                                        |
