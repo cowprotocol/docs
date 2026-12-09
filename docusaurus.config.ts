@@ -10,16 +10,53 @@ import rehypeKatex from 'rehype-katex'
 // builds the neutral alternative into build-neutral/.
 const brandPalette = process.env.DOCS_PALETTE !== 'neutral'
 
+const baseUrl = '/'
+const withBaseUrl = (assetPath: string) => `${baseUrl}${assetPath.replace(/^\/+/, '')}`
+
 const config: Config = {
   title: 'CoW Protocol Documentation',
   tagline: 'Intent-based trading with batch auctions',
-  favicon: 'img/favicon.png',
+  headTags: [
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'icon',
+        type: 'image/png',
+        href: withBaseUrl('img/favicon-light-mode.png'),
+      },
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'icon',
+        type: 'image/png',
+        href: withBaseUrl('img/favicon-dark-mode.png'),
+        media: '(prefers-color-scheme: dark)',
+      },
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'apple-touch-icon',
+        sizes: '180x180',
+        href: withBaseUrl('img/apple-touch-icon.png'),
+      },
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'mask-icon',
+        href: withBaseUrl('img/safari-pinned-tab.svg'),
+        color: '#23191A',
+      },
+    },
+  ],
 
   // Set the production url of your site here
   url: 'https://docs.cow.fi',
   // Set the /<baseUrl>/ pathname under which your site is served
   // For GitHub pages deployment, it is often '/<projectName>/'
-  baseUrl: '/',
+  baseUrl,
 
   // GitHub pages deployment config.
   // If you aren't using GitHub pages, you don't need these.
@@ -166,7 +203,7 @@ const config: Config = {
         { type: 'docSidebar', sidebarId: 'reference', label: 'Reference', position: 'left' },
         { type: 'docSidebar', sidebarId: 'governance', label: 'Governance', position: 'left' },
         { href: 'https://github.com/cowprotocol', label: 'GitHub', position: 'right' },
-        { href: 'https://swap.cow.fi', label: 'Open CoW Swap', position: 'right', className: 'cow-nav-cta' },
+        { href: 'https://swap.cow.fi', label: 'Trade on CoW Swap', position: 'right', className: 'cow-nav-cta' },
       ],
     },
     footer: {

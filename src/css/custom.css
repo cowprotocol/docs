@@ -103,12 +103,23 @@ html .swagger-ui section.models .model-container {
   border-radius: 12px;
 }
 
-html .swagger-ui .model-toggle:after {
-  background: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9IiMwNTJCNjUiIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTEwIDYgOC41OSA3LjQxIDEzLjE3IDEybC00LjU4IDQuNTlMMTAgMThsNi02eiIvPjwvc3ZnPg==") 50% no-repeat;
+html .swagger-ui .model-toggle::after {
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
-html[data-theme='dark'] .swagger-ui .model-toggle:after {
-  background: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9IiNjYWU5ZmYiIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTEwIDYgOC41OSA3LjQxIDEzLjE3IDEybC00LjU4IDQuNTlMMTAgMThsNi02eiIvPjwvc3ZnPg==") 50% no-repeat;
+html .swagger-ui select {
+  -webkit-appearance: auto;
+  -moz-appearance: auto;
+  appearance: auto;
+  background-color: var(--cow-surface, var(--ifm-background-surface-color));
+  background-image: none;
+  border: 1px solid var(--cow-border-strong);
+  border-radius: 8px;
+  box-shadow: none;
+  color: var(--cow-text);
+  padding: 6px 10px;
 }
 
 /* Preserve the docs canvas when Swagger enables its root-level dark styles. */
@@ -117,8 +128,30 @@ html[data-theme='dark'].dark-mode .swagger-ui .opblock-body {
   background: var(--cow-bg);
 }
 
+html[data-theme='dark'] .swagger-ui,
 html[data-theme='dark'].dark-mode .swagger-ui {
   background: transparent;
+  color-scheme: dark;
+}
+
+html[data-theme='dark'] .swagger-ui select,
+html[data-theme='dark'].dark-mode .swagger-ui select {
+  background-color: var(--cow-surface, var(--cow-bg-subtle));
+  background-image: none;
+  border-color: var(--cow-border-strong);
+  color: var(--cow-text);
+}
+
+html[data-theme='dark'] .swagger-ui .btn:not(.execute),
+html[data-theme='dark'].dark-mode .swagger-ui .btn:not(.execute) {
+  background: var(--cow-surface, var(--cow-bg-subtle));
+  border-color: var(--cow-border-strong);
+  color: var(--cow-text);
+}
+
+html[data-theme='dark'] .swagger-ui :is(.arrow, .authorization__btn svg),
+html[data-theme='dark'].dark-mode .swagger-ui :is(.arrow, .authorization__btn svg) {
+  fill: var(--cow-text-muted);
 }
 
 html[data-theme='dark'].dark-mode .swagger-ui .scheme-container {
@@ -194,6 +227,12 @@ html[data-theme='dark'].dark-mode .swagger-ui .parameter__name.required::after {
     color: var(--cow-text-muted);
     font-size: 0.8125rem;
     overflow-wrap: anywhere;
+  }
+
+  .swagger-ui .opblock-body,
+  .swagger-ui .opblock-body .highlight-code {
+    max-width: 100%;
+    overflow-x: auto;
   }
 }
 

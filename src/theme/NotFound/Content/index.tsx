@@ -23,6 +23,7 @@ export default function NotFoundContent({className}: Props) {
           <li><Link to="/build">Build</Link></li>
           <li><Link to="/solvers">Solvers</Link></li>
           <li><Link to="/reference">Reference</Link></li>
+          <li><Link to="/governance">Governance</Link></li>
         </ul>
       </nav>
     </main>

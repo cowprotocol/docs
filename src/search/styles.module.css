@@ -18,10 +18,11 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   color: var(--cow-heading);
-  background: var(--cow-bg);
+  background: var(--cow-surface, var(--cow-bg));
   border: 1px solid var(--cow-border-strong);
   border-radius: 1rem;
   box-shadow: 0 1rem 4rem rgb(0 0 0 / 25%);
+  pointer-events: auto;
 }
 .dialog::backdrop {
   background: rgb(0 0 0 / 48%);
@@ -46,6 +47,7 @@
   align-items: center;
   gap: .65rem;
   padding: .55rem .8rem;
+  background: var(--cow-bg);
   border: 1px solid var(--cow-border-strong);
   border-radius: .6rem;
 }
