@@ -463,7 +463,7 @@
 
 .drawer .docsMenu :global(.cow-chain-switch a[aria-current='true']) {
   background: var(--header-active);
-  box-shadow: inset 0 0 0 1px #9c8d8d;
+  box-shadow: inset 0 0 0 1px rgba(255, 248, 247, 0.18);
   color: #ffffff;
 }
 

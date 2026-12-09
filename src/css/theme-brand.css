@@ -156,7 +156,7 @@ html[data-theme='dark']:root {
 
 .cow-chain-switch a[aria-current='true'] {
   background: var(--cow-surface);
-  box-shadow: inset 0 0 0 1px rgba(35, 25, 26, 0.55), 0 1px 2px rgba(35, 25, 26, 0.1);
+  box-shadow: inset 0 0 0 1px var(--cow-border-strong), 0 1px 2px rgba(35, 25, 26, 0.06);
   color: var(--cow-heading);
 }
 
@@ -167,7 +167,7 @@ html[data-theme='dark']:root {
 
 html[data-theme='dark'] .cow-chain-switch a[aria-current='true'] {
   background: var(--cow-accent-soft);
-  box-shadow: inset 0 0 0 1px #766666;
+  box-shadow: inset 0 0 0 1px var(--cow-border-strong);
   color: #ffffff;
 }
 
