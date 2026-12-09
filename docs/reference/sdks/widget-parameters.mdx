@@ -43,6 +43,7 @@ Only `appCode` is required. **Unset** below means the host library leaves the va
 | `trustedOrigin` | `string` | Declared but not used to override captured iframe origin in 4.15.0. Do not rely on this as an origin setter. |
 | `chainId` | `SupportedChainId` | URL defaults to `1`. Type is exported from cow-sdk; enum membership alone does not prove live Widget/network/product support. |
 | `targetChainId` | `number` | Unset; bridge destination, conditional on hosted app availability. |
+| `rpcUrls` | `Partial<Record<TargetChainId, string>>` | Unset; every network uses CoW Swap's RPCs. Your own HTTPS RPC URL per network; networks left out keep CoW Swap's. Requires explicit `standaloneMode: false`. Changing it reloads the iframe. See [Custom RPC URLs](/build/widget/events-and-wallet-provider#rpc-urls). |
 | `tradeType` | `TradeType` | URL defaults to `TradeType.SWAP`. Enum literals: `'swap'`, `'limit'`, `'advanced'`, `'yield'`; enum presence does not prove every chain/mode combination. |
 | `enabledTradeTypes` | `TradeType[]` | Unset; hosted UI determines available modes. Example explicitly supplies `[TradeType.SWAP]`. |
 | `sell` | `TradeAsset` | Unset; URL placeholder `_`, hosted UI/token state determines selection. |
