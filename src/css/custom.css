@@ -30,10 +30,6 @@
   --ifm-color-secondary-dark: var(--ifm-color-primary-dark);
 }
 
-html[data-theme='light'] .navbar {
-  background: #65d9ff fixed;
-}
-
 /* For readability concerns, you should choose a lighter palette in dark mode. */
 html[data-theme='dark']:root {
   --ifm-color-primary: #CAE9FF;
@@ -53,20 +49,6 @@ html[data-theme='dark']:root {
   --ifm-background-surface-color: #081d39;
   --ifm-color-content: var(--ifm-color-primary);
   --docsearch-highlight-color: var(--ifm-color-primary-lighter);
-  
-}
-
-.hero--primary {
-  --ifm-hero-background-color: var(--ifm-background-surface-color);
-  --ifm-hero-text-color: var(--ifm-color-white);
-}
-
-.button.button--secondary {
-  color: var(--ifm-color-primary-lightest);
-}
-
-html[data-theme='dark'] .button.button--secondary {
-  color: var(--ifm-color-primary-dark);
 }
 
 html .swagger-ui,
@@ -298,6 +280,10 @@ html[data-theme='dark'].dark-mode .swagger-ui .parameter__name.required::after {
   white-space: nowrap;
 }
 
+html[data-theme='dark'].dark-mode .swagger-ui table.headers td {
+  color: var(--cow-text);
+}
+
 .swagger-ui .cow-swagger-servers-full {
   display: contents;
 }
@@ -336,47 +322,8 @@ html[data-theme='dark'].dark-mode .swagger-ui .parameter__name.required::after {
   }
 }
 
-.footer--dark {
-  --ifm-footer-background-color: var(--ifm-background-surface-color);
-  --ifm-footer-color: var(--ifm-color-white);
-  --ifm-footer-link-hover-color: #fff;
-}
-
-html[data-theme='light'] .footer--dark {
-  --ifm-footer-link-hover-color: #052B65;
-}
-
-html .navbar__items {
-  justify-content: flex-start;
-}
-
-html .navbar__brand {
-  display: grid;
-  width: calc(100% - 86px);
-  grid-template-columns: max-content auto;
-  padding: 0;
-  margin: 0;
-  justify-content: flex-start;
-}
-
-@media (max-width: 767px) {
-  html .navbar__logo {
-    display: flex;
-    align-items: center;
-  }
-
-  html .navbar__logo > img {
-    width: 80px!important;
-    height: auto!important;
-  }
-}
-
 html .menu_node_modules-\@docusaurus-theme-classic-lib-theme-DocSidebar-Desktop-Content-styles-module {
   padding: 1rem 0 0.5rem 0.5rem;
-}
-
-.footer__copyright {
-  font-size: 0.7rem;
 }
 
 div.theme-doc-markdown > div:not(.docusaurus-mermaid-container) img {

@@ -67,6 +67,7 @@ html[data-theme='dark'] ::selection {
 html:root {
   --ifm-background-surface-color: var(--cow-surface);
   --ifm-code-background: var(--cow-bg-subtle);
+  --docusaurus-highlighted-code-line-bg: rgba(35, 25, 26, 0.06);
   --ifm-menu-color-background-hover: var(--cow-bg-subtle);
   --ifm-color-emphasis-600: #685b5b;
   --ifm-color-emphasis-700: #504444;

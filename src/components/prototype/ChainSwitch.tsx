@@ -2,6 +2,7 @@ import React from 'react'
 import Link from '@docusaurus/Link'
 import {useActiveDocContext} from '@docusaurus/plugin-content-docs/client'
 import {useLocation} from '@docusaurus/router'
+import useIsBrowser from '@docusaurus/useIsBrowser'
 import pairs from './chain-counterparts.json'
 
 const counterparts = new Map(Object.entries(pairs).flatMap(([evm, solana]) => [[evm, solana], [solana, evm]] as const))
@@ -19,6 +20,7 @@ export function ChainSwitch({config, tabIndex, onNavigate, labelOverview}: {
 }) {
   const {activeDoc, activeVersion} = useActiveDocContext(undefined)
   const {pathname, search, hash} = useLocation()
+  const isBrowser = useIsBrowser()
   const otherId = activeDoc && counterparts.get(activeDoc.id)
   const counterpart = activeVersion?.docs.find(doc => doc.id === otherId)
 
@@ -26,7 +28,7 @@ export function ChainSwitch({config, tabIndex, onNavigate, labelOverview}: {
     <nav className="cow-chain-switch" aria-label="Build ecosystem">
       {Object.entries(config.tracks).map(([key, {label, href: overview}]) => {
         const current = key === config.active
-        const href = current ? pathname + search + hash : counterpart?.path ?? overview
+        const href = current ? pathname + (isBrowser ? search + hash : '') : counterpart?.path ?? overview
         return (
           <Link
             key={key}

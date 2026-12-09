@@ -189,16 +189,6 @@ const config: Config = {
     // Replace with your project's social card
     image: 'img/og-meta-cowprotocol.png',
     navbar: {
-      title: 'Docs',
-      logo: {
-        alt: 'Documentation - CoW DAO',
-        src: 'img/cow-logo.svg',
-        srcDark: 'img/cow-logo-dark.svg',
-        href: '/',
-        target: '_self',
-        width: 128,
-        height: 24,
-      },
       // One navbar tab per audience. Each tab has its own sidebar (see sidebars.ts).
       items: [
         { type: 'docSidebar', sidebarId: 'protocol', label: 'Protocol', position: 'left' },
@@ -206,63 +196,7 @@ const config: Config = {
         { type: 'docSidebar', sidebarId: 'solvers', label: 'Solvers', position: 'left' },
         { type: 'docSidebar', sidebarId: 'reference', label: 'Reference', position: 'left' },
         { type: 'docSidebar', sidebarId: 'governance', label: 'Governance', position: 'left' },
-        { href: 'https://github.com/cowprotocol', label: 'GitHub', position: 'right' },
-        { href: 'https://swap.cow.fi', label: 'Trade on CoW Swap', position: 'right', className: 'cow-nav-cta' },
       ],
-    },
-    footer: {
-      style: 'light',
-      links: [
-        {
-          title: 'Docs',
-          items: [
-            { label: 'Protocol', to: '/cow-protocol' },
-            { label: 'Build', to: '/build' },
-            { label: 'Solvers', to: '/solvers' },
-            { label: 'Reference', to: '/reference' },
-            { label: 'Governance', to: '/governance' },
-          ],
-        },
-        {
-          title: 'Developers',
-          items: [
-            { label: 'GitHub', href: 'https://github.com/cowprotocol' },
-            { label: 'Order Book Swagger', href: 'https://api.cow.fi/docs/' },
-            { label: 'Build with AI', to: '/llms' },
-          ],
-        },
-        {
-          title: 'Community',
-          items: [
-            {
-              label: 'Forum',
-              href: 'https://forum.cow.fi',
-            },
-            {
-              label: 'Discord',
-              href: 'https://discord.com/invite/cowprotocol',
-            },
-            {
-              label: 'Twitter',
-              href: 'https://twitter.com/CoWSwap',
-            },
-          ],
-        },
-        {
-          title: 'More',
-          items: [
-            {
-              label: 'Website',
-              href: 'https://cow.fi',
-            },
-            {
-              label: 'Snapshot',
-              href: 'https://snapshot.org/#/cow.eth',
-            },
-          ],
-        },
-      ],
-      copyright: `Copyright © ${new Date().getFullYear()} CoW Protocol`,
     },
     prism: {
       theme: githubTheme,

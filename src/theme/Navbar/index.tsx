@@ -375,18 +375,16 @@ function MobileDrawer({
             </button>
           </div>
         </div>
-        {shown && (
-          <div className={styles.drawerContent}>
-            <nav className={styles.drawerLinks} aria-label="Documentation sections">
-              <NavigationLinks pathname={pathname} onNavigate={close} />
+        <div className={styles.drawerContent}>
+          <nav className={styles.drawerLinks} aria-label="Documentation sections">
+            <NavigationLinks pathname={pathname} onNavigate={close} />
+          </nav>
+          {docsMenu && (
+            <nav className={clsx('menu', styles.docsMenu)} aria-label="Documentation pages">
+              {docsMenu}
             </nav>
-            {docsMenu && (
-              <nav className={clsx('menu', styles.docsMenu)} aria-label="Documentation pages">
-                {docsMenu}
-              </nav>
-            )}
-          </div>
-        )}
+          )}
+        </div>
         <div className={styles.drawerFooter}>
           <TradeLink />
         </div>

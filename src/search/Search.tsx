@@ -11,10 +11,11 @@ type Props = {
   query: string
   onQuery: (value: string) => void
   compact?: boolean
+  readOnly?: boolean
   onNavigate?: () => void
 }
 
-export default function Search({query, onQuery, compact, onNavigate}: Props) {
+export default function Search({query, onQuery, compact, readOnly, onNavigate}: Props) {
   const [index, setIndex] = useState<Document[]>()
   const [loadError, setLoadError] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -58,7 +59,7 @@ export default function Search({query, onQuery, compact, onNavigate}: Props) {
       <label className={styles.field}>
         <SearchIcon size={18} aria-hidden="true" />
         <input ref={input} type="search" aria-label="Search documentation" placeholder="Search documentation"
-          value={query} onChange={event => onQuery(event.target.value)} autoFocus={compact} />
+          value={query} readOnly={readOnly} onChange={event => onQuery(event.target.value)} autoFocus={compact} />
       </label>
       <div role="status" className={compact && results.length ? styles.visuallyHidden : styles.status}>{status}</div>
       {loadError && <button type="button" onClick={() => { setLoadError(false); setAttempt(attempt + 1) }}>Retry search</button>}
