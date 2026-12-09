@@ -114,6 +114,16 @@ function NavigationLinks({
   )
 }
 
+function isSearchShortcut(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>) {
+  if (event.altKey) {
+    return false
+  }
+  return (
+    (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey)) ||
+    (event.key === '/' && !event.ctrlKey && !event.metaKey)
+  )
+}
+
 function AppsSwitcher() {
   const [open, setOpen] = useState(false)
   const menuId = useId()
@@ -156,7 +166,7 @@ function AppsSwitcher() {
     if (!open) {
       return
     }
-    if (event.key === 'Escape' || event.key === 'Tab') {
+    if (event.key === 'Escape' || event.key === 'Tab' || isSearchShortcut(event)) {
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
@@ -220,7 +230,20 @@ function AppsSwitcher() {
       >
         <AppsIcon aria-hidden="true" focusable="false" />
       </button>
-      <div id={menuId} className={styles.appsMenu} ref={menu} role="menu" aria-label="CoW apps" hidden={!open}>
+      <div
+        id={menuId}
+        className={styles.appsMenu}
+        ref={menu}
+        role="menu"
+        aria-label="CoW apps"
+        hidden={!open}
+        onMouseDown={(event) => {
+          // Clicking inner popup padding should not move focus out of the active menu item to body.
+          if (event.target === menu.current) {
+            event.preventDefault()
+          }
+        }}
+      >
         {apps.map(({ name, href, Logo, external, className }) => (
           <a
             key={name}
@@ -310,9 +333,9 @@ function MobileDrawer({
           close()
         }
       }}
-      onKeyDown={({ key, ctrlKey, metaKey }) => {
+      onKeyDown={(event) => {
         // Close the drawer before the search dialog enters the top layer.
-        if (key === '/' || ((ctrlKey || metaKey) && key.toLowerCase() === 'k')) {
+        if (isSearchShortcut(event)) {
           close()
         }
       }}
@@ -321,6 +344,15 @@ function MobileDrawer({
         <div className={styles.drawerHeader}>
           <Brand onNavigate={close} />
           <div className={styles.drawerActions}>
+            <a
+              className={styles.iconButton}
+              href="https://github.com/cowprotocol"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="GitHub"
+            >
+              <GitHubIcon aria-hidden="true" focusable="false" />
+            </a>
             <ColorModeToggle />
             <button
               type="button"

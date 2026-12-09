@@ -19,7 +19,7 @@ export const SOCIAL_LINKS = [
 
 export const PRODUCT_LOGO_LINKS = [
   { label: 'CoW Swap', href: 'https://swap.cow.fi/', Logo: CowSwapLogo },
-  { label: 'CoW Protocol', href: 'https://cow.fi/', Logo: CowProtocolLogo },
+  { label: 'CoW Protocol', href: 'https://cow.fi/cow-protocol', Logo: CowProtocolLogo },
 ] as const
 
 export const FOOTER_NAV_COLUMNS = [

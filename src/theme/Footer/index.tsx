@@ -25,7 +25,7 @@ export default function Footer() {
       return
     }
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    footerRef.current?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'end' })
+    contentRef.current?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'start' })
   }, [isExpanded])
 
   function toggleFooter(event: MouseEvent<HTMLButtonElement>) {
@@ -35,7 +35,7 @@ export default function Footer() {
 
   return (
     <footer className={styles.footer} data-expanded={isExpanded} ref={footerRef}>
-      <div id={contentId} ref={contentRef} hidden={!isExpanded}>
+      <div id={contentId} ref={contentRef} className={styles.contentWrapper} hidden={!isExpanded}>
         <div className={styles.content}>
           <div className={styles.descriptionSection}>
             <CowDaoLogo className={styles.daoLogo} role="img" aria-label="CoW DAO" focusable="false" />

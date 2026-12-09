@@ -97,6 +97,44 @@ html .swagger-ui .info .title small pre {
   background: none;
 }
 
+html .swagger-ui .info a {
+  color: var(--cow-link);
+  text-decoration: underline;
+}
+
+html .swagger-ui .info .title small.version-stamp {
+  background-color: #1d632e;
+  color: #ffffff;
+}
+
+html .swagger-ui .opblock.opblock-get .opblock-summary-method,
+html .swagger-ui .opblock.opblock-post .opblock-summary-method,
+html .swagger-ui .opblock.opblock-put .opblock-summary-method,
+html .swagger-ui .opblock.opblock-delete .opblock-summary-method,
+html .swagger-ui .opblock.opblock-patch .opblock-summary-method {
+  color: #080a0b;
+  text-shadow: none;
+}
+
+html .swagger-ui .btn.execute {
+  background-color: #23191a;
+  border-color: #23191a;
+  color: #fff8f7;
+}
+
+html[data-theme='dark'] .swagger-ui .btn.execute {
+  background-color: #65d9ff;
+  border-color: #65d9ff;
+  color: #012f7a;
+}
+
+html .swagger-ui .parameters-col_description code,
+html .swagger-ui .renderedMarkdown code {
+  background: var(--ifm-code-background);
+  border: 1px solid var(--cow-border);
+  color: var(--cow-heading);
+}
+
 html .swagger-ui .scheme-container,
 html .swagger-ui section.models .model-container {
   background: var(--ifm-background-surface-color);
@@ -122,16 +160,18 @@ html .swagger-ui select {
   padding: 6px 10px;
 }
 
-/* Override .markdown code border/color so Swagger dark code examples stay legible in light mode. */
-html .markdown .swagger-ui pre.microlight {
-  background: #23191a;
+/* Override Swagger inline/dark backgrounds and .markdown code border/color so code examples pass AA in both modes. */
+html .markdown .swagger-ui pre.microlight,
+html .markdown .swagger-ui .opblock pre.microlight {
+  background: #23191a !important;
   border: 1px solid var(--cow-border);
   border-radius: 10px;
   color: #f4eceb;
 }
 
-html[data-theme='dark'] .markdown .swagger-ui pre.microlight {
-  background: var(--cow-code-bg);
+html[data-theme='dark'] .markdown .swagger-ui pre.microlight,
+html[data-theme='dark'].dark-mode .markdown .swagger-ui .opblock pre.microlight {
+  background: var(--cow-code-bg) !important;
 }
 
 html .markdown .swagger-ui pre code,

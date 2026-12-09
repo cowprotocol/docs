@@ -13,7 +13,7 @@
  *   .cow-nav__search > div            the wrapper Docusaurus puts around the search button
  *   [class*='docsWrapper_']           the desktop docs shell
  *   [class*='docMainContainer_'] > .container > .row  the document and TOC columns
- * The header (src/theme/Navbar/Content) imports from @docusaurus/theme-common/internal.
+ * The header (src/theme/Navbar) imports from @docusaurus/theme-common/internal.
  */
 
 /* ───────────────────────────────────────────────────────────── Tokens */
@@ -624,7 +624,13 @@ html.docs-doc-page main > .container {
 @media (min-width: 997px) {
   .main-wrapper > [class*='docsWrapper_'] {
     width: 100%;
-    padding-inline: var(--cow-shell-gutter);
+    max-width: 1792px;
+    margin-inline: auto;
+    padding-inline: 16px;
+  }
+
+  html.docs-doc-page main[class*='docMainContainer_'] > .container:has(.cow-landing) {
+    padding-inline: 0;
   }
 
   .theme-doc-sidebar-container .menu {
@@ -939,7 +945,7 @@ html .cow-page-head button.cow-page-action svg {
   margin-bottom: 1.5rem;
   border: 1px solid var(--cow-border);
   border-radius: 12px;
-  background: var(--cow-code-bg) !important;
+  background: var(--prism-background-color, var(--cow-code-bg)) !important;
   box-shadow: none;
   font-size: 0.8125rem;
 }
@@ -1467,11 +1473,21 @@ html[data-theme='dark'] .theme-admonition-danger {
 
 .cow-btn--ghost,
 .cow-btn--ghost:hover {
+  border-color: var(--cow-border-strong);
+  color: var(--cow-heading);
+}
+
+.cow-btn--ghost:hover {
+  background: var(--cow-bg-subtle);
+}
+
+.cow-hero .cow-btn--ghost,
+.cow-hero .cow-btn--ghost:hover {
   border-color: rgba(255, 255, 255, 0.38);
   color: #ffffff;
 }
 
-.cow-btn--ghost:hover {
+.cow-hero .cow-btn--ghost:hover {
   border-color: rgba(255, 255, 255, 0.7);
   background: rgba(255, 255, 255, 0.08);
 }

@@ -10,7 +10,7 @@
   padding-block-start: 68px;
   background-color: var(--footer-background);
   color: var(--footer-ink);
-  font-family: var(--cow-font-display, 'Studio Feixen Sans', sans-serif);
+  font-family: var(--cow-font-display, var(--ifm-font-family-base));
   font-size: 18px;
   text-align: start;
 }
@@ -26,6 +26,10 @@
 .footer :is(a, button):focus-visible {
   outline: 2px solid var(--footer-bright-ink);
   outline-offset: 4px;
+}
+
+.contentWrapper {
+  scroll-margin-top: calc(var(--ifm-navbar-height, 76px) + 16px);
 }
 
 .content {

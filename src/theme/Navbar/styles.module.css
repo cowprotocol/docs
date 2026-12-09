@@ -3,8 +3,7 @@
   --ifm-navbar-height: 76px;
 }
 
-:global(.navbar.navbar--fixed-top).navbar,
-:global(html[data-theme='light']) :global(.navbar.navbar--fixed-top).navbar {
+:global(.navbar.navbar--fixed-top).navbar {
   position: sticky;
   top: 0;
   z-index: 200;
@@ -28,7 +27,7 @@
   --header-text: #fff8f7;
   --header-active: #504444;
   --header-active-text: #ffffff;
-  --header-font: var(--cow-font-display, 'Studio Feixen Sans', sans-serif);
+  --header-font: var(--cow-font-display, var(--ifm-font-family-base));
 }
 
 .bar {
@@ -86,7 +85,8 @@
 .tradeLink:focus-visible,
 .search :global(.DocSearch-Button):focus-visible,
 .docsMenu :global(.menu__link):focus-visible,
-.docsMenu :global(.menu__caret):focus-visible {
+.docsMenu :global(.menu__caret):focus-visible,
+.docsMenu :global(.cow-chain-switch a):focus-visible {
   outline: 2px solid var(--header-text);
   outline-offset: 2px;
 }
@@ -528,7 +528,7 @@
   }
 }
 
-@media (max-width: 996px) {
+@media (max-width: 996.98px) {
   .desktopLinks,
   .desktopUtilities,
   .brandWordmark {

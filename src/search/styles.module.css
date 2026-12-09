@@ -62,6 +62,10 @@
   color: var(--cow-heading);
   background: transparent;
 }
+.field input::placeholder {
+  color: var(--cow-text-muted);
+  opacity: 1;
+}
 .status:not(:empty), .more {
   display: block;
   margin-top: .75rem;

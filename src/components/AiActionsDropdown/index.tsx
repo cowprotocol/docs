@@ -113,20 +113,27 @@ export default function AiActionsDropdown({ docId }: Props) {
   }
 
   return (
-    <div className={styles.wrapper} ref={ref}>
+    <div
+      className={styles.wrapper}
+      ref={ref}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
+          setOpen(false)
+        }
+      }}
+    >
       <button
         ref={triggerRef}
         type="button"
         className={`${styles.trigger} cow-page-action`}
         onClick={() => setOpen(!open)}
-        aria-haspopup="true"
         aria-expanded={open}
         aria-controls={menuId}
       >
         <svg className={styles.triggerIcon} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M7 17L17 7M17 7H8M17 7v9" />
         </svg>
-        <strong>Use with LLM</strong>
+        <strong aria-live="polite">{copied ? 'Copied!' : 'Use with LLM'}</strong>
         <svg className={`${styles.chevron} ${open ? styles.chevronOpen : ''}`} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
           <path d="M6 9l6 6 6-6" />
         </svg>
