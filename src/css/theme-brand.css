@@ -6,9 +6,11 @@
  * for code), layout alignment, and landing components. Building with DOCS_PALETTE=neutral
  * (`yarn build:neutral`) leaves this file out.
  *
- * Both light and dark modes follow cow.fi's warm monochrome editorial surfaces:
- *   Light: #FFF8F7 canvas (neutral98), #FFFFFF cards/code, #F0DEDE borders/active, #23191A ink
- *   Dark:  #141011 canvas, #1E1617 cards/code, #382E2E borders/active, #FFF8F7 ink
+ * Both light and dark modes follow cow.fi's warm editorial surfaces with CoW Protocol
+ * pink/plum accents (#FCCAF2, #F996EE, #66018E, #490072) on icon badges, hero CTAs,
+ * eyebrows, active sidebar items, and text selection:
+ *   Light: #FFF8F7 canvas (neutral98), #FFFFFF cards/code, #F0DEDE borders, #23191A ink
+ *   Dark:  #141011 canvas, #1E1617 cards/code, #382E2E borders, #FFF8F7 ink
  */
 
 /* ───────────────────────────────────────────────────────────── Tokens */
@@ -53,13 +55,9 @@ html[data-theme='dark']:root {
   --cow-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 12px 32px rgba(0, 0, 0, 0.4);
 }
 
-::selection {
-  background: #23191a;
-  color: #fff8f7;
-}
-
+::selection,
 html[data-theme='dark'] ::selection {
-  background: #fff8f7;
+  background: #fccaf2;
   color: #23191a;
 }
 
@@ -174,16 +172,35 @@ html[data-theme='dark'] .cow-chain-switch a[aria-current='true'] {
 }
 
 .theme-doc-sidebar-menu .menu__link--active:not(.menu__link--sublist),
-.theme-doc-sidebar-menu .menu__list-item-collapsible--active > .menu__link {
-  background: var(--cow-accent-soft);
-  color: var(--cow-heading);
+.theme-doc-sidebar-menu .menu__link--active:not(.menu__link--sublist):hover,
+.theme-doc-sidebar-menu .menu__list-item-collapsible--active > .menu__link,
+.theme-doc-sidebar-menu .menu__list-item-collapsible--active > .menu__link:hover {
+  background: rgba(252, 202, 242, 0.42);
+  color: #490072;
+  font-weight: 600;
+}
+
+html[data-theme='dark'] .theme-doc-sidebar-menu .menu__link--active:not(.menu__link--sublist),
+html[data-theme='dark'] .theme-doc-sidebar-menu .menu__link--active:not(.menu__link--sublist):hover,
+html[data-theme='dark'] .theme-doc-sidebar-menu .menu__list-item-collapsible--active > .menu__link,
+html[data-theme='dark'] .theme-doc-sidebar-menu .menu__list-item-collapsible--active > .menu__link:hover,
+nav[aria-label='Documentation pages'] .menu__link--active:not(.menu__link--sublist),
+nav[aria-label='Documentation pages'] .menu__link--active:not(.menu__link--sublist):hover,
+nav[aria-label='Documentation pages'] .menu__list-item-collapsible--active > .menu__link,
+nav[aria-label='Documentation pages'] .menu__list-item-collapsible--active > .menu__link:hover {
+  background: rgba(249, 150, 238, 0.16);
+  color: #fccaf2;
   font-weight: 600;
 }
 
 /* ───────────────────────────────────────────────────────────── Article */
 
 .cow-eyebrow {
-  color: var(--cow-text-muted);
+  color: #66018e;
+}
+
+html[data-theme='dark'] .cow-eyebrow {
+  color: #fccaf2;
 }
 
 .table-of-contents__link--active,
@@ -231,9 +248,15 @@ html .cow-page-head button.cow-page-action {
 }
 
 ol.cow-steps > li::before {
-  border-color: var(--cow-border);
-  background: var(--cow-accent-soft);
-  color: var(--cow-heading);
+  border-color: rgba(73, 0, 114, 0.16);
+  background: #fccaf2;
+  color: #490072;
+}
+
+html[data-theme='dark'] ol.cow-steps > li::before {
+  border-color: rgba(252, 202, 242, 0.24);
+  background: rgba(249, 150, 238, 0.16);
+  color: #fccaf2;
 }
 
 /* Mobile collapsible TOC card */
@@ -307,7 +330,7 @@ html[data-theme='dark'] [class*='schemaItem'] {
 
 /* ───────────────────────────────────────────────────────────── Landing */
 
-/* Hero, light: warm cow.fi blush surface, dark ink typography, monochrome CTAs. */
+/* Hero, light: warm cow.fi blush surface with deep plum CTA and pink step badges. */
 .cow-hero {
   border: 1px solid rgba(35, 25, 26, 0.08);
   border-radius: 32px;
@@ -326,8 +349,8 @@ html[data-theme='dark'] [class*='schemaItem'] {
 .cow-hero__eyebrow {
   display: inline-block;
   padding-bottom: 2px;
-  border-bottom: 2px solid #23191a;
-  color: #23191a;
+  border-bottom: 2px solid #66018e;
+  color: #490072;
   font-family: var(--cow-font-display);
   font-size: 0.9375rem;
   font-weight: 700;
@@ -367,13 +390,13 @@ html[data-theme='dark'] [class*='schemaItem'] {
 .cow-btn--solid:hover,
 .cow-hero .cow-btn--solid,
 .cow-hero .cow-btn--solid:hover {
-  background: #23191a;
+  background: #490072;
   color: #fff8f7;
 }
 
 .cow-btn--solid:hover,
 .cow-hero .cow-btn--solid:hover {
-  background: #382e2e;
+  background: #66018e;
 }
 
 .cow-btn--ghost,
@@ -400,12 +423,12 @@ html[data-theme='dark'] [class*='schemaItem'] {
 }
 
 .cow-flow > li + li::before {
-  background: linear-gradient(rgba(35, 25, 26, 0.14), rgba(35, 25, 26, 0.42));
+  background: linear-gradient(rgba(102, 1, 142, 0.16), rgba(102, 1, 142, 0.42));
 }
 
 .cow-flow__icon {
-  background: #ffedec;
-  color: #23191a;
+  background: #fccaf2;
+  color: #490072;
 }
 
 .cow-flow__title {
@@ -420,7 +443,7 @@ html[data-theme='dark'] [class*='schemaItem'] {
   color: #685b5b;
 }
 
-/* Hero, dark: elevated warm espresso card with high-contrast ivory CTAs. */
+/* Hero, dark: elevated warm espresso card with pastel pink CTA and step accents. */
 html[data-theme='dark'] .cow-hero {
   border-color: #382e2e;
   background: #1e1617;
@@ -432,8 +455,8 @@ html[data-theme='dark'] .cow-hero :focus-visible {
 }
 
 html[data-theme='dark'] .cow-hero__eyebrow {
-  border-bottom-color: #9c8d8d;
-  color: #d4c3c2;
+  border-bottom-color: rgba(252, 202, 242, 0.55);
+  color: #fccaf2;
 }
 
 html[data-theme='dark'] .cow-hero h1 {
@@ -448,13 +471,13 @@ html[data-theme='dark'] .cow-btn--solid,
 html[data-theme='dark'] .cow-btn--solid:hover,
 html[data-theme='dark'] .cow-hero .cow-btn--solid,
 html[data-theme='dark'] .cow-hero .cow-btn--solid:hover {
-  background: #fff8f7;
+  background: #fccaf2;
   color: #23191a;
 }
 
 html[data-theme='dark'] .cow-btn--solid:hover,
 html[data-theme='dark'] .cow-hero .cow-btn--solid:hover {
-  background: #f0dede;
+  background: #f996ee;
 }
 
 html[data-theme='dark'] .cow-btn--ghost,
@@ -478,12 +501,12 @@ html[data-theme='dark'] .cow-flow > li {
 }
 
 html[data-theme='dark'] .cow-flow > li + li::before {
-  background: linear-gradient(rgba(255, 248, 247, 0.14), rgba(255, 248, 247, 0.42));
+  background: linear-gradient(rgba(252, 202, 242, 0.16), rgba(252, 202, 242, 0.42));
 }
 
 html[data-theme='dark'] .cow-flow__icon {
-  background: #382e2e;
-  color: #fff8f7;
+  background: rgba(249, 150, 238, 0.16);
+  color: #fccaf2;
 }
 
 html[data-theme='dark'] .cow-flow__title {
@@ -537,16 +560,20 @@ html[data-theme='dark'] .cow-card:hover {
 }
 
 .cow-card:hover .cow-card__arrow {
-  color: var(--cow-heading);
+  color: #66018e;
+}
+
+html[data-theme='dark'] .cow-card:hover .cow-card__arrow {
+  color: #fccaf2;
 }
 
 .cow-card__icon[class*='cow-card__icon--'] {
   border-radius: 12px;
-  background: #ffedec;
-  color: #23191a;
+  background: #fccaf2;
+  color: #490072;
 }
 
 html[data-theme='dark'] .cow-card__icon[class*='cow-card__icon--'] {
-  background: #382e2e;
-  color: #fff8f7;
+  background: rgba(249, 150, 238, 0.16);
+  color: #fccaf2;
 }
