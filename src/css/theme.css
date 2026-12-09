@@ -1112,7 +1112,9 @@ pre.theme-code-block,
 /* Display math and tutorial figures */
 .theme-doc-markdown .katex-display {
   max-inline-size: 100%;
+  padding-block: 0.25rem;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .theme-doc-markdown .katex-display > .katex {

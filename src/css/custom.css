@@ -122,6 +122,26 @@ html .swagger-ui select {
   padding: 6px 10px;
 }
 
+/* Override .markdown code border/color so Swagger dark code examples stay legible in light mode. */
+html .markdown .swagger-ui pre.microlight {
+  background: #23191a;
+  border: 1px solid var(--cow-border);
+  border-radius: 10px;
+  color: #f4eceb;
+}
+
+html[data-theme='dark'] .markdown .swagger-ui pre.microlight {
+  background: var(--cow-code-bg);
+}
+
+html .markdown .swagger-ui pre code,
+html .markdown .swagger-ui pre.microlight code {
+  border: 0;
+  background: transparent;
+  color: #f4eceb;
+  font-weight: 400;
+}
+
 /* Preserve the docs canvas when Swagger enables its root-level dark styles. */
 html[data-theme='dark'].dark-mode,
 html[data-theme='dark'].dark-mode .swagger-ui .opblock-body {
