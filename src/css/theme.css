@@ -685,7 +685,7 @@ html.docs-doc-page main > .container {
 
 @media (max-width: 996px) {
   html.docs-doc-page main > .container {
-    padding: 1.75rem 1.25rem 3rem;
+    padding: 1.75rem 1rem 3rem;
   }
 }
 
@@ -941,13 +941,25 @@ html .cow-page-head button.cow-page-action svg {
   overflow-wrap: anywhere;
 }
 
-.theme-code-block {
+html .theme-code-block {
   margin-bottom: 1.5rem;
   border: 1px solid var(--cow-border);
   border-radius: 12px;
   background: var(--prism-background-color, var(--cow-code-bg)) !important;
   box-shadow: none;
   font-size: 0.8125rem;
+}
+
+html[data-theme='dark'][data-has-hydrated='false'] .theme-code-block {
+  background: var(--cow-code-bg) !important;
+}
+
+html[data-theme='dark'][data-has-hydrated='false'] .theme-code-block :is(pre, .token-line, .token) {
+  color: var(--cow-text) !important;
+}
+
+html[data-theme='light'] .theme-code-block [class*='copyButtonSuccessIcon'] {
+  color: #15803d;
 }
 
 pre.theme-code-block,
@@ -1192,6 +1204,41 @@ pre.theme-code-block,
   font-size: 0.8125rem;
   letter-spacing: 0.01em;
   text-transform: none;
+}
+
+.theme-admonition [class*='admonitionIcon'] svg {
+  fill: currentColor;
+}
+
+.theme-doc-markdown details.alert {
+  --ifm-alert-background-color: var(--cow-surface, var(--cow-bg-subtle));
+  --ifm-alert-background-color-highlight: var(--cow-bg-subtle);
+  --ifm-alert-foreground-color: var(--cow-text);
+  --ifm-alert-border-color: var(--cow-border-strong);
+  border-radius: 12px;
+}
+
+.json-schema-viewer {
+  --ifm-color-danger: #b81100;
+  --ifm-color-info-darker: #014b7a;
+  --ifm-color-warning: #8a4300;
+  --ifm-color-secondary-darkest: var(--cow-text-muted);
+}
+
+.json-schema-viewer .badge--info {
+  --ifm-badge-background-color: var(--cow-accent-soft);
+  --ifm-badge-border-color: var(--cow-border-strong);
+  --ifm-badge-color: var(--cow-heading);
+}
+
+html[data-theme='dark'] .json-schema-viewer {
+  --ifm-background-surface-color: var(--cow-surface, var(--cow-bg-subtle));
+  --ifm-color-emphasis-100: var(--cow-bg-muted);
+  --ifm-color-emphasis-200: var(--cow-border);
+  --ifm-color-emphasis-300: var(--cow-border-strong);
+  --ifm-color-danger: #ff8a80;
+  --ifm-color-info-darker: #7fdcff;
+  --ifm-color-warning: #fbbf24;
 }
 
 .theme-admonition a {
@@ -1467,6 +1514,12 @@ html[data-theme='dark'] .theme-admonition-danger {
 
 .cow-btn--solid,
 .cow-btn--solid:hover {
+  background: var(--cow-accent);
+  color: var(--cow-on-accent);
+}
+
+.cow-hero .cow-btn--solid,
+.cow-hero .cow-btn--solid:hover {
   background: #ffffff;
   color: #052b65;
 }
@@ -1865,6 +1918,10 @@ ol.cow-steps > li:last-child::after {
   border-top: 1px solid var(--cow-border);
   color: var(--cow-text-muted);
   font-size: 0.9375rem;
+}
+
+.cow-footnote > p {
+  margin: 0;
 }
 
 /* Old homepage section links take readers to the corresponding guide. */

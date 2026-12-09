@@ -67,7 +67,7 @@ function DocSidebarNavLink({
   const sidebarLink = useLayoutDocsSidebar(sidebarId, docsPluginId).link
 
   if (!sidebarLink) {
-    return null
+    throw new Error(`Sidebar "${sidebarId}" has no landing page`)
   }
 
   const active =
@@ -167,7 +167,7 @@ function AppsSwitcher() {
       return
     }
     if (event.key === 'Escape' || event.key === 'Tab' || isSearchShortcut(event)) {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' || (event.key === 'Tab' && event.shiftKey)) {
         event.preventDefault()
         event.stopPropagation()
       }
@@ -177,6 +177,11 @@ function AppsSwitcher() {
 
     const items = Array.from(menu.current?.querySelectorAll<HTMLAnchorElement>('[role="menuitem"]') ?? [])
     const current = items.findIndex((item) => item === document.activeElement)
+    if (event.key === ' ' && current >= 0) {
+      event.preventDefault()
+      items[current]?.click()
+      return
+    }
     let next: number
 
     switch (event.key) {
@@ -297,6 +302,7 @@ function MobileDrawer({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
+  const backdropPointerDown = useRef(false)
   const { content: docsMenu } = useNavbarSecondaryMenu()
 
   useEffect(() => {
@@ -328,10 +334,14 @@ function MobileDrawer({
         event.preventDefault()
         close()
       }}
+      onPointerDown={(event) => {
+        backdropPointerDown.current = event.target === event.currentTarget
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) {
+        if (backdropPointerDown.current && event.target === event.currentTarget) {
           close()
         }
+        backdropPointerDown.current = false
       }}
       onKeyDown={(event) => {
         // Close the drawer before the search dialog enters the top layer.

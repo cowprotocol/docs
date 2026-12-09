@@ -70,6 +70,10 @@
   display: block;
   margin-top: .75rem;
 }
+.more {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .results {
   margin: .5rem 0 0;
   padding: 0;

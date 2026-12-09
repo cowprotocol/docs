@@ -97,13 +97,19 @@ html .swagger-ui .info .title small pre {
   background: none;
 }
 
-html .swagger-ui .info a {
+html .swagger-ui .info a,
+html[data-theme='dark'].dark-mode .swagger-ui .info a {
   color: var(--cow-link);
   text-decoration: underline;
 }
 
 html .swagger-ui .info .title small.version-stamp {
   background-color: #1d632e;
+  color: #ffffff;
+}
+
+html[data-theme='light'] .swagger-ui :is(.info .title small:not(.version-stamp), .download-contents) {
+  background: #504444;
   color: #ffffff;
 }
 
@@ -116,20 +122,39 @@ html .swagger-ui .opblock.opblock-patch .opblock-summary-method {
   text-shadow: none;
 }
 
-html .swagger-ui .btn.execute {
-  background-color: #23191a;
-  border-color: #23191a;
-  color: #fff8f7;
+html .swagger-ui .opblock .btn.execute {
+  background-color: var(--cow-accent);
+  border-color: var(--cow-accent);
+  color: var(--cow-on-accent);
 }
 
-html[data-theme='dark'] .swagger-ui .btn.execute {
-  background-color: #65d9ff;
-  border-color: #65d9ff;
-  color: #012f7a;
+html[data-theme='dark'].dark-mode .swagger-ui .opblock .btn.execute {
+  background-color: var(--cow-accent);
+  border-color: var(--cow-accent);
+  color: var(--cow-on-accent);
 }
 
-html .swagger-ui .parameters-col_description code,
-html .swagger-ui .renderedMarkdown code {
+html[data-theme='light'] .swagger-ui .btn.cancel {
+  border-color: #b81100;
+  color: #b81100;
+}
+
+html[data-theme='light'] .swagger-ui .parameter__name.required::after,
+html[data-theme='light'] .swagger-ui :is(.parameter__name.required span, table.model tr.property-row .star) {
+  color: #b81100;
+}
+
+html[data-theme='light'] .swagger-ui :is(.parameter__in, .parameter__extension, .model .property.primitive, .prop-format) {
+  color: var(--cow-text-muted);
+}
+
+html .swagger-ui .prop-type,
+html[data-theme='dark'].dark-mode .swagger-ui .prop-type {
+  color: var(--cow-text-muted);
+}
+
+html .swagger-ui :is(.parameters-col_description, .renderedMarkdown, .markdown) code,
+html[data-theme='dark'].dark-mode .swagger-ui :is(.parameters-col_description, .renderedMarkdown, .markdown) code {
   background: var(--ifm-code-background);
   border: 1px solid var(--cow-border);
   color: var(--cow-heading);
@@ -147,13 +172,20 @@ html .swagger-ui .model-toggle::after {
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
+@media (forced-colors: active) {
+  html .swagger-ui .model-toggle::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
 html .swagger-ui select {
   -webkit-appearance: auto;
   -moz-appearance: auto;
   appearance: auto;
   background-color: var(--cow-surface, var(--ifm-background-surface-color));
   background-image: none;
-  border: 1px solid var(--cow-border-strong);
+  border: 1px solid var(--cow-text-muted);
   border-radius: 8px;
   box-shadow: none;
   color: var(--cow-text);
@@ -163,7 +195,7 @@ html .swagger-ui select {
 /* Override Swagger inline/dark backgrounds and .markdown code border/color so code examples pass AA in both modes. */
 html .markdown .swagger-ui pre.microlight,
 html .markdown .swagger-ui .opblock pre.microlight {
-  background: #23191a !important;
+  background: var(--cow-heading) !important;
   border: 1px solid var(--cow-border);
   border-radius: 10px;
   color: #f4eceb;
@@ -174,12 +206,20 @@ html[data-theme='dark'].dark-mode .markdown .swagger-ui .opblock pre.microlight 
   background: var(--cow-code-bg) !important;
 }
 
-html .markdown .swagger-ui pre code,
 html .markdown .swagger-ui pre.microlight code {
   border: 0;
   background: transparent;
   color: #f4eceb;
   font-weight: 400;
+}
+
+html[data-theme='light'] .swagger-ui .highlight-code :focus-visible {
+  outline-color: #fff8f7;
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui :is(select, input:not([type='checkbox']), textarea):focus-visible {
+  outline: 2px solid var(--cow-link);
+  outline-offset: 2px;
 }
 
 /* Preserve the docs canvas when Swagger enables its root-level dark styles. */

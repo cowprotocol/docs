@@ -63,6 +63,10 @@ const config: Config = {
   organizationName: 'cowprotocol', // Usually your GitHub org/user name.
   projectName: 'docs', // Usually your repo name.
 
+  customFields: {
+    buildYear: new Date().getFullYear(),
+  },
+
   onBrokenLinks: 'throw',
   onBrokenMarkdownLinks: 'throw',
   onBrokenAnchors: 'throw',
@@ -264,6 +268,12 @@ const config: Config = {
       theme: githubTheme,
       darkTheme: nightOwlTheme,
       additionalLanguages: ['solidity', 'json', 'toml'],
+    },
+    mermaid: {
+      theme: { light: 'neutral', dark: 'dark' },
+      options: {
+        fontFamily: "'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif",
+      },
     },
     colorMode: {
       defaultMode: 'light',

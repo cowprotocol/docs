@@ -11,6 +11,7 @@
   background-color: var(--footer-background);
   color: var(--footer-ink);
   font-family: var(--cow-font-display, var(--ifm-font-family-base));
+  font-feature-settings: normal;
   font-size: 18px;
   text-align: start;
 }
@@ -276,7 +277,7 @@
   }
 
   .content {
-    padding-inline: 24px;
+    padding-inline: 16px;
   }
 
   .navColumns {

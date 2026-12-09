@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import Link from '@docusaurus/Link'
+import useDocusaurusContext from '@docusaurus/useDocusaurusContext'
 import ArrowIcon from '@site/static/img/cowfi/arrow-right-circular.svg'
 import CowDaoLogo from '@site/static/img/cowfi/logo-cowdao.svg'
 
@@ -8,6 +9,9 @@ import { FOOTER_DESCRIPTION, FOOTER_NAV_COLUMNS, PRODUCT_LOGO_LINKS, SOCIAL_LINK
 import styles from './styles.module.css'
 
 export default function Footer() {
+  const { siteConfig } = useDocusaurusContext()
+  const buildYear =
+    typeof siteConfig.customFields?.buildYear === 'number' ? siteConfig.customFields.buildYear : 2026
   const [isExpanded, setIsExpanded] = useState(true)
   const footerRef = useRef<HTMLElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -82,7 +86,7 @@ export default function Footer() {
       </div>
 
       <div className={styles.bottom}>
-        <p className={styles.copyright}>© CoW DAO - 2026</p>
+        <p className={styles.copyright}>© CoW DAO - {buildYear}</p>
         <div className={styles.productLogos}>
           {PRODUCT_LOGO_LINKS.map(({ label, href, Logo }) => (
             <a
