@@ -1,0 +1,42 @@
+{
+  "tabs": {
+    "protocol": {
+      "asIs": 20,
+      "rework": 0,
+      "new": 0
+    },
+    "build": {
+      "asIs": 23,
+      "rework": 0,
+      "new": 0
+    },
+    "buildSolana": {
+      "asIs": 0,
+      "rework": 0,
+      "new": 0
+    },
+    "solvers": {
+      "asIs": 17,
+      "rework": 0,
+      "new": 0
+    },
+    "reference": {
+      "asIs": 19,
+      "rework": 0,
+      "new": 0
+    },
+    "governance": {
+      "asIs": 13,
+      "rework": 0,
+      "new": 0
+    }
+  },
+  "totals": {
+    "asIs": 92,
+    "rework": 0,
+    "new": 0
+  },
+  "merged": 0,
+  "removed": 0,
+  "drafts": 3
+}

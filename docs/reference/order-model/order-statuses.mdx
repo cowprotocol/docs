@@ -1,0 +1,46 @@
+---
+title: Order statuses
+description: Interpret Order Book lifecycle and auction progress fields, and verify EVM and Solana fills on-chain.
+---
+
+Use the UID and the [API base for the order’s chain and environment](/reference/networks-and-deployments). `GET /api/v1/orders/{uid}` returns the indexed order and its lifecycle `status`. `GET /api/v1/orders/{uid}/status` returns the auction progress `type`. Use the lifecycle for polling decisions and trade records plus chain evidence for settlement.
+
+## Order lifecycle {#order-lifecycle}
+
+| Order `status` | EVM | Solana |
+| --- | --- | --- |
+| `presignaturePending` | An order using PreSign is waiting for indexed on-chain authorization. | — |
+| `open` | The order is open in the book and can already have partial fills. This status gives no assurance that an auction admitted the order. | The order can have partial fills, or a sponsored order can still be awaiting on-chain creation. |
+| `fulfilled` | The indexed fills reached the order’s target. | The indexed fills reached the intent’s target. |
+| `cancelled` | The remaining order is marked cancelled or invalidated. In-flight settlements can race an off-chain cancellation. | The remaining order is marked cancelled. |
+| `expired` | The order’s remaining validity has elapsed. | The intent’s validity or the pending sponsored creation’s blockhash validity has elapsed. |
+
+`fulfilled`, `cancelled` and `expired` are terminal lifecycle states. Reconcile past fills in all three. `executedSellAmount` and `executedBuyAmount` are cumulative decimal strings in the respective token’s base units. Nonzero execution while `open` indicates a fill with an open remainder. For the EVM fill target, the service uses `executedBuyAmount` for buy orders and the executed sell amount before fees (`executedSellAmountBeforeFees`) for sell orders. Indexing can lag settlement. [EVM status calculation](https://github.com/cowprotocol/services/blob/2fef9505bf60df6950d4cdbc244f999facdd6de9/crates/orderbook/src/database/orders.rs#L556-L579), [Solana lifecycle calculation](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/src/infra/api/routes/order/dto.rs#L149-L181)
+
+## Auction progress {#auction-progress}
+
+The progress endpoint reports competition events for a UID. Solana reports `traded` whenever it has an indexed fill, including when a partial order’s remaining amount was later cancelled or expired. On EVM, `OrderBookApi.getOrderCompetitionStatus(uid)` calls that endpoint. Use its `type` for progress display.
+
+| Competition `type` | Meaning |
+| --- | --- |
+| `open` | The order is waiting for competition progress. When reporting the latest order event, the EVM service maps both `Filtered` and `Invalid` to `open`. |
+| `scheduled` | The service recorded creation for auction processing. |
+| `active` | The order is in an active auction. |
+| `solved` | The competition considered the order. Inspect `value` for solver inclusion. |
+| `executing` | The service recorded a settlement attempt. |
+| `traded` | The service has seen an execution. The order can still have an open remainder. |
+| `cancelled` | The service recorded cancellation. |
+| `expired` | Solana can report expiry as a competition type. On EVM, use the order lifecycle `status` for expiry. |
+
+When supplied, `value` gives solver solutions and may contain proposed `executedAmounts` for this UID. Those amounts describe the solution. The order totals and trade records describe indexed executions. EVM can keep returning `traded` after the first fill, so use the order endpoint to track the remaining amount. [EVM progress implementation](https://github.com/cowprotocol/services/blob/2fef9505bf60df6950d4cdbc244f999facdd6de9/crates/orderbook/src/orderbook.rs#L559-L626), [Solana progress implementation](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/src/infra/api/routes/status/mod.rs#L26-L70)
+
+## Settlement evidence {#settlement-evidence}
+
+Read `GET /api/v2/trades?orderUid={uid}&offset=0&limit=100` on EVM or Solana. Advance `offset` by the returned count until a page is shorter than `limit`. Reconcile all fills with the order’s indexed execution totals, accounting for fee fields. Several fills can share one transaction. If trade records or transaction identifiers are missing, keep verification pending and read again within your tracking budget.
+
+| Network | Trade identifiers | Verify on-chain |
+| --- | --- | --- |
+| EVM | `orderUid`, `txHash`, `logIndex` | Fetch the successful receipt from the order’s chain and match the `Trade` log from the configured settlement contract to the UID and fill. Apply your chain’s confirmation or finality policy. An approval or invalidation receipt covers a different operation. |
+| Solana | `orderUid`, `txSignature`, `instructionIndex` | Fetch the successful settlement transaction at your chosen commitment. Match the order's pulls at the indexed top-level `BeginSettle` and its push at the same ordinal in the paired `FinalizeSettle`. Reconcile the token balances. |
+
+For the integration steps, see [Track an EVM order](/build/guides/track-an-order#find-executions-and-confirm-settlement) and [Verify Solana settlement](/cow-protocol/integrate/solana#verify-executions-and-settlement). [EVM OpenAPI](https://github.com/cowprotocol/services/blob/2fef9505bf60df6950d4cdbc244f999facdd6de9/crates/orderbook/openapi.yml), [EVM settlement contract](https://github.com/cowprotocol/contracts/blob/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/src/contracts/GPv2Settlement.sol), [Solana OpenAPI](https://github.com/cowprotocol/services/blob/2fef9505bf60df6950d4cdbc244f999facdd6de9/crates/solana-orderbook/openapi.yml)

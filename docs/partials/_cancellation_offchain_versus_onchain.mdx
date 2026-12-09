@@ -12,7 +12,8 @@ Cancellations are not immediate, and your order may settle before the cancellati
 To proceed with an `off-chain` cancellation, click "Request cancellation" as shown below.
 
 <>
-    <p><Image {...props} /></p>
+    <p><Image img={props.img} alt={props.alt} /></p>
+    {props.children}
 </>
 
 If you do not want to place trust in the API to cancel your order, you may wish to cancel your order via an `on-chain` cancellation transaction.
@@ -22,6 +23,6 @@ To do so, toggle the type of cancellation to `on-chain` by clicking on `off-chai
 :::note
 
 Even with `on-chain` cancellations, there is still a risk that the order is matched before the `on-chain` cancellation transaction is confirmed.
-Make sure to set a high priority fee and sign swiftly.
+Check the invalidation receipt and any earlier fills before treating the order as cancelled.
 
 :::

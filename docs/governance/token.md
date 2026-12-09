@@ -1,4 +1,5 @@
 ---
+description: "Find COW and vCOW contract addresses and understand token distribution, supply and voting rights."
 sidebar_position: 2
 ---
 
@@ -6,9 +7,11 @@ sidebar_position: 2
 
 At the core of CoW Protocol lies the COW token, which serves as a governance token within the CoW Protocol ecosystem, allowing stakeholders to participate directly in the decision-making processes that guide the protocol's development and evolution. The governance framework is designed to align incentives between the protocol's users, developers, and supporters, creating a robust and community-driven governance system.
 
-### Contract Address
+## Contract address
 
-#### `COW` - Main token
+### `COW` - main token
+
+The Ethereum contract issues COW. The other addresses below are bridged versions listed by CoW Swap. [CoW Swap token list](https://github.com/cowprotocol/token-lists/blob/5bf08951594e25adfdae8485aaaf72ed813236f4/src/public/CowSwap.json)
 
 | **Chain**    | **COW Token Address**                                                                                                                     |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -30,7 +33,7 @@ At the core of CoW Protocol lies the COW token, which serves as a governance tok
 [^stargateBridge]:
     These contracts were not developed nor deployed by CoW DAO, however, they are the bridged versions deployed using [Stargate](https://stargate.finance/).
 
-#### `vCOW` - Vesting token
+### `vCOW` - vesting token
 
 | **Chain**    | **vCOW Token Address**                                                                                                 |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------- |
@@ -45,9 +48,9 @@ At the core of CoW Protocol lies the COW token, which serves as a governance tok
 | Plasma       | N/A                                                                                                                    |
 | Ink          | N/A                                                                                                                    |
 
-## Supply & Inflation Schedule
+## Supply & inflation schedule
 
-The COW token is engineered to support the long-term sustainability and autonomy of CoW Protocol. The maximum inflation rate is capped at 3% per annum, and any inflationary measures can only be enacted with a minimum frequency of once every 365 days. This cautious approach to inflation ensures that any increase in the token supply is both measured and deliberate, guarding against the potential dilutive effects of unchecked token issuance.
+Only CoW DAO can mint additional COW on Ethereum. Each mint is limited to 3% of the total supply at the time of minting. At least 365 days must pass after deployment or the previous mint. [Token minting contract](https://github.com/cowprotocol/token/blob/main/src/contracts/mixins/InflationaryToken.sol)
 
 ## How many tokens were issued?
 
@@ -73,42 +76,20 @@ The allocation of the initial 1 Billion COW token supply is as follows:
 
 ## The difference between COW and vCOW
 
-vCOW is a separate token contract with token holders that was issued during the TGE. The contract exposes a “swap” function allowing the conversion of vCOW into COW at 1:1.
+vCOW is a non-transferable claim on COW. Holders can swap the eligible balance for COW at 1:1. Some original allocations were immediately swappable, while vesting allocations unlocked over four years from deployment. [Token distribution contracts](https://github.com/cowprotocol/token#overview)
 
-vCOW tokens are a virtual representation of the [CoW Protocol](https://docs.cow.fi/governance/token)'s core token, COW, used to incentivize long-term engagement by certain stakeholders like advisors, team members, and early investors.
+## How does vCOW affect the circulating supply of COW tokens?
 
-vCOW tokens are subject to a vesting schedule, unlocking linearly over a period of 4 years that starts at the time of deployment.
-
-## How does vCOW affect the circulating supply of COW Tokens?
-
-Historically, all vCOW was excluded from circulating supply, but as the amount of vested - and thus claimable - tokens is growing, we have updated our API to include how much vCOW is now swappable.
-
-The updated API now includes vested - yet unclaimed - vCOW tokens. This offers a more accurate representation of the circulating supply as vested vCOW tokens can be converted to COW any moment by their holders.
+The circulating-supply calculation includes vested, swappable COW held for vCOW holders, even before they convert their claims.
 
 ## How is the circulating supply calculated?
 
-The current formula CoW DAO uses to calculate circulating token supply is the following:
+The CoW token supply API calculates circulating supply from the canonical Ethereum token, the vesting schedules in its configuration and the COW balances of its listed treasury addresses. [Supply calculation](https://github.com/cowprotocol/cow-token-supply-api/blob/4b6f37f8bcba97b2451d253933832ec00381f0c8/src/supply_handlers.py) · [Included addresses and schedules](https://github.com/cowprotocol/cow-token-supply-api/blob/4b6f37f8bcba97b2451d253933832ec00381f0c8/src/cfg.py)
 
 Circulating Supply = Total Supply - Unvested Tokens - DAO Treasury Holdings
 
 Here's what each of those components means:
 
-1. Total Supply (1 Billion COW)
-
-This is the maximum number of COW tokens that will ever exist. For CoW Protocol, that number is fixed at 1,000,000,000 COW.
-
-This is the starting point of the calculation-but not all of those tokens are active or tradeable yet.
-
-1. Unvested COW Tokens
-
-These are tokens that have been allocated (to team members, contributors, advisors, etc.) but are locked and not yet available for use or sale.
-
-Vesting schedules are a common mechanism in crypto projects to align long-term incentives. For example, a team member might receive COW tokens on a 4-year vesting schedule, meaning those tokens unlock gradually over time.
-
-These are tokens that have been allocated (to team members, investors, advisors, etc.) but are not yet vested and therefore not yet available for use or sale.
-
-1. DAO Treasury Holdings
-
-The DAO treasury holds a significant portion of the token supply for long-term governance, ecosystem growth, partnerships, and grants. These tokens are not circulating because they're not in the hands of individual users or entities who can trade them freely.
-
-Even if the DAO eventually allocates these tokens (via votes, incentive programs, etc.), until that happens, they're considered non-circulating.
+1. **Total supply.** Use the canonical Ethereum token’s `totalSupply()` at the measurement block. One billion COW was the initial issuance.
+2. **Unvested tokens.** Subtract the unvested portion of each configured schedule. The three schedules in this revision ended in February 2026.
+3. **DAO treasury holdings.** Sum the balances at the six configured Ethereum addresses, including the DAO, managed treasury and solver payouts Safes. Subtract that sum once.

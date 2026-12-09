@@ -111,6 +111,92 @@ html[data-theme='dark'] .swagger-ui .model-toggle:after {
   background: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9IiNjYWU5ZmYiIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTEwIDYgOC41OSA3LjQxIDEzLjE3IDEybC00LjU4IDQuNTlMMTAgMThsNi02eiIvPjwvc3ZnPg==") 50% no-repeat;
 }
 
+/* Preserve the docs canvas when Swagger enables its root-level dark styles. */
+html[data-theme='dark'].dark-mode,
+html[data-theme='dark'].dark-mode .swagger-ui .opblock-body {
+  background: var(--cow-bg);
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui {
+  background: transparent;
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui .scheme-container {
+  background: var(--cow-bg-subtle);
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui .opblock .opblock-body .opblock-section-header {
+  background: var(--cow-bg-muted);
+  border-color: var(--cow-border-strong);
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui .opblock .opblock-section-header :is(h4, label),
+html[data-theme='dark'].dark-mode .swagger-ui .scheme-container .servers-title {
+  color: var(--cow-heading);
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui :is(select, input:not([type='checkbox']), textarea):not(.invalid) {
+  background-color: var(--cow-bg-subtle);
+  border-color: var(--cow-text-muted);
+  color: var(--cow-text);
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui :is(select, input:not([type='checkbox']), textarea):disabled {
+  border-color: var(--cow-border-strong);
+  color: var(--cow-text-muted);
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui :is(.expand-operation, .opblock-control-arrow) svg {
+  color: var(--cow-accent);
+  fill: currentColor;
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui .opblock .parameter__name.required span,
+html[data-theme='dark'].dark-mode .swagger-ui .opblock .parameter__name.required::after {
+  color: var(--cow-accent);
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui .parameter__name.required::after {
+  display: inline-block;
+  margin-inline-start: 0.3rem;
+  padding: 0;
+  position: static;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.swagger-ui .cow-swagger-servers-full {
+  display: contents;
+}
+
+.swagger-ui .cow-swagger-servers-compact {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .swagger-ui .cow-swagger-servers-full {
+    display: none;
+  }
+
+  .swagger-ui .scheme-container .schemes > .schemes-server-container:has(.cow-swagger-servers-compact) {
+    display: block;
+    width: 100%;
+  }
+
+  .swagger-ui .cow-swagger-servers-compact,
+  .swagger-ui .cow-swagger-servers-compact > label {
+    display: block;
+    margin: 0;
+  }
+
+  .swagger-ui .cow-swagger-server-address {
+    margin-top: 0.35rem;
+    color: var(--cow-text-muted);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+  }
+}
+
 .footer--dark {
   --ifm-footer-background-color: var(--ifm-background-surface-color);
   --ifm-footer-color: var(--ifm-color-white);
@@ -154,8 +240,17 @@ html .menu_node_modules-\@docusaurus-theme-classic-lib-theme-DocSidebar-Desktop-
   font-size: 0.7rem;
 }
 
-div.theme-doc-markdown > div img {
+div.theme-doc-markdown > div:not(.docusaurus-mermaid-container) img {
   margin-bottom: 1em!important;
+}
+
+.docusaurus-mermaid-container .governanceActor img {
+  object-fit: contain;
+  vertical-align: middle;
+}
+
+html[data-theme='dark'] .docusaurus-mermaid-container .governanceActor img {
+  filter: invert(1);
 }
 
 html[class*="docs-doc-id-cow-protocol/affiliate-program/faq"] .theme-doc-markdown > h3 {

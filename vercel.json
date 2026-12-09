@@ -1,6 +1,7 @@
 {
     "cleanUrls": true,
     "buildCommand": "npm install -g pnpm && yarn build",
+    "outputDirectory": "build",
     "redirects": [
         {
             "source": "/mevblocker/(.+)",
@@ -149,7 +150,7 @@
         },
         {
             "source": "/solvers/in-depth-solver-specification",
-            "destination": "/cow-protocol/reference/core/auctions",
+            "destination": "/cow-protocol/concepts/introduction/fair-combinatorial-auction",
             "statusCode": 301
         },
         {
@@ -1285,6 +1286,111 @@
         {
             "source": "/webpack",
             "destination": "/cow-protocol/tutorials/widget",
+            "statusCode": 301
+        },
+        {
+            "source": "/category/apis",
+            "destination": "/reference#look-up-an-api",
+            "statusCode": 301
+        },
+        {
+            "source": "/category/benefits",
+            "destination": "/cow-protocol#where-better-execution-can-come-from",
+            "statusCode": 301
+        },
+        {
+            "source": "/category/concepts",
+            "destination": "/cow-protocol",
+            "statusCode": 301
+        },
+        {
+            "source": "/category/contracts",
+            "destination": "/reference#find-a-package-or-contract",
+            "statusCode": 301
+        },
+        {
+            "source": "/category/core",
+            "destination": "/reference#decode-an-order-or-a-fill",
+            "statusCode": 301
+        },
+        {
+            "source": "/category/flash-loans",
+            "destination": "/cow-protocol/concepts/flash-loans/Introduction",
+            "statusCode": 301
+        },
+        {
+            "source": "/category/how-it-works",
+            "destination": "/cow-protocol/concepts/how-it-works/flow-of-an-order",
+            "statusCode": 301
+        },
+        {
+            "source": "/category/integrate",
+            "destination": "/build",
+            "statusCode": 301
+        },
+        {
+            "source": "/category/introduction",
+            "destination": "/cow-protocol",
+            "statusCode": 301
+        },
+        {
+            "source": "/category/order-types",
+            "destination": "/protocol/order-types",
+            "statusCode": 301
+        },
+        {
+            "source": "/category/programmatic",
+            "destination": "/cow-protocol/reference/contracts/programmatic/twap",
+            "statusCode": 301
+        },
+        {
+            "source": "/category/sdks",
+            "destination": "/cow-protocol/reference/sdks/cow-sdk",
+            "statusCode": 301
+        },
+        {
+            "source": "/category/solver",
+            "destination": "/solvers",
+            "statusCode": 301
+        },
+        {
+            "source": "/category/technical-reference",
+            "destination": "/reference",
+            "statusCode": 301
+        },
+        {
+            "source": "/category/tutorials",
+            "destination": "/tutorials",
+            "statusCode": 301
+        },
+        {
+            "source": "/cow-protocol/integrate/rate-limits",
+            "destination": "/build/get-started/api-access",
+            "statusCode": 301
+        },
+        {
+            "source": "/cow-protocol/concepts/benefits/trade-any-intent",
+            "destination": "/protocol/order-types",
+            "statusCode": 301
+        },
+        {
+            "source": "/cow-protocol/concepts/benefits/additional-benefits",
+            "destination": "/cow-protocol/concepts/benefits/price-improvement#where-better-execution-can-come-from",
+            "statusCode": 301
+        },
+        {
+            "source": "/cow-protocol/concepts/how-it-works/protocol-vs-swap",
+            "destination": "/cow-protocol",
+            "statusCode": 301
+        },
+        {
+            "source": "/cow-protocol/integrate",
+            "destination": "/build",
+            "statusCode": 301
+        },
+        {
+            "source": "/cow-protocol/reference/core/auctions",
+            "destination": "/cow-protocol/concepts/introduction/fair-combinatorial-auction",
             "statusCode": 301
         }
     ]

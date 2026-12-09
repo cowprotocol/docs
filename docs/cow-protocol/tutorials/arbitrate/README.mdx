@@ -1,6 +1,8 @@
-# Arbitrating auctions
+---
+description: "See how the order book, autopilot, drivers and solver engines work together in CoW Protocol batch auctions."
+---
 
-This section gives a high level overview of the different components that are involved for CoW protocol batch auctions to take place.
+# Auction architecture
 
 ## Architecture
 
@@ -10,49 +12,49 @@ Three main sub-systems are required to facilitate and drive the auction
 sequenceDiagram
     actor User
     participant Order book
+    participant Database
     participant Autopilot
     participant Solver
 
-    User->>Order book: POST /order
-    Autopilot->>Order book: Request solvable orders
+    User->>Order book: POST /api/v1/orders
+    Order book->>Database: Store validated order
+    Autopilot->>Database: Read eligible order candidates
     activate Autopilot
-    activate Order book
-    Order book-->>Autopilot: Response solvable orders
-    deactivate Order book
+    Database-->>Autopilot: Order data
     Note over Autopilot: Create auction
     Autopilot->>Solver: /solve
     activate Solver
-    Solver-->>Autopilot: Score
+    Solver-->>Autopilot: Scored candidates with order executions
     deactivate Solver
-    Autopilot->>Solver: /settle
+    Autopilot->>Solver: /settle for a selected candidate
     activate Solver
     Note over Solver: Settles transaction on-chain
-    Solver-->>Autopilot: Transaction hash
+    Solver-->>Autopilot: Settlement request completed
     deactivate Solver
     deactivate Autopilot
 ```
 
 ### Order book
 
-The [orderbook](./arbitrate/orderbook) is the main entry point of the protocol for traders.
+The [orderbook](/cow-protocol/tutorials/arbitrate/orderbook) is the main entry point of the protocol for traders.
 Using the orderbook's API, UIs and other integrations allow traders to:
 
 - Get quotes for orders
 - Place orders
 - Cancel orders
-- Get the currently solved auction
-- Etc.
+- Read the [current auction with the required access](/cow-protocol/reference/apis/orderbook/get-api-v1-auction)
+- Look up [fills by order UID](/cow-protocol/reference/apis/orderbook/get-api-v2-trades) or a [competition by auction ID](/cow-protocol/reference/apis/orderbook/get-api-v2-solver-competition-auction-id)
 
 For instance, when you visit [CoW Swap](https://swap.cow.fi) and place an order, the site uses the Order book API to add the order to a database. 
 This database with all orders is shared with the **autopilot**.
 
 ### Autopilot
 
-The [autopilot](./arbitrate/autopilot) is a service that drives the core protocol functionalities with responsibilities including:
+The [autopilot](/cow-protocol/tutorials/arbitrate/autopilot) is a service that drives the core protocol functionalities with responsibilities including:
 
 - Creating and arbitrating auctions
 - Defining the timeline and valid orders for each auction
-- Orchestrating the revelation and settlement of the winning solver's solution
+- Requesting on-chain settlement from the selected drivers
 - Monitoring the competition
 - Serving as data consensus layer in the case of dispute or slashing by the DAO
 - Communicating auctions to all registered solvers
@@ -62,16 +64,18 @@ For the sake of this documentation, we differentiate solvers into two sub-parts:
 
 #### Driver
 
-The [Driver](./arbitrate/solver/driver) is the executive part of the solving process, and is responsible for:
+The [Driver](/cow-protocol/tutorials/arbitrate/solver/driver) is the executive part of the solving process, and is responsible for:
 
 - Interacting with the blockchain in order to enrich, encode and eventually execute the settlement
 - Preparing all the data needed for the engine to match orders in the auction and forwarding the augmented auction to the engine
 - Receiving raw solutions from the solver engine, which it post-processes, simulates, merges, encodes into a blockchain transaction and finally scores
 
-The driver interfaces with the autopilot and reports the best solution's score to participate in the competition.
+The driver sends its scored candidates and per-order execution amounts to Autopilot for [winner selection](/cow-protocol/concepts/introduction/fair-combinatorial-auction#fairness-and-winner-selection).
 If chosen as a winner of the auction, the driver is also responsible for getting the solution included in the blockchain.
 
-#### Solver Engine
+On EVM, the settlement contract checks the submitting solver and the orders. Follow the token transfers and solver permission checks in [Smart contracts at a glance](/protocol/architecture/smart-contracts).
 
-[Solver Engines](./arbitrate/solver/solver-engine) implement the pure matching logic, by employing different types of solving algorithms to optimally match traders with one another taking on-chain as well as private liquidity into account.
+#### Solver engine
+
+[Solver Engines](/cow-protocol/tutorials/arbitrate/solver/solver-engine) implement the pure matching logic, by employing different types of solving algorithms to find feasible executions using order matching, on-chain liquidity or private liquidity.
 They receive the pre-processed auction instance from the driver sub-component and return the solution together with instructions on how to achieve the fulfillment on-chain.

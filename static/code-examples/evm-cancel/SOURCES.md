@@ -1,0 +1,33 @@
+# Cancel/replace guide evidence — 2026-11-12
+
+## Starting material and scope
+
+Reused the original repository's `docs/partials/_cancellation_offchain_versus_onchain.mdx` and `_cancellation_not_guaranteed.mdx` for the two cancellation mechanisms and settlement race, plus signing and settlement references and the EVM SDK and Safe examples. Rewrote the target placeholder into an EVM EOA integration guide, preserving `this-page-will-cover`. Prior examples and the accepted signing/Safe guides are unchanged. The cancellation checks cover the EOA workflow and local settlement artifact.
+
+## Immutable official services source
+
+Fetched current official services head **70d2e355a948a32ca7045a08eef3adff252b1e4b** from GitHub on 2026-11-12, then fetched source by that SHA. Read-only source lookup, no hosted cancellation/order writes. The cached reviewer source was a lead, not the authority.
+
+- [orderbook.rs](https://github.com/cowprotocol/services/blob/70d2e355a948a32ca7045a08eef3adff252b1e4b/crates/orderbook/src/orderbook.rs): find_order_for_cancellation, cancel_order(s), get_replaced_order and replace_order. Rejects terminal/ineligible orders; cancellation recovers ECDSA owner. Replacement reads full appData protocol metadata, requires ECDSA on new order, same owner, eligible old order, rejects OldOrderActivelyBidOn. Eligibility/bid checks precede the SQL transaction; do not imply chain atomicity or a stronger concurrent-write guarantee.
+- [database/orders.rs](https://github.com/cowprotocol/services/blob/70d2e355a948a32ca7045a08eef3adff252b1e4b/crates/orderbook/src/database/orders.rs), replace_order: cancellation + insertion + appData insertion in one SQL transaction. Does not call chain invalidation.
+- [model/order.rs](https://github.com/cowprotocol/services/blob/70d2e355a948a32ca7045a08eef3adff252b1e4b/crates/model/src/order.rs): OrderCancellation.hash_struct and OrderCancellations.hash_struct, UID layout, ORDER_UID_LIMIT=128. **Misleading comment:** batch comment spells singular orderUid, but actual TYPE_HASH is `4c89efb91ae246f78d2fe68b47db2fa1444a121a4f2dc3fda7a5a408c2e3588e`, the hash of **OrderCancellations(bytes[] orderUids)**. The executable plural SDK/contract schema agrees. Singular hashes to `85d264d56800ce1cf972242bf20d6230c1034948363a1935da26ee59ab11a600` and is not used. Tests pin the actual constant.
+- [OpenAPI](https://github.com/cowprotocol/services/blob/70d2e355a948a32ca7045a08eef3adff252b1e4b/crates/orderbook/openapi.yml): DELETE /api/v1/orders (batch JSON orderUids), deprecated DELETE /api/v1/orders/{UID} (single OrderCancellation), ECDSA schemes, statuses, replacement through ordinary POST/full appData. A stale error string in cancel_orders.rs says 1024; the executed ORDER_UID_LIMIT is 128. No rate-limit figure inferred.
+- [cancel_order.rs](https://github.com/cowprotocol/services/blob/70d2e355a948a32ca7045a08eef3adff252b1e4b/crates/orderbook/src/api/cancel_order.rs) and [cancel_orders.rs](https://github.com/cowprotocol/services/blob/70d2e355a948a32ca7045a08eef3adff252b1e4b/crates/orderbook/src/api/cancel_orders.rs): exact error status/type and handler behavior.
+
+## Published executable authorities
+
+Full npm versions, tarball URLs and integrity hashes in package-lock.json. npm metadata did not supply gitHead for these CoW releases, so no guessed release commit is assigned. Installed declarations AND implementation are the SDK API authority:
+
+- sdk-order-book **4.6.1**: sendSignedOrderCancellations -> batch DELETE; getOrder/getTrades; OrderBookApiError.response/body; override numOfAttempts=1 (default retries are unsuitable for this example's write policy).
+- sdk-order-signing **1.1.25**, sdk-ethers-v5-adapter **0.4.24**, sdk-common **0.14.8**, sdk-config **2.11.2**: actual signOrderCancellations interfaces, environment domain, EIP-712/ethsign scheme retention. Ethers **5.7.2** satisfies the adapter and independent contract library peers. The swap example uses the ethers-v6 adapter. The cancellation SDK example uses v5 to share its dependency graph with the independent contract library.
+- @cowprotocol/contracts **1.8.0**: independent official CANCELLATIONS_TYPE_FIELDS/hashOrderCancellations/computeOrderUid and GPv2Settlement artifact. SDK single-cancellation convenience signs a one-element batch, not the deprecated HTTP single schema. `vectors.json` uses the independent library and ethers’ typed encoder. The inline ethers 6.15.0 snippets must match its batch digest and signature byte for byte.
+- sdk-trading **2.8.1** and sdk-app-data **6.1.1** declarations/implementation from the accepted swap install were consulted for appData advanced settings/merged payload behavior; they are not additional runtime dependencies here. Full appData metadata.replacedOrder.uid is represented by the published schema. No new generic SDK replaceOrder method is claimed.
+- The SDK suite runs the displayed blocks as JavaScript in Node and uses Ganache **7.9.2** for the local settlement artifact. The raw inline snippets use ethers **6.15.0** for local typed-data and transaction signing.
+
+Contract semantics verified against official source **ea0c36591b6da73b9ba4e2e2107897080c7f9b68**: [GPv2Settlement](https://github.com/cowprotocol/contracts/blob/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/src/contracts/GPv2Settlement.sol), [GPv2Signing](https://github.com/cowprotocol/contracts/blob/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/src/contracts/mixins/GPv2Signing.sol) and [GPv2Order](https://github.com/cowprotocol/contracts/blob/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/src/contracts/libraries/GPv2Order.sol). invalidateOrder authenticates UID owner as msg.sender, sets filledAmount to MaxUint256 and emits OrderInvalidated. Fill tracking and expiry remain independent. The package artifact is used for the local executable test, not claimed byte-identical to a hosted deployment.
+
+## Verification boundary
+
+The SDK suite extracts the TypeScript fences and checks the signed HTTP request, including EIP-712 and the returned ethsign scheme. Independent tests compare the order and cancellation hashes with the shared vectors and verify owner-authenticated invalidation on the published local settlement artifact.
+
+The inline suite runs the guide's fences with stubbed RPC and Order Book responses. It verifies the cancellation digest and signature, signed DELETE body, and how the example handles acknowledgements, rejections, and uncertain outcomes. It also checks the signed invalidation calldata, the wait for two confirmations, and the marker read at the latest block. Live cancellation, replacement acceptance, and settlement are outside the fixture suites.

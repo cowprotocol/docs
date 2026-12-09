@@ -1,338 +1,159 @@
-# Atomic Bundle Integration
-
-Atomic Bundles (formerly known as Generalized Wrappers) enable custom logic to execute surrounding CoW Protocol settlements. This guide covers both using existing bundles in your orders and building new bundle contracts.
-
-**Choose your path:**
-- **[Building New Bundles](#for-bundle-developers)** - Develop custom bundle contracts for advanced DeFi workflows
-- **[Using Existing Bundles](#for-order-creators-and-frontend-developers)** - Add bundles to your orders and integrate into your application
-- **[Executing Bundles as a Solver](#for-solvers)** - Everything solvers need to know to execute bundle orders
-
+---
+description: Build an EVM settlement wrapper that checks a treasury payout, test its failure cases, and prepare it for allowlist review.
 ---
 
-## For Bundle Developers
+# Build an atomic bundle contract
 
-This section covers building new bundle contracts from scratch.
+Use a wrapper when your EVM integration needs contract logic on both sides of settlement. This example measures a treasury's token balance before settlement and reverts the whole transaction if the balance increases by less than a fixed amount. If you already have a wrapper, go to [Use a bundle in an order](/build/advanced/atomic-bundles/use-in-an-order) or [Handle bundle orders as a solver](/solvers/build/atomic-bundle-orders).
 
-### Overview
+## Define the outcome {#for-bundle-developers}
 
-To build a bundle, you will:
+<span id="overview" />
 
-1. Inherit from the `CowWrapper` abstract contract
-2. Implement `_wrap()` with your pre/post-settlement logic
-3. Implement `validateWrapperData()` for input validation
-4. Test thoroughly on testnets
-5. Review the [Implementation Requirements](../reference/contracts/periphery/wrapper.mdx#implementation-requirements-for-integrators) to ensure your bundle meets the acceptance requirements
-6. Submit for allowlist approval by the CoW Protocol team
+Choose a token, a treasury and a minimum increase in token base units. The example fixes all three at construction. It checks the **net increase across the entire nested call**. Several trades can contribute to that increase, and two wrappers can observe the same payment. Use a token with balance semantics you understand. A rebase, for example, could change the measured balance independently of any payment.
 
-Building a bundle is a significant undertaking.
-An insecure bundle would put user and protocol funds at risk.
-Make sure you understand CoW Protocol well before starting.
-A contract audit by a reputable firm is mandatory before a bundle is considered for approval.
-Read more on the details of creating a bundle from [the bundle contract information page](../reference/contracts/periphery/wrapper.mdx).
+Decide how the trade itself will enforce any requirement that must hold even when the wrapper is omitted. An order's appData tells the solver which wrappers to include. On-chain, an invoked wrapper sees the whole settlement, and a downstream wrapper can change the forwarded calldata. Inspecting that calldata cannot establish that a particular order paid the treasury. [Order and wrapper pairing](/cow-protocol/concepts/order-types/wrappers) · [Contract interface](https://github.com/cowprotocol/euler-integration-contracts/blob/ea031079f82e2c039fcda31f1fa367ad0e3c4f23/src/CowWrapper.sol#L86-L113)
 
-### Getting Whitelisted on Staging
+## Implement the balance check
 
-Before a bundle can be used in production it must be approved by CoW DAO, but you can get it whitelisted on the staging environment much earlier to test end-to-end against real infrastructure.
+In a Foundry project, install the first-party base contract at the revision used below.
 
-To get whitelisted on staging:
-
-1. **Meet the implementation requirements.** Review the [Implementation Requirements](../reference/contracts/periphery/wrapper.mdx#implementation-requirements-for-integrators) and make sure your bundle satisfies all of them. In particular, ensure your contract uses the `CowWrapper` abstract contract, that `validateWrapperData()` is deterministic, and that the bundle is designed defensively.
-2. **Reach out to the CoW Protocol team.** Contact the team (e.g. via the [CoW Protocol Discord](https://discord.com/invite/cowprotocol)) to request staging allowlist access. Share your contract which is verified and deployed on Etherscan and a brief description of the intended use case.
-3. **Deploy to a supported testnet.** The team will review your contract and, if it meets the requirements, add it to the staging allowlist so you can test your full integration.
-
-Note that staging whitelisting is not a substitute for the full DAO approval process required for production. Plan for the DAO governance timeline when building towards a mainnet launch.
-
----
-
-## For Order Creators and Frontend Developers
-
-This section shows you how to use existing bundles in your orders and integrate bundle support into your application.
-
-### Adding Bundles to Orders
-
-To use a bundle in your order, add it to the `appData` when creating the order:
-
-### AppData Structure
-
-```typescript
-interface WrapperCall {
-    target: string;        // Bundle contract address (must be allowlisted)
-    data?: string;         // Optional hex-encoded bundle-specific data
-    isOmittable?: boolean; // Whether solver can skip this bundle (default: false)
-}
+```sh
+forge install cowprotocol/euler-integration-contracts@ea031079f82e2c039fcda31f1fa367ad0e3c4f23
 ```
 
-**Fields:**
-- **`target`** (required): Address of the allowlisted bundle contract
-- **`data`** (optional): Hex-encoded data specific to the bundle. Can be empty or omitted if the bundle doesn't need custom data.
-- **`isOmittable`** (optional): Defaults to `false`
-  - `false` = Solver MUST execute the bundle with exact data or be slashed
-  - `true` = Solver MAY skip the bundle if they find a better solution
+Put the example in `src/TreasuryReceipt.sol`. The base constructor reads the authenticator from the specified settlement contract. Its public entry point authenticates the caller and passes this wrapper's data and the remaining chain into `_wrap`. Call `_next(settleData, tail)` once to continue the chain. When it returns, check the result while the transaction can still revert. [Base contract and entry point](https://github.com/cowprotocol/euler-integration-contracts/blob/ea031079f82e2c039fcda31f1fa367ad0e3c4f23/src/CowWrapper.sol#L137-L171) · [Chain continuation](https://github.com/cowprotocol/euler-integration-contracts/blob/ea031079f82e2c039fcda31f1fa367ad0e3c4f23/src/CowWrapper.sol#L179-L234)
 
-### Example: Using the CoW SDK
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
 
-```typescript
-import { OrderBookApi, OrderQuoteRequest, OrderCreation } from '@cowprotocol/cow-sdk'
+import {
+    CowWrapper,
+    ICowSettlement
+} from "../lib/euler-integration-contracts/src/CowWrapper.sol";
 
-// Create order with bundle
-const orderCreation: OrderCreation = {
-    // ... standard order fields (sellToken, buyToken, amounts, etc.)
-
-    appData: {
-        // ... other appData fields
-        wrappers: [
-            {
-                target: "0x1234...",     // Flash loan bundle address
-                data: "0xabcd...",       // Encoded flash loan params
-                isOmittable: false      // Must execute
-            }
-        ]
-    }
+interface TokenBalance {
+    function balanceOf(address account) external view returns (uint256);
 }
 
-// Submit order
-const orderId = await orderBookApi.sendOrder(orderCreation)
-```
+contract TreasuryReceipt is CowWrapper {
+    TokenBalance public immutable token;
+    address public immutable treasury;
+    uint256 public immutable minimumIncrease;
 
-### Example: Multiple Bundles (Nested)
+    error InvalidConfiguration();
+    error UnexpectedWrapperData();
+    error TreasuryReceiptTooSmall();
 
-You can chain multiple bundles in a single order:
-
-```typescript
-appData: {
-    wrappers: [
-        {
-            target: "0x1111...",     // Flash loan bundle
-            data: "0xaaaa...",
-            isOmittable: false
-        },
-        {
-            target: "0x2222...",     // Leverage bundle
-            data: "0xbbbb...",
-            isOmittable: false
+    constructor(
+        ICowSettlement settlement,
+        TokenBalance token_,
+        address treasury_,
+        uint256 minimum_
+    )
+        CowWrapper(settlement)
+    {
+        if (address(token_).code.length == 0 || treasury_ == address(0) || minimum_ == 0) {
+            revert InvalidConfiguration();
         }
-    ]
-}
-```
-
-The bundles execute in sequence: Bundle1 → Bundle2 → Settlement → Bundle2 (post) → Bundle1 (post). Note that bundles from other users' orders may be interspersed, though this should generally not affect the execution of the order.
-
-### Validating Bundle Configuration
-
-Before submitting an order, you can confirm the bundle encoding is valid using [`CowWrapperHelpers`](../reference/contracts/periphery/wrapper.mdx#cowwrapperhelpers).
-
-```typescript
-// On-chain validation (via Ethers/Viem)
-const helper = new ethers.Contract(HELPER_ADDRESS, HELPER_ABI, provider)
-
-const isValid = await helper.verifyAndBuildWrapperData([
-    {
-        target: '0xSomeAddress',
-        data: '0xSomeData'
-    },
-    {
-        target: '0xSomeAddress2',
-        data: '0x'
+        token = token_;
+        treasury = treasury_;
+        minimumIncrease = minimum_;
     }
-])
-// Returns encoded chainedWrapperData if valid, reverts if invalid
-```
 
-This checks:
-- All bundles are allowlisted
-- Each bundle can parse its data successfully
-
-See the [periphery contract reference](../reference/contracts/periphery/wrapper.mdx#cowwrapperhelpers) for deployment addresses.
-
----
-
-## For Solvers
-
-This section explains how to execute settlements that include bundle contracts as part of your solver implementation.
-
-### Detecting Bundle Orders
-
-Bundles are specified in the order's [`appData`](../reference/core/auctions/schema.md) under the `wrappers` field:
-
-```json
-{
-  "wrappers": [
-    {
-      "target": "0x1234...",
-      "data": "0xabcdef...",
-      "isOmittable": false
+    function name() external pure returns (string memory) {
+        return "Treasury receipt";
     }
-  ]
-}
-```
 
-**Fields:**
-- **`target`**: Address of the bundle contract
-- **`data`**: Bundle-specific data
-- **`isOmittable`**: Whether the `target` and `data` must be executed unmodified as part of the order execution
+    function validateWrapperData(bytes calldata data) external pure override {
+        _checkData(data);
+    }
 
-`target` may be any address and `data` is arbitrary bytes that will be passed to the target. There is generally no need for decoding the bundle data since the execution process uses the same opaque format on each bundle.
+    function _wrap(
+        bytes calldata settleData,
+        bytes calldata data,
+        bytes calldata tail
+    ) internal override {
+        _checkData(data);
+        uint256 beforeBalance = token.balanceOf(treasury);
+        _next(settleData, tail);
+        uint256 afterBalance = token.balanceOf(treasury);
+        if (afterBalance < beforeBalance || afterBalance - beforeBalance < minimumIncrease) {
+            revert TreasuryReceiptTooSmall();
+        }
+    }
 
-### Solver Requirements
-
-#### 1. Execute Non-Omittable Bundles
-
-Orders with `"isOmittable": false` **MUST** be executed with the specified bundle. You may be slashed for not doing so.
-
-If `"isOmittable": true`, you MAY skip the bundle if you find a better solution without it.
-
-#### 2. Verify Bundle Authentication and Simulate
-
-All approved bundles will be approved by the DAO and registered in [`GPv2AllowlistAuthenticator`](../reference/contracts/core/allowlist.md). It is advised to verify this is the case before attempting to process a bundle order.
-
-Additionally, bundles define additional operations that may revert, so it is strongly recommended to *simulate the settlement transaction* while including the bundle call to verify its viability. The call trace can also be inspected for any unusual behavior.
-
-:::warning
-The bundle will be _directly_ called from the solver address and will mediate the settlement.
-Since the data is user-supplied, it may be malicious.
-:::
-
-#### 3. Include Bundles in the Solution
-
-Whether using the CoW Protocol-provided driver or your own, ensure bundle information flows from the auction to your final settlement transaction. This data should be passed unmodified from the orders in the auction to the final `Solution` submitted to the API.
-
-### Encoding Bundle Settlements
-
-:::info
-If you're using the driver provided by CoW Protocol, you can skip this section - the driver handles encoding automatically.
-:::
-
-#### Manual Encoding
-
-To execute a settlement with bundles:
-
-##### 1. Change Transaction Target
-
-Your transaction should call `wrappedSettle()` on the **first** bundle (not the settlement contract):
-
-```typescript
-// Without bundle
-tx = {
-    to: SETTLEMENT_CONTRACT,
-    data: encodeSettle(...)
-}
-
-// With bundle
-tx = {
-    to: wrappers[0].target,  // First bundle address
-    data: encodeWrappedSettle(...) // See below
-}
-```
-
-##### 2. Construct settleData Parameter
-
-The `settleData` parameter is the **exact** calldata you would send to `GPv2Settlement.settle()`, including the 4-byte function selector:
-
-```typescript
-const settleData = settlementContract.interface.encodeFunctionData("settle", [
-    tokens,
-    clearingPrices,
-    trades,
-    interactions
-]);
-// This is your settleData - unchanged from normal settlement
-```
-
-##### 3. Encode the `chainedWrapperData` Parameter
-
-Build `chainedWrapperData` according to the [Calldata Encoding Specification](../reference/contracts/periphery/wrapper.mdx#calldata-encoding-specification).
-
-##### 4. Call wrappedSettle
-
-```typescript
-const tx = {
-    // The `chainedWrapperData` does not include the first bundle to call,
-    // so it is supplied here as the _target_ of the settlement call.
-    to: wrappers[0].target,
-    data: wrapperContract.interface.encodeFunctionData("wrappedSettle", [
-        settleData,           // From step 2
-        chainedWrapperData    // From step 3
-    ])
-}
-```
-
-#### Using CowWrapperHelpers
-
-`CowWrapperHelpers` is a read-only periphery contract that can be called to validate many important points prior to execution. See the [periphery contract documentation](../reference/contracts/periphery/wrapper.mdx#cowwrapperhelpers).
-
-### Accumulating Bundles in Solutions
-
-#### Using CoW-Provided Driver
-
-If you're using the CoW Protocol-provided driver, bundles are handled automatically. Just ensure your solver process includes bundle information in the solution output.
-
-#### Custom Implementation
-
-If implementing your own solver:
-
-1. **Collect bundles from orders**: As you process orders in an auction, collect all `wrappers` arrays from order appData
-2. **Aggregate for batch**: Combine bundles needed for all orders in the settlement batch
-3. **Include in solution**: Add aggregated bundles to your solution structure
-4. **Encode transaction**: Use the encoding algorithm above to construct the final transaction
-
-**Example (conceptual):**
-
-```typescript
-// Process auction
-const solution = {
-    orders: [...],
-    wrappers: []  // Collect here
-};
-
-for (const order of auction.orders) {
-    if (order.appData.wrappers) {
-        // Add bundles needed for this order
-        solution.wrappers.push(...order.appData.wrappers);
+    function _checkData(bytes calldata data) private pure {
+        if (data.length != 0) revert UnexpectedWrapperData();
     }
 }
-
-// Encode final transaction using the manual encoding steps described above:
-// 1. Set tx target to solution.wrappers[0].target
-// 2. Build settleData from your normal GPv2Settlement.settle() calldata
-// 3. Build chainedWrapperData per the Calldata Encoding Specification in the reference docs
-// 4. Call wrappedSettle(settleData, chainedWrapperData) on the first bundle
-const tx = {
-    to: solution.wrappers[0].target,
-    data: wrapperContract.interface.encodeFunctionData("wrappedSettle", [
-        settleData,
-        chainedWrapperData
-    ])
-};
 ```
 
-### Testing and Validation
+Run `forge build src/TreasuryReceipt.sol --use 0.8.34` to compile the example.
 
-#### Gas Estimation
+The order supplies empty bytes because the contract already fixes the terms. Both the helper's preflight call and the execution path use the same parser. If you extend the format, keep `validateWrapperData` deterministic for the same input. Evaluate changing conditions, such as a treasury balance, during execution.
 
-Account for bundle gas overhead in your bids — see [Gas Overhead](../reference/contracts/periphery/wrapper.mdx#gas-overhead) for benchmarks and scaling factors. The easiest way to estimate overhead for a specific bundle is to simulate the bundle transaction against an empty settlement.
+## Test the contract {#testing-and-validation}
 
-### Common Issues
+Exercise the inherited `wrappedSettle` entry point. The following cases passed offline with Foundry and Solidity 0.8.34, using the pinned base contract, a mock token, authenticator and settlement. The mock settlement checks its caller and the inner selector, records the calldata hash and credits the treasury.
 
-#### Issue: "Not authorized" error
+| Input | Expected result |
+| --- | --- |
+| Minimum 100, credit 100, empty wrapper data encoded as `0x0000` | The call returns the wrapper selector. The mock receives the original settlement calldata and the treasury gains 100. |
+| Treasury starts with 500, minimum 100, credit 99 | `TreasuryReceiptTooSmall` reverts the inner call. The balance stays at 500 and the mock's calldata record rolls back. |
+| Wrapper data `0x01` | Both preflight and execution revert with `UnexpectedWrapperData`. |
+| Caller absent from the authenticator | The inherited entry point reverts with `NotASolver`. |
+| Two nested wrappers each require 100 for the same treasury, one credit of 100 | Both checks pass. Any workflow requiring two distinct payments needs an additional accounting rule. |
 
-**Cause**: Bundle is not allowlisted in `GPv2AllowlistAuthenticator`
+### Estimate gas for a candidate settlement {#gas-estimation}
 
-**Solution**: Verify bundle is DAO-approved before including in settlement
+For deployment testing, simulate the actual solver transaction with the intended chain, caller, token, trades and wrapper order. Use its gas estimate for that candidate. The offline tests exercise the wrapper's behavior with local fixtures. Live settlement, gas costs and environment admission require separate checks.
 
-#### Issue: Settlement reverts in bundle
+## Request allowlist review {#getting-whitelisted-on-staging}
 
-**Cause**: Incorrect encoding or bundle-specific validation failure
+Identify the chain, settlement and authenticator before choosing deployment addresses. Prepare the verified contract source, constructor arguments, intended use, positive and negative tests, and the audit report required for allowlist review. Coordinate staging with the CoW Protocol team. Production authorization requires a separate CoW DAO approval. Check the wrapper's authorization and settlement binding for the environment an integration will actually use. [Deployment reference](/reference/networks-and-deployments#evm-settlement-and-vault-relayer) · [Implementation requirements](/cow-protocol/reference/contracts/periphery/wrapper#implementation-requirements-for-integrators) · [Order Book checks](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/order-validation/src/wrappers.rs#L37-L69)
 
-**Solution**:
-- Verify `settleData` is identical to what you'd send to `GPv2Settlement.settle()`
-- Check `chainedWrapperData` encoding follows specification exactly
-- Use `CowWrapperHelpers` for validation
+## Use an approved wrapper in an order {#for-order-creators-and-frontend-developers}
 
-### Solver Resources
+<span id="adding-bundles-to-orders" />
+<span id="appdata-structure" />
+<span id="example-using-the-cow-sdk" />
 
-#### Documentation
-- **[Bundle Concepts](../concepts/order-types/wrappers.md)** - High-level overview
-- **[Contracts Reference](../reference/contracts/periphery/wrapper.mdx)** - Contract specifications
-- **[Services PR #3700](https://github.com/cowprotocol/services/pull/3700)** - Reference encoding implementation in production
+Add the approved wrapper address and its hex-encoded `data` to `metadata.wrappers`. For the example, use `"data": "0x"`. Set `isOmittable` to `false` to require inclusion under solver rules. Review the ordered list, hash the exact serialized appData and sign the order with that digest. [Quote, sign and submit an order with a bundle](/build/advanced/atomic-bundles/use-in-an-order) · [SDK and raw bytes example](/build/advanced/atomic-bundles/use-in-an-order#check-the-bytes-offline)
 
----
+<span id="example-multiple-bundles-nested" />
+<span id="validating-bundle-configuration" />
+<span id="using-cowwrapperhelpers" />
+
+With wrappers A then B, the solver enters A, then B, then settlement. Post-settlement checks run in reverse order. Where available, the deployment's helper can preflight the list as `{ target, data }` calls. Also check the settlement binding and simulate the final trade. [Check nesting and preflight](/build/advanced/atomic-bundles/use-in-an-order#check-nesting-and-preflight)
+
+## Execute a wrapped settlement {#for-solvers}
+
+<span id="detecting-bundle-orders" />
+<span id="solver-requirements" />
+<span id="1-execute-non-omittable-bundles" />
+<span id="3-include-bundles-in-the-solution" />
+<span id="accumulating-bundles-in-solutions" />
+<span id="using-cow-provided-driver" />
+
+Read each filled order's `orders[].wrappers` in the auction. Choose a single compatible chain that includes every required call with its original address and data. Return it in `solutions[].wrappers`. The CoW driver uses that list to encode the transaction. [Select wrappers for multiple orders](/solvers/build/atomic-bundle-orders#select-wrappers)
+
+<span id="custom-implementation" />
+<span id="encoding-bundle-settlements" />
+<span id="manual-encoding" />
+<span id="1-change-transaction-target" />
+<span id="2-construct-settledata-parameter" />
+<span id="3-encode-the-chainedwrapperdata-parameter" />
+<span id="4-call-wrappedsettle" />
+
+For a custom driver, target the first wrapper. Encode `wrappedSettle` with the complete inner settlement calldata and the length-prefixed chain. The first wrapper's address is already the destination. [Encoding rules and two-wrapper example](/solvers/build/atomic-bundle-orders#wrapper-encoding)
+
+<span id="2-verify-bundle-authentication-and-simulate" />
+<span id="common-issues" />
+<span id="issue-not-authorized-error" />
+<span id="issue-settlement-reverts-in-bundle" />
+<span id="solver-resources" />
+<span id="documentation" />
+
+If authorization fails, check the address making the failing call against the intended authenticator. An inner wrapper sees the preceding wrapper as its caller. For a settlement revert, identify the reverting contract in the full simulation and check its data and prerequisites. For this example, inspect the treasury's before and after balances. [Simulate and recover a wrapped settlement](/solvers/build/atomic-bundle-orders#validate-and-recover)

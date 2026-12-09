@@ -1,0 +1,94 @@
+---
+title: Build an oracle stop-loss order
+description: Encode a two-feed StopLoss rule, authorize it from a Safe, and verify its execution or removal.
+---
+
+A Safe can authorize a sell that becomes eligible when the oracle price falls to a specified level. This guide uses the existing ComposableCoW `StopLoss` handler. The strike determines eligibility. A separate minimum protects the proceeds if the order fills. [Choose a mechanism](/build/advanced/choose-a-mechanism) · [Pinned StopLoss handler](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/types/StopLoss.sol#L63-L119)
+
+## Choose the feeds, strike and limit
+
+Use this example to sell **1 WETH** when the oracle ratio reaches **1,800 USDC per WETH or lower**. Accept at least **1,750 USDC** on a full fill. The example uses synthetic feed values and a block timestamp of `1900000000`.
+
+| Input | Example |
+| --- | --- |
+| WETH/USD feed | Answer `180000000000` with 8 feed decimals is 1,800 USD per WETH. |
+| USDC/USD feed | Answer `1000000` with 6 feed decimals is 1 USD per USDC. |
+| Strike (`int256`) | `1800 × 10^18` in buy tokens per sell token, scaled to 18 decimals. |
+| Sell and minimum buy amounts | `1000000000000000000` WETH base units (18 token decimals) and `1750000000` USDC base units (6 token decimals). |
+| Feed age and order expiry | Each answer can be at most 300 seconds old in this fixture. `validTo = 1900003600` is the order's expiry in Unix seconds. |
+
+The handler reads each feed's own `decimals()`, scales both answers to 18 decimals and computes `sellPrice18 * 10^18 / buyPrice18` with integer division. At exactly 1,800 the condition passes. If USDC falls to 0.99 USD while WETH stays at 1,800 USD, the ratio rises above the strike and the condition fails. The minimum output stays fixed in USDC base units.
+
+Verify that the feeds price the intended assets in the **same quote currency** on the selected chain. Choose a freshness bound for both feeds' update schedules and inspect their answers and update times at the same block. With the example’s 300-second bound, an answer exactly 300 seconds old passes the freshness check. If either answer is 301 seconds old, or the price is still above the strike, the handler asks the relay to poll again. Nonpositive answers or a block timestamp after `validTo` give `OrderNotValid`. A crossed strike can still leave the order unfilled if the market cannot meet the 1,750 USDC minimum. [Price normalization](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/types/ConditionalOrdersUtilsLib.sol#L20-L32) · [Oracle and expiry checks](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/types/StopLoss.sol#L69-L103)
+
+## Encode the Safe registration
+
+Resolve the network, Order Book, settlement and Vault Relayer together. Select the `ComposableCoW` and `StopLoss` deployments for that chain. Verify the Safe's compatible fallback handler and its ComposableCoW verifier for the settlement domain. The Safe needs the sell balance and the Vault Relayer needs allowance from the Safe for the sell amount. [Deployment directory](/reference/networks-and-deployments) · [Pinned handler deployments](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/networks.json#L222-L238) · [Safe verifier setup](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/test/ComposableCoW.base.t.sol#L42-L78) · [Approvals](/build/concepts/approvals)
+
+Before proposing `create`, [check both domain separators and prepare the Safe setup](./custom-conditional-order.mdx#configure-the-safe). On Sepolia the published ComposableCoW uses the production deployment and API in the [Sepolia table](/reference/networks-and-deployments#sepolia-test-deployment).
+
+**Arrange relay coverage first.** On Ethereum mainnet the manifest’s StopLoss is `0x412c36e5011cd2517016d243a2dfb37f73a242e7`. The Ethereum production filter reviewed for this guide listed `0xE8212F30C28B4AAB467DF3725C14d6e89C2eB967` with a default action of `DROP`. Under that configuration, a new registration of the manifest’s handler needs another matching rule. Confirm coverage of the exact handler with the operator or arrange your own relay before registration. [Handler manifest](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/networks.json#L222-L234) · [Filter decision](https://github.com/cowprotocol/watch-tower/blob/d54c8688b36b32864ddb57924eb4f0b4c779f222/src/domain/events/index.ts#L220-L236)
+
+In your application, install `ethers@6.15.0` and run this JavaScript as an ES module. All addresses and the fixed salt below are placeholders for the offline example. For an actual proposal, supply the verified addresses, future expiry, reviewed terms and a fresh `bytes32` salt. Keep the exact appData JSON for the Order Book. Encode the 13 `StopLoss.Data` fields as **one tuple** in `staticInput`. [Pinned field types and order](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/types/StopLoss.sol#L47-L61)
+
+```js
+import { AbiCoder, Interface, keccak256, toBeHex, toUtf8Bytes } from 'ethers'
+
+const coder = AbiCoder.defaultAbiCoder()
+const fixtureAddress = n => toBeHex(n, 20)
+const safe = fixtureAddress(1)
+const composableCoW = fixtureAddress(2)
+const handler = fixtureAddress(3)
+const fullAppData = '{"version":"1.16.0","appCode":"cow-docs-stop-loss","metadata":{}}'
+
+const stopLossType = '(' + [
+  'address sellToken', 'address buyToken', 'uint256 sellAmount', 'uint256 buyAmount',
+  'bytes32 appData', 'address receiver', 'bool isSellOrder', 'bool isPartiallyFillable',
+  'uint32 validTo', 'address sellTokenPriceOracle', 'address buyTokenPriceOracle',
+  'int256 strike', 'uint256 maxTimeSinceLastOracleUpdate',
+].join(',') + ')'
+
+const terms = {
+  sellToken: fixtureAddress(4),
+  buyToken: fixtureAddress(5),
+  sellAmount: 10n ** 18n,
+  buyAmount: 1_750_000_000n,
+  appData: keccak256(toUtf8Bytes(fullAppData)),
+  receiver: safe,
+  isSellOrder: true,
+  isPartiallyFillable: false,
+  validTo: 1_900_003_600,
+  sellTokenPriceOracle: fixtureAddress(6),
+  buyTokenPriceOracle: fixtureAddress(7),
+  strike: 1_800n * 10n ** 18n,
+  maxTimeSinceLastOracleUpdate: 300n,
+}
+
+const paramsType = '(address handler,bytes32 salt,bytes staticInput)'
+const params = {
+  handler,
+  salt: toBeHex(1, 32),
+  staticInput: coder.encode([stopLossType], [terms])
+}
+const paramsHash = keccak256(coder.encode([paramsType], [params]))
+const abi = new Interface([
+  `function create(${paramsType} params, bool dispatch)`,
+  'function remove(bytes32 paramsHash)',
+])
+const call = { to: composableCoW, value: '0', operation: 0 }
+const create = { ...call, data: abi.encodeFunctionData('create', [params, true]) }
+const remove = { ...call, data: abi.encodeFunctionData('remove', [paramsHash]) }
+
+console.log({ safe, params, paramsHash, fullAppData, create, remove })
+```
+
+With the example inputs, `paramsHash` is `0xf47dc59d70722287a3b63aee29b1baee8938fa757fbebbeaf5279206eea9e5a6`. Save this hash to look up or remove the registration. The Order Book UID identifies the trade generated later.
+
+Review the decoded parameters and have the **order-owning Safe** execute `create` as a regular call after reaching its approval threshold. ComposableCoW keys the authorization by the caller and `paramsHash`. With `dispatch: true`, the registration emits `ConditionalOrderCreated` for the relay. Save the Safe proposal, confirmed execution receipt, `params` and `paramsHash`. If the submission response is lost, check the original Safe proposal and its execution receipt. Match the event to the Safe and read `singleOrders(safe, paramsHash)` before proposing another registration. [Pinned registration and removal](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L108-L153)
+
+## Relay the order, verify a fill or cancel
+
+1. **Poll the rule.** Confirm relay coverage for the handler, chain and owner, or use your own relay. With the rule authorized, read `getTradeableOrderWithSignature(safe, params, '0x', [])` at a canonical block. Use empty off-chain input for this handler and an empty proof for the single registration. Check the generated token pair, receiver, amounts, expiry, appData and fill policy. Register the exact metadata on the selected Order Book if needed. [Generation and signature](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L213-L268) · [Relay and monitor](./relay-and-monitor.mdx)
+2. **Post and reconcile by UID.** Derive the discrete UID under the selected settlement domain and the Safe owner, then save it before posting the returned terms and ERC-1271 signature. Healthy reads that satisfy the strike return the same terms and UID even if prices change. If posting times out, query the saved UID and trades on the same Order Book before attempting anything again. An indexed order can remain open with zero fills. [Order schema and UID](/reference/order-model/order-schema) · [Resume an uncertain relay submission](./relay-and-monitor.mdx#resume-after-failure-or-a-reorg)
+3. **Check actual execution.** The Safe's ComposableCoW verifier checks authorization and regenerates the order during settlement. If the ratio rebounds above the strike or a feed becomes stale, the same signature fails the current check. An unfilled order can become eligible again if the condition returns before expiry. Match the saved UID to its trades and successful settlement receipt before counting a fill. [ComposableCoW signature verification](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L181-L209) · [Digest check](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/BaseConditionalOrder.sol#L24-L39) · [Verify a fill](/build/guides/track-an-order#find-executions-and-confirm-settlement)
+4. **Cancel from the same Safe.** Execute `remove(paramsHash)` after Safe approval. Confirm the receipt and check that `singleOrders(safe, paramsHash)` is false. Reconcile any racing fill and check other registrations before replacing the order or changing the shared Vault Relayer allowance. A new salt or a different strike by itself can leave the discrete UID unchanged because neither appears in the generated trade fields. [Authorization check](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L292-L313)

@@ -1,19 +1,11 @@
 ---
 sidebar_position: 9
-description: Fast-path orders settle out of competition for faster execution. What they are, when to use them, and how to opt in.
+description: "See when to opt in to fast-path orders for faster execution outside the solver competition."
 ---
 
 # Fast-path orders
 
-On CoW Protocol, orders aren't settled one at a time. They are collected and
-solved together in a fair combinatorial auction: in each auction, the protocol
-gathers the orders that are ready, solvers compete for the best execution on each
-directed token pair, and the winning solutions are submitted on-chain. Solving
-orders within an auction is what earns users the best prices, since solvers can
-match trades directly against one another (a
-[coincidence of wants](../how-it-works/coincidence-of-wants)) and compete on the
-surplus they find. The tradeoff is time: putting a (batched) solution together
-in every auction means an order waits for the next auction before it settles.
+In the [regular auction](/cow-protocol/concepts/introduction/fair-combinatorial-auction), solvers compete to fill eligible orders and can combine trades to find additional surplus. Fast path gives the winning quote solver a short window to execute a single order before it enters a regular auction.
 
 But sometimes speed matters more than the potential benefits of batching. A user
 might want their order filled as quickly as possible, still at a fair price with
@@ -34,42 +26,17 @@ Fast path is decided at the quote stage, and the order settles in a few steps:
 
 1. The user requests a quote with fast path enabled.
 2. Solvers compete for it, and the winning quote is returned to the user.
-3. The user signs that quote and places the order.
+3. The user reviews and signs the order built from the quote. Include the quote ID when placing the order.
 4. The winning solver settles it directly, outside of a standard auction, within a short
    exclusivity window set by the protocol.
-5. If the window passes without a settlement, the order joins the next
-   auction like any other order.
+5. If the window passes without a fill, the order becomes eligible for regular auctions while it remains valid. The regular auction filters still apply.
 
-The exclusivity window on a fast-path order is set by the protocol.
-`validFrom` and fast path are mutually exclusive. `validFrom` sets when a regular
-order becomes eligible to enter the auction cycle, whereas fast path settles
-right after placement, so a fast-path order ignores `validFrom`.
+The deployment configures the exclusivity window. Omit `metadata.validFrom` when setting `metadata.enableFastPath: true`. Providing both gives an invalid appData error. [Execution mode validation](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/shared/src/order_validation.rs#L1919-L1950)
 
 ## Enabling fast path
 
-Fast path is opt-in and changes nothing else about your order. Two things have to
-line up:
-
-1. **You opt in.** Set `enableFastPath` in the order's
-   [`appData`](/cow-protocol/reference/core/intents/app-data). It is signed with
-   the order, so without it an order is never fast-pathed.
-2. **The winning solver settles in time.** The solver that provided the winning
-   quote settles the order within the fast-path deadline.
-
-If both hold, the order is fast-pathed. Otherwise it settles through the normal
-auction.
+Set `metadata.enableFastPath` in the [appData](/cow-protocol/reference/core/intents/app-data) used for both the quote and the signed order. Review the final signed amounts. The Order Book checks that a quote exists and that the limit leaves room for the configured protocol and partner volume fees. It can reject the submission with HTTP `400 FastPathLimitTooTight`. A rejected order never enters the auction. [Order validation](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/shared/src/order_validation.rs#L1143-L1157) · [API response](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/orderbook/src/api/post_order.rs#L254-L263)
 
 ## Which orders can use fast path
 
-Fast path only fits orders that are ready to settle the moment they are placed.
-
-- **Market (fill-or-kill) orders.** Partially fillable orders are not fast-pathed.
-- **No pre-signed or smart-contract (ERC-1271) orders.** Pre-signed and ERC-1271
-  orders aren't ready to settle right after placement, so the fast path can't
-  complete before the window closes.
-- **Place it against the fast-path quote you received, unchanged.** An order that
-  doesn't match a fast-path quote, for example one with a different limit price,
-  won't be fast-pathed and settles through the normal auction instead.
-
-If an order can't use fast path for any of these reasons, nothing breaks: it just
-settles the normal way, through the auction.
+Use a fill-or-kill EVM market order with an immediately usable signature for this path. The winning quote solver needs an enabled driver and a viable stored quote competition. If an admitted order cannot be dispatched or its exclusivity window passes without a fill, it becomes eligible for regular auctions while its terms remain valid and subject to the regular auction filters. [Autopilot dispatch and fallback](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/autopilot/src/fast_path.rs#L163-L251)

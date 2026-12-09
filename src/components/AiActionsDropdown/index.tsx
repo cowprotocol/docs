@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useState, useRef, useEffect, useId } from 'react'
+import sources from '@generated/document-exports/default/sources.js'
 import styles from './styles.module.css'
 
 // Simple inline SVG icons
@@ -34,13 +35,15 @@ const ExternalIcon = () => (
 )
 
 interface Props {
-  editUrl?: string
+  docId: string
 }
 
-export default function AiActionsDropdown({ editUrl }: Props) {
+export default function AiActionsDropdown({ docId }: Props) {
   const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuId = useId()
 
   useEffect(() => {
     const onClickOutside = (e: MouseEvent) => {
@@ -52,14 +55,22 @@ export default function AiActionsDropdown({ editUrl }: Props) {
     return () => document.removeEventListener('mousedown', onClickOutside)
   }, [])
 
+  // Escape closes the menu and returns focus to the button that opened it
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [open])
+
   const pageUrl = typeof window !== 'undefined' ? window.location.href : ''
 
-  // Convert GitHub editUrl to raw content URL
-  // e.g. https://github.com/cowprotocol/docs/tree/main/docs/foo.md
-  //   -> https://raw.githubusercontent.com/cowprotocol/docs/main/docs/foo.md
-  const rawUrl = editUrl
-    ?.replace('github.com', 'raw.githubusercontent.com')
-    .replace('/tree/', '/')
+  const rawUrl = sources[docId]
 
   const openInChatGPT = () => {
     const q = encodeURIComponent(`Read from ${pageUrl} so I can ask questions about it`)
@@ -74,22 +85,21 @@ export default function AiActionsDropdown({ editUrl }: Props) {
   }
 
   const copyPage = async () => {
-    if (rawUrl) {
-      try {
-        const res = await fetch(rawUrl)
-        if (!res.ok) throw new Error()
-        const md = await res.text()
-        await navigator.clipboard.writeText(md)
+    try {
+      if (!rawUrl) throw new Error()
+      const res = await fetch(rawUrl)
+      if (!res.ok) throw new Error()
+      const md = await res.text()
+      await navigator.clipboard.writeText(md)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Fallback: copy article text if fetch fails
+      const article = document.querySelector('article')
+      if (article) {
+        await navigator.clipboard.writeText(article.innerText)
         setCopied(true)
         setTimeout(() => setCopied(false), 2000)
-      } catch {
-        // Fallback: copy article text if fetch fails
-        const article = document.querySelector('article')
-        if (article) {
-          await navigator.clipboard.writeText(article.innerText)
-          setCopied(true)
-          setTimeout(() => setCopied(false), 2000)
-        }
       }
     }
     setOpen(false)
@@ -104,18 +114,26 @@ export default function AiActionsDropdown({ editUrl }: Props) {
 
   return (
     <div className={styles.wrapper} ref={ref}>
-      <button className={styles.trigger} onClick={() => setOpen(!open)} aria-label="LLM Ready">
-        <svg className={styles.triggerIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`${styles.trigger} cow-page-action`}
+        onClick={() => setOpen(!open)}
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-controls={menuId}
+      >
+        <svg className={styles.triggerIcon} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M7 17L17 7M17 7H8M17 7v9" />
         </svg>
         <strong>Use with LLM</strong>
-        <svg className={`${styles.chevron} ${open ? styles.chevronOpen : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+        <svg className={`${styles.chevron} ${open ? styles.chevronOpen : ''}`} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
           <path d="M6 9l6 6 6-6" />
         </svg>
       </button>
 
       {open && (
-        <div className={styles.dropdown}>
+        <div className={styles.dropdown} id={menuId}>
           <button className={styles.item} onClick={openInChatGPT}>
             <ChatGPTIcon />
             <span className={styles.itemText}>
@@ -140,7 +158,7 @@ export default function AiActionsDropdown({ editUrl }: Props) {
             </span>
           </button>
 
-          {editUrl && (
+          {rawUrl && (
             <button className={styles.item} onClick={viewMarkdown}>
               <MarkdownIcon />
               <span className={styles.itemText}>

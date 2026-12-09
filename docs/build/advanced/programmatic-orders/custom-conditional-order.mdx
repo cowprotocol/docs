@@ -1,0 +1,148 @@
+---
+title: Write a custom conditional order
+description: Implement and test a fixed-price ComposableCoW order, then encode its Safe registration.
+---
+
+import CodeBlock from '@theme/CodeBlock'
+import handlerSource from '!!raw-loader!@site/static/code-examples/evm-custom-conditional/FixedWindowSell.sol'
+
+<span id="this-page-will-cover" />
+
+<div style={{overflowWrap: 'anywhere'}}>
+
+The Safe chooses the sell and buy tokens, who gets paid, how much to sell, the minimum to receive and when the order can fill. The handler returns those same terms each time the relay polls within the window. [Relay and monitor conditional orders](./relay-and-monitor.mdx)
+
+## Fix the terms in the handler
+
+ABI-encode the chosen terms as one `Terms` tuple in `staticInput`. Pass those bytes when the Safe registers the rule. ComposableCoW authorizes the hash of the rule parameters, including those bytes.
+
+Compile the handler with Solidity 0.8.19 or a compatible later compiler. Resolve the relative base import and the `cowprotocol/` remapping to the pinned ComposableCoW and GPv2 dependencies. [Pinned base contract and imports](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/BaseConditionalOrder.sol)
+
+<CodeBlock language="solidity" title="FixedWindowSell.sol">{handlerSource}</CodeBlock>
+
+| Fields | What the Safe authorizes |
+| --- | --- |
+| `sellToken`, `buyToken`, `receiver` | Two distinct ERC-20 token addresses and an explicit nonzero payout address. Use the Safe address if it should receive the proceeds. |
+| `sellAmount`, `minBuyAmount` | The full amount to sell and minimum amount to buy, each in its token's base units. Both must be positive. |
+| `validFrom`, `validTo` | Unix seconds as `uint32`, with start strictly before expiry. The window includes both endpoints. |
+| `appData` | The fixed CoW order metadata hash. Make the exact bytes available to the selected Order Book for a nonzero hash. |
+
+The generator rejects nonempty `offchainInput`. Before `validFrom` it reverts with `PollTryAtEpoch(validFrom, reason)` to tell the relay when to retry. After `validTo` it reverts with `PollNever(reason)`. Inside the window it returns the owner's fixed amounts, receiver, metadata and expiry as `GPv2Order.Data`. It sets sell kind, both ERC-20 balance modes, zero `feeAmount` and `partiallyFillable: false`.
+
+`BaseConditionalOrder.verify` regenerates the order and compares its digest under the settlement domain with the proposed digest. That check enforces the same window and limit when the wallet verifies a trade. Polling at different times inside the window returns the same terms and the same UID for this owner and settlement. The registration salt changes the `paramsHash`. Identical discrete terms still yield the same UID even when the salt changes. [Pinned generator verification](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/BaseConditionalOrder.sol#L19-L59) · [Polling interface](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/interfaces/IConditionalOrder.sol#L13-L35) · [EVM order UID](/reference/order-model/order-schema)
+
+## Test the exact example offline
+
+In a local EVM test, register one rule from the order-owning Safe and advance time through the window. Use a fixture settlement domain and test values for token addresses and base-unit amounts.
+
+| Test | Expected result |
+| --- | --- |
+| Poll just before, at, and after the window | `PollTryAtEpoch(validFrom, …)` before it opens, the fixed order at both inclusive endpoints, and `PollNever` after expiry. |
+| Change the relay input or submit invalid terms | Nonempty input, zero amounts or addresses, identical tokens, and reversed or equal timestamps fail. |
+| Poll repeatedly and recompute the UID | Exact receiver, sell amount, minimum, expiry, appData and flags match. The UID stays stable, including across different salts for otherwise identical orders. |
+| Verify through the Safe fallback handler | The exact digest verifies during the window. A lower minimum, a different receiver or a removed registration fails verification. |
+| Register with dispatch enabled | `ConditionalOrderCreated` names the Safe and the same rule parameters. |
+
+## Configure the Safe {#configure-the-safe}
+
+Before proposing a registration, resolve the settlement, Vault Relayer, ComposableCoW and extensible fallback handler for the intended chain and environment. Verify that the RPC chain ID matches the Order Book. On Sepolia, the published ComposableCoW uses the **production** settlement and Order Book. [Sepolia addresses and API base](/reference/networks-and-deployments#sepolia-test-deployment) · [Fallback handler deployments](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/networks.json#L120-L133)
+
+Use an ethers v6 provider and the reviewed addresses to prepare the ordinary Safe calls below. The helper reads both domain separators before building any calldata. It also reads the Safe’s installed fallback handler and the verifier registered for this Safe on the intended handler.
+
+```js
+import { Contract, Interface, dataSlice, getAddress, id } from 'ethers'
+
+export async function planSafeSetup({
+  provider, safe, settlement, composableCoW, extensibleHandler
+}) {
+  const blockTag = await provider.getBlockNumber()
+  const domainAbi = ['function domainSeparator() view returns (bytes32)']
+  const domainAt = address =>
+    new Contract(address, domainAbi, provider).domainSeparator({ blockTag })
+  const [domain, ruleDomain] = await Promise.all([
+    domainAt(settlement), domainAt(composableCoW)
+  ])
+  if (domain !== ruleDomain) throw new Error('ComposableCoW and settlement domains differ')
+
+  const slot = id('fallback_manager.handler.address')
+  const installed = getAddress(
+    dataSlice(await provider.getStorage(safe, slot, blockTag), 12)
+  )
+  const muxer = new Contract(extensibleHandler, [
+    'function domainVerifiers(address safe,bytes32 domain) view returns (address)',
+  ], provider)
+  const verifier = await muxer.domainVerifiers(safe, domain, { blockTag })
+  const abi = new Interface([
+    'function setFallbackHandler(address handler)',
+    'function setDomainVerifier(bytes32 domain,address verifier)',
+  ])
+  const selfCall = (method, args) => ({
+    to: safe, value: '0', operation: 0, data: abi.encodeFunctionData(method, args),
+  })
+  const calls = []
+  if (installed !== getAddress(extensibleHandler)) {
+    calls.push(selfCall('setFallbackHandler', [extensibleHandler]))
+  }
+  if (getAddress(verifier) !== getAddress(composableCoW)) {
+    calls.push(selfCall('setDomainVerifier', [domain, composableCoW]))
+  }
+  return calls
+}
+```
+
+Review any existing fallback handler and domain verifier before replacing them. Have the Safe owners approve the returned self-calls under its threshold and execute them in order. After confirmation, run the helper again at the new block. An empty list confirms that the installed handler and `domainVerifiers(safe, domain)` both match. [Fallback storage slot](https://github.com/cowdao-grants/extensible-fallback-handler/blob/11273c1f08eda18ed8ff49ec1d4abec5e451ff21/contracts/base/FallbackManager.sol#L13-L15) · [Pinned frontend setup calls](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/apps/cowswap-frontend/src/modules/twap/services/extensibleFallbackSetupTxs.ts#L14-L45) · [Verifier and domain readbacks](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/test/ComposableCoW.base.t.sol#L49-L79)
+
+## Encode registration from the Safe
+
+First resolve the chain, CoW environment, settlement, Vault Relayer, ComposableCoW and your verified handler address. Check that the Safe has the compatible fallback handler and that its verifier for the settlement domain is the selected ComposableCoW. For this ERC-20 sell, the Safe needs the sell balance and the settlement's Vault Relayer needs sufficient allowance from the Safe. Review any appData hooks or other permissions separately. [Deployment directory](/reference/networks-and-deployments) · [Pinned Safe verifier setup](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/test/ComposableCoW.base.t.sol#L42-L78) · [Approvals and balances](/build/concepts/approvals)
+
+The following ethers v6 helper accepts the reviewed addresses, a fresh `bytes32` salt and a `terms` object with the field names above. It returns calldata for ordinary Safe calls. Validate the owner-selected values and preview the Safe transaction before authorizing it.
+
+```js
+import { AbiCoder, Interface, keccak256 } from 'ethers'
+
+const coder = AbiCoder.defaultAbiCoder()
+const termsType =
+  '(address sellToken,address buyToken,address receiver,' +
+  'uint256 sellAmount,uint256 minBuyAmount,uint32 validFrom,uint32 validTo,' +
+  'bytes32 appData)'
+const paramsType = '(address handler,bytes32 salt,bytes staticInput)'
+const abi = new Interface([
+  `function create(${paramsType} params,bool dispatch)`,
+  'function remove(bytes32 paramsHash)',
+])
+
+export function buildFixedWindowCalls({
+  composableCoW, handler, salt, terms, dispatch = true
+}) {
+  const staticInput = coder.encode([termsType], [terms])
+  const params = [handler, salt, staticInput]
+  const paramsHash = keccak256(coder.encode([paramsType], [params]))
+  return {
+    paramsHash,
+    params,
+    create: {
+      to: composableCoW,
+      value: '0',
+      operation: 0,
+      data: abi.encodeFunctionData('create', [params, dispatch])
+    },
+    remove: {
+      to: composableCoW,
+      value: '0',
+      operation: 0,
+      data: abi.encodeFunctionData('remove', [paramsHash])
+    },
+  }
+}
+```
+
+Execute `create` through the **order-owning Safe**. The Safe's controllers authorize that Safe transaction under its threshold. With `dispatch: true`, ComposableCoW emits `ConditionalOrderCreated(owner, params)` for discovery. With `false`, register the parameters directly with the relay. Save the receipt and confirm `singleOrders(safe, paramsHash)` on the chosen deployment. A successful create only registers the rule. The handler's terms are checked when a discrete order is generated or verified. [Pinned create and remove handlers](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L108-L153)
+
+## Validate, relay and remove the rule
+
+Inside the window, read `getTradeableOrderWithSignature(safe, params, '0x', [])`. Review the returned order and verify its digest and signature through the Safe's ERC-1271 interface on that deployment. Submit the exact generated terms with the returned signature through a relay compatible with the handler. Confirm hosted coverage before relying on it. Custom handler authorization alone gives no hosted relay coverage. An accepted UID is a posting result. Check trades by UID and the settlement receipt for fill evidence. [Signature generation and validation](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L173-L268) · [Relay and verify fills](./relay-and-monitor.mdx)
+
+To retire this registration, execute `remove(paramsHash)` from the same Safe. Wait for confirmation and check that `singleOrders(safe, paramsHash)` is false. The verifier then rejects signatures using those parameters. Reconcile any racing fill by the saved UID. Check for other live registrations of the same terms and manage token allowance separately. Reusing an old salt or creating an identical rule under a new salt does not restore a filled UID.
+
+</div>

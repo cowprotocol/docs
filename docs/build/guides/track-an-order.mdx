@@ -1,0 +1,116 @@
+---
+title: 'Track an order: lifecycle and statuses'
+description: Follow an EVM order UID through partial executions, terminal status and settlement confirmations.
+---
+
+Store the order UID returned by submission together with its chain ID, API environment, owner and expiry. Use that same configuration after a restart. Use the [SDK quickstart](/cow-protocol/integrate/sdk) or the [API status lookup](/cow-protocol/integrate/api#5-resume-and-verify-settlement) to follow it. The lifecycle below applies to both paths; code snippets on this page use the SDK. The UID identifies an order, not an Ethereum transaction.
+
+## Read order status
+
+Use `sdk.getOrder({ orderUid })`, or `api.getOrder(uid)` on an `OrderBookApi` configured for the same chain and environment. The corresponding raw request is `GET /api/v1/orders/{uid}` under that API base URL.
+
+Read the [order lifecycle status](/reference/order-model/order-statuses#order-lifecycle) and cumulative executed amounts. Keep tracking a partially filled `open` order. Use integer arithmetic and token decimals to display cumulative amounts, and account for the fee fields. For solver activity, see the separate [auction progress field](/reference/order-model/order-statuses#auction-progress).
+
+## Poll with a stopping rule
+
+Poll the initialized `api` at a bounded interval in your app. Stop at `fulfilled`, `cancelled` or `expired`, but retain executions for settlement verification. Cancel the polling task when the user leaves the view; restarting it should use the same UID rather than submit another order.
+
+Choose an attempt/time budget, add jitter, honor `Retry-After` when present, set request timeouts and allow the user to stop polling. Follow the [tracking error reference](/reference/errors#tracking-errors) for temporary 404s and other failed reads.
+
+When the budget runs out, display “tracking paused” or “status unknown”, retain the UID and resume later. Local time passing the signed expiry is useful context; reconcile the API and chain before declaring there were no fills.
+
+## Find executions and confirm settlement
+
+Use the chain ID and environment saved for this UID. Use `prod` for a CoW Swap EOA TWAP part and `staging` for the Sepolia SDK quickstart. Use `@cowprotocol/sdk-order-book@4.6.1`, `@cowprotocol/sdk-config@2.11.2`, and `ethers@6.15.0`. Copy the blocks into one module and supply your `saved` order record and its `rpcUrl`. [Deployment maps and API bases](/reference/networks-and-deployments#evm-settlement-and-vault-relayer)
+
+### 1. Load the terminal order
+
+The indexed settlement must match the configured deployment. Read a terminal order to reconcile its final totals.
+
+```javascript
+import { Interface, JsonRpcProvider } from 'ethers'
+import { OrderBookApi } from '@cowprotocol/sdk-order-book'
+import {
+  COW_PROTOCOL_SETTLEMENT_CONTRACT_ADDRESS,
+  COW_PROTOCOL_SETTLEMENT_CONTRACT_ADDRESS_STAGING,
+} from '@cowprotocol/sdk-config'
+
+const { chainId, environment: env, uid } = saved
+const provider = new JsonRpcProvider(rpcUrl)
+const settlements = {
+  prod: COW_PROTOCOL_SETTLEMENT_CONTRACT_ADDRESS,
+  staging: COW_PROTOCOL_SETTLEMENT_CONTRACT_ADDRESS_STAGING,
+}
+const settlement = settlements[env]?.[chainId]
+if (!settlement || (await provider.getNetwork()).chainId !== BigInt(chainId)) {
+  throw Error('Use the saved deployment and chain')
+}
+const api = new OrderBookApi({ chainId, env })
+const order = await api.getOrder(uid)
+const same = (a, b) => a.toLowerCase() === b.toLowerCase()
+if (!/^0x[0-9a-f]{112}$/i.test(uid) || !same(order.uid, uid) ||
+    !['fulfilled', 'expired', 'cancelled'].includes(order.status) ||
+    !same(order.settlementContract, settlement)) {
+  throw Error('Read the matching terminal order first')
+}
+```
+
+### 2. Match each fill to a settlement log
+
+Page through the trades and wait for two confirmations on each receipt. A cancelled or expired order can have zero fills. A fulfilled order must have fills. Compare both cumulative amounts using integer arithmetic.
+
+```javascript
+const events = new Interface([
+  'event Trade(address indexed owner,address sellToken,address buyToken,' +
+    'uint256 sellAmount,uint256 buyAmount,uint256 feeAmount,bytes orderUid)',
+])
+const owner = '0x' + uid.slice(66, 106)
+const limit = 100, seen = new Set()
+let bought = 0n, sold = 0n
+for (let offset = 0; ; offset += limit) {
+  const fills = await api.getTrades({ orderUid: uid, offset, limit })
+  for (const fill of fills) {
+    if (!fill.txHash || !same(fill.orderUid, uid) || !same(fill.owner, owner) ||
+        !same(fill.sellToken, order.sellToken) ||
+        !same(fill.buyToken, order.buyToken)) throw Error('Inconsistent fill')
+    const key = fill.txHash.toLowerCase() + '/' + fill.logIndex
+    if (seen.has(key)) throw Error('Duplicate fill')
+    seen.add(key)
+    const receipt = await provider.waitForTransaction(fill.txHash, 2, 120_000)
+    const log = receipt?.logs.find(
+      entry => entry.index === fill.logIndex && same(entry.address, settlement),
+    )
+    if (receipt?.status !== 1 || !same(receipt.hash, fill.txHash) ||
+        receipt.blockNumber !== fill.blockNumber || !log) {
+      throw Error('Unconfirmed settlement')
+    }
+    const args = events.parseLog(log)?.args
+    if (!args || !same(args.orderUid, uid) || !same(args.owner, owner) ||
+        !same(args.sellToken, fill.sellToken) ||
+        !same(args.buyToken, fill.buyToken) ||
+        args.sellAmount !== BigInt(fill.sellAmount) ||
+        args.buyAmount !== BigInt(fill.buyAmount)) throw Error('Trade mismatch')
+    sold += BigInt(fill.sellAmount)
+    bought += BigInt(fill.buyAmount)
+  }
+  if (fills.length < limit) break
+}
+if (bought !== BigInt(order.executedBuyAmount) ||
+    sold !== BigInt(order.executedSellAmount) ||
+    (order.status === 'fulfilled' && (bought === 0n || sold === 0n))) {
+  throw Error('Incomplete totals. Resume the saved UID')
+}
+console.log({ fills: seen.size, sold, bought })
+```
+
+The raw trade lookup is `GET /api/v2/trades?orderUid={uid}`. Retain each fill even when several share one settlement transaction. Reconcile missing records or changing totals on a later read within your tracking budget. For each reported fill, match the UID and fill to the settlement contract’s `Trade` log in the receipt. Apply your chain’s confirmation or finality policy and reconcile reorgs. See [Settlement evidence](/reference/order-model/order-statuses#settlement-evidence) for the fields to verify.
+
+## Cancellation and expiry
+
+`sdk.offChainCancelOrder({ orderUid })` signs an off-chain cancellation request. `sdk.onChainCancelOrder({ orderUid })` broadcasts invalidation and returns a transaction hash. Both require a signer, unlike read-only tracking. Cancellation can race a settlement: wait for the relevant result/receipt and reconcile trades. On-chain invalidation prevents future fills once effective; it cannot undo earlier fills.
+
+Expiry stops the remaining order from being settled; ordinary ERC-20 orders do not escrow the sell balance at submission. Cancelling or expiring an order does not revoke its token allowance. Do not interpret it as a refund transaction or immediately submit a replacement without checking existing executions.
+
+Before the next trade, check [Quotes, fees and slippage](/cow-protocol/concepts/how-it-works/how-intents-are-formed) to explain the signed limits and [Approvals and balances](/build/concepts/approvals) to verify the remaining sell allowance.
+
+Next: [Cancel or replace an order](/build/guides/cancel-or-replace), [Troubleshooting and support](/build/ship/troubleshooting), or [Test and go live](/build/ship/test-and-go-live). Status and trade fields are defined by the [pinned order-book package 4.6.1](https://www.npmjs.com/package/@cowprotocol/sdk-order-book/v/4.6.1); cancellation methods are in [trading 2.8.1](https://www.npmjs.com/package/@cowprotocol/sdk-trading/v/2.8.1).

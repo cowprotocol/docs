@@ -1,0 +1,26 @@
+---
+title: FAQ
+description: Access solver auctions, move between environments and reconcile solver rewards.
+---
+
+<span id="this-page-will-cover" />
+
+## How do I get auctions and Order Book access? {#order-book-access}
+
+For the hosted competition, give the onboarding team your solver endpoint, environment and network. The driver sends auctions to your engine’s `/solve` endpoint. For public reads such as looking up an order by UID, use the [Order Book API](/cow-protocol/reference/apis/orderbook). Request any solver-specific access separately through onboarding. An API credential cannot authorize your address to submit an on-chain settlement. [Onboarding and access](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/tutorials/solvers/onboard.md#11-faq) · [Solver API](/cow-protocol/reference/apis/solver) · [Settlement authorization](/protocol/architecture/smart-contracts)
+
+## Which environment should I use? {#environments}
+
+Use **local** fixtures or a local driver to debug request and response shapes. Use **shadow** to measure how your engine handles auction order flow and deadlines without submitting settlements. Use **staging** to exercise the on-chain path with a funded submission address. **Production** is the live competition on the network for which your solver was admitted. Ask the operator which networks are available for a hosted test. [Local solver setup](/cow-protocol/tutorials/solvers/local_test) · [Environment definitions](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/tutorials/solvers/onboard.md#what-are-the-environments)
+
+## How do we move to staging or production? {#move-to-staging}
+
+Before requesting staging, use shadow auctions to check response times and simulate bids. The onboarding guide recommends a successful shadow run. It sets no minimum win count. Coordinate the staging endpoint, rewards address and submission address with onboarding. For the CoW DAO pool, complete its review and KYC. The bonding pool vouches for the relevant addresses, the solver submission address needs settlement authorization and the submitting account needs native gas. A shadow win alone grants none of those permissions. Confirm staging receipts with the team before scheduling production. When adding a chain, agree its endpoint, addresses and funding separately. [Onboarding procedure](/cow-protocol/tutorials/solvers/onboard) · [Vouching and bonding](/cow-protocol/reference/core/auctions/bonding-pools)
+
+## How can I check what a solver earned? {#rewards}
+
+Start with the auction ID, network, solver and settlement transaction. A local or shadow score is test feedback. Staging can incur real gas costs, so confirm the treatment of staging costs and incentives with the operator before budgeting for them.
+
+For production, look up the auction in the competition records. Find your solver and chain in the weekly accounting dashboard, then compare the net amount with the transfer to your rewards address. [CoW solver rewards dashboard](https://dune.com/cowprotocol/cow-solver-rewards)
+
+Performance rewards depend on a winner’s contribution relative to alternatives, subject to the applicable reward and penalty caps. The weekly consistency reward uses bid quality and settlement success. Quote rewards use a separate budget and can go to several accurate quotes for one eligible order. Net payouts can reflect network fees, slippage, service fees and overdrafts. A transaction receipt establishes settlement, while the accounting record determines the payment. [Solver rewards](/cow-protocol/reference/core/auctions/rewards) · [Solver accounting](/cow-protocol/reference/core/auctions/accounting) · [Pinned accounting rules](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/reference/core/auctions/accounting.md)

@@ -1,0 +1,86 @@
+---
+title: "Cancel orders and reclaim rent"
+description: "Cancel one or several Solana orders, reconcile racing fills and recover order-account rent."
+---
+
+<span id="this-page-will-cover" />
+
+Start with the saved UID, order PDA, intent and creation attempt for each wallet-owned order. Match the original [Solana deployment](/reference/networks-and-deployments#solana-mainnet-beta) and read the PDA with `getAccountInfo` on the matching RPC. The Order Book can report `open` while sponsored creation is still pending. An API 404 can also mean indexing is behind. [Track an order](/cow-protocol/integrate/solana#track-an-order)
+
+## Cancel one or several orders {#cancel-orders}
+
+For an existing Squads vault order, [propose the cancellation through the vault](./trade-from-a-squads-vault.mdx#cancel-an-existing-vault-order). The vault authorizes the CoW instruction at execution. To retire a creation proposal that has yet to execute, [vote to cancel that proposal](./trade-from-a-squads-vault.mdx#verify-and-recover).
+
+Because `CancelOrder` uses the stored intent when the PDA exists, derive the canonical PDA from each saved UID with `findOrderPda(programId, uidBytes, env)` under the original deployment, compare it with the supplied PDA for every order in the batch, and stop on any mismatch before asking the wallet. Use the [read-only order inspector](/cow-protocol/integrate/solana#inspect-the-order-account) to verify an existing account and read its cancellation flag, fill totals and rent recipient. [Cancellation handler](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/src/processor/cancel_order.rs#L27-L51)
+
+| Order PDA | Instruction | Signers and costs |
+| --- | --- | --- |
+| Exists and matches the saved intent | Call `cancelOrder({ ownerAddress, orderPda })`. The program sets the stored cancellation flag. | The intent owner authorizes cancellation. The transaction fee payer signs and pays the fee. The existing rent and `created_by` stay in place. |
+| Awaiting creation and may still land | Pass the exact saved `intent` to `cancelOrder`. If the PDA is absent when it executes, the instruction creates it already cancelled, blocking later creation for the same UID while the PDA exists. If creation lands first, cancellation sets the flag on that account. | The owner signs. The SDK includes `createdByAddress` as a signer when `intent` is supplied and defaults it to the owner. That payer funds account rent if the PDA is created. The transaction fee payer signs and pays the fee separately. |
+
+Use the same intent bytes and PDA for pre-creation cancellation. SDK callers can save `intent` from `buildOrder()` alongside `orderPda`. Raw-API callers can use the saved `intentHex` with the [pinned `CancelOrder` wire format](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/instruction/cancel_order.rs#L16-L95). Choose and authorize the cancellation fee payer and any rent payer independently of the original creation sponsorship. If the PDA might already have been closed, reconcile its history before creating a cancelled account. [Cancellation handler](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/src/processor/cancel_order.rs#L14-L68)
+
+With `@cowprotocol/sdk-trading-solana@2.0.0` and `@solana/web3.js@1.98.4` from the [SDK quickstart](../quickstart-sdk.mdx#quick-start-example-solana), use this staging example to build an **unsigned** transaction. Pass a one-element array for one existing order. For several orders, the SDK builds one instruction per PDA and the transaction applies them atomically. Check size and compute limits before approval. If you split a large batch, track each transaction and its PDAs separately. [SDK cancellation builders](https://www.npmjs.com/package/@cowprotocol/sdk-trading-solana/v/2.0.0)
+
+```js
+import { SolanaTradingSdk } from '@cowprotocol/sdk-trading-solana'
+import { Transaction } from '@solana/web3.js'
+
+const sdk = new SolanaTradingSdk({ env: 'staging' })
+
+export function cancelExisting(ownerAddress, orderPdas) {
+  const orders = orderPdas.map(orderPda => ({ ownerAddress, orderPda }))
+  return new Transaction().add(...sdk.cancelOrders(orders))
+}
+
+export function cancelPending(
+  ownerAddress, orderPda, intent, createdByAddress = ownerAddress
+) {
+  return new Transaction().add(
+    sdk.cancelOrder({ ownerAddress, orderPda, intent, createdByAddress })
+  )
+}
+```
+
+## Reconcile fills and uncertain cancellation {#reconcile-cancellation}
+
+1. Keep the original creation record. For each cancellation transaction, save the affected UIDs and PDAs, its signature, blockhash and `lastValidBlockHeight` before sending. If the response is lost, use `getSignatureStatuses` with `searchTransactionHistory: true`, look up the transaction and reread the PDA. An indexed cancelled order also exposes `cancellationTxSignature`. A fully filled order retains `fulfilled` status. [Indexed Solana order fields](/reference/apis/orderbook-solana/get-api-v1-orders-uid) Check the settlement program, cancellation flag and cumulative fills at your chosen commitment.
+2. A fill that lands first remains executed. A landed cancellation blocks later settlement of that account. Read the indexed order and [verify all trades by UID](/cow-protocol/integrate/solana#verify-executions-and-settlement), including partial fills, before calculating a replacement. `validTo` is the order's Unix timestamp. `lastValidBlockHeight` is the transaction's deadline and tells you when that attempt can no longer land. [Settlement checks](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/src/processor/begin_settle.rs#L278-L293)
+3. If the result is unclear, keep reconciling by signature and PDA. A missing account or a passed blockhash deadline can coexist with earlier creation, fills or closure. Once the original cancellation has definitively failed or can no longer land, retry with a fresh blockhash only if the reconciled order still needs cancellation. Repeating cancellation while the same PDA remains cancelled leaves its state unchanged, but a landed retry can still cost a fee. If creation is still pending, follow the [sponsored submission recovery checks](../troubleshooting.mdx#sponsored-post-timed-out).
+
+## Reclaim order-account rent {#reclaim-rent}
+
+Read and save the order PDA's fill totals and stored `created_by` before closing it. `ReclaimOrder` closes the PDA and transfers its lamports to that recorded account. This could be the original sponsor, the owner, or the payer that funded a cancellation before creation. The recipient does not need to sign just to receive the lamports. The reclaim transaction has its own signing fee payer. [Account layout](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/data/order.rs#L172-L207) · [Official reclaim client](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/test-cli/src/cmd/reclaim.rs#L104-L115)
+
+| Order state at execution | Who may reclaim |
+| --- | --- |
+| Fully filled | Anyone. The program checks cumulative sell amount withdrawn for sell orders and cumulative buy amount received for buy orders. |
+| On-chain time strictly greater than `validTo` | Anyone, including for a partially filled or cancelled order. |
+| Cancelled, still unexpired, and below full fill | The stored intent owner must sign. |
+| Open with an unexpired remainder | Leave the PDA in place. |
+
+For an early reclaim that needs a Squads vault's signature, [authorize reclaim in a separate vault proposal](./trade-from-a-squads-vault.mdx#recover-the-vault-orders-rent).
+
+Wait until the order expires if an earlier signed creation could still land. Closing the PDA removes the cancellation flag and fill totals, so an outstanding creation for the same intent could recreate it before expiry. If reclaim times out, use the saved signature to check for closure and payout to the recorded recipient. An absent PDA alone leaves the payout unresolved. Retry only once the original reclaim has failed or can no longer land and you've verified that the same order account still exists and qualifies. Review the sell-token delegation separately. [Reclaim eligibility and payout](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/src/processor/reclaim_order.rs#L17-L89) · [Creation race test](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/tests/reclaim_order.rs#L588-L653) · [Review remaining approval](../concepts/approvals.mdx)
+
+Build this unsigned v0.5 instruction using the verified `orderPda` and `createdBy` as `PublicKey` values. Supply the intent owner's `PublicKey` only for early reclaim of a cancelled order below full fill. [Pinned reclaim wire format](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/instruction/reclaim_order.rs#L20-L52)
+
+```js
+import { getSolanaSettlementProgramId } from '@cowprotocol/sdk-trading-solana'
+import { TransactionInstruction } from '@solana/web3.js'
+
+export function reclaimOrder(orderPda, createdBy, ownerForEarlyReclaim) {
+  const keys = [
+    { pubkey: orderPda, isSigner: false, isWritable: true },
+    { pubkey: createdBy, isSigner: false, isWritable: true },
+  ]
+  if (ownerForEarlyReclaim) {
+    keys.push({ pubkey: ownerForEarlyReclaim, isSigner: true, isWritable: false })
+  }
+  return new TransactionInstruction({
+    programId: getSolanaSettlementProgramId('staging'), keys, data: Buffer.from([5]),
+  })
+}
+```
+
+Include cancellation, racing fills and rent recovery in your [Solana launch checks](../test-and-go-live.mdx).

@@ -1,0 +1,101 @@
+---
+title: Events and wallet provider
+description: Subscribe to real Widget events and manage an existing EVM wallet provider with the pinned lifecycle.
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import eventSource from '!!raw-loader!@site/static/code-examples/widget/src/events.ts';
+import reactSource from '!!raw-loader!@site/static/code-examples/widget/src/ReactWidget.tsx';
+import domSource from '!!raw-loader!@site/static/code-examples/widget/src/dom.ts';
+
+Use the [browser and React quickstart](/cow-protocol/integrate/widget) first. The minimal entry points are standalone, without a host wallet connection. The [reference](/reference/sdks/widget-parameters) defines every event and top-level option; this page focuses on ownership, updates and cleanup.
+
+## Subscribe and unsubscribe {#events}
+
+Install the events package alongside the Widget and save the following file as `src/events.ts`.
+
+```sh
+npm install --save-exact @cowprotocol/events@4.18.1
+```
+
+<CodeBlock language="typescript" title="src/events.ts">{eventSource}</CodeBlock>
+
+Call `listeners(report)` to build the array. The host supplies `report(message)` to display each update. `handler` receives the event’s typed payload directly, not a browser `MessageEvent`. `ON_POSTED_ORDER` supplies `orderUid`; fulfilled/cancelled/expired lifecycle events carry `order.uid`. Trade-parameter payloads are partial: tokens, amounts and chain can be absent. Amounts can contain `bigint`; convert deliberately to strings before JSON persistence.
+
+`handler.updateListeners(next)` removes the previous application listener list and installs the new one. `updateListeners([])` unsubscribes all application event handlers. Keep one list/owner and avoid adding your own listeners repeatedly on each render. Keep one listener array for the lifetime of a React mount. With widget-react 3.3.5, passing list A, then B, then the original A leaves B installed. The panel below builds its listeners once around the stable React state setter. If you need to replace the subscriptions, change the component key to remount it with the new list. [Pinned React listener effect](https://github.com/cowprotocol/cowswap/blob/6c149fdcb76a5e4f89a6068f751b46792a221052/libs/widget-react/src/lib/CowSwapWidget.tsx#L154-L159)
+
+Render event messages as text, not HTML. The example uses `textContent` or React text. UI events are useful notifications, not backend authorization or settlement proofs. Deduplicate analytics by relevant event/order/chain identifiers and reconcile fills through the matching API/RPC before financial completion.
+
+## Pass an existing wallet provider {#existing-wallet-provider}
+
+The pinned declaration is an EVM provider interface:
+
+```typescript
+interface EthereumProvider {
+  on(event: string, args: unknown): void
+  request<T>(params: { id: number; method: string; params: unknown[] }): Promise<T>
+}
+```
+
+It no longer requires the old guide’s `enable()` method. Ordinary EIP-1193 providers commonly accept optional `id`/`params`; the bridge uses this published request shape. Select and authorize the provider in your host’s wallet flow **after a user action**, then pass that same instance as `provider` with `standaloneMode: false`. The host owns account selection and connection consent. Do not automatically pick a random `window.ethereum` provider or request accounts on page load.
+
+Save the [lifecycle helper](#lifecycle-and-cleanup) as `src/dom.ts` alongside `config.ts` and `events.ts`. Its `ManagedProvider` requires `removeListener(event, handler)` so the host can detach wallet event handlers. Call this function from your host wallet flow after the user selects a provider. Keep the returned handle for changes and cleanup.
+
+```typescript
+import { params } from './config'
+import { mountWidget, type ManagedProvider } from './dom'
+import { listeners } from './events'
+
+export function mountConnected(
+  container: HTMLElement, status: HTMLElement, provider: ManagedProvider
+) {
+  const report = (message: string) => { status.textContent = message }
+  return mountWidget(container, {
+    params: { ...params, standaloneMode: false },
+    provider,
+    listeners: listeners(report),
+  })
+}
+```
+
+For React, save this provider-aware replacement for the quickstart’s `SwapPanel` as `src/ReactWidget.tsx`. Import `{ WidgetPanel }` from `'./ReactWidget'` in the parent and render `<WidgetPanel provider={selectedProvider} />`. The key tracks provider identity, including a return to the standalone view.
+
+<CodeBlock language="tsx" title="src/ReactWidget.tsx">{reactSource}</CodeBlock>
+
+### Account, chain and provider changes
+
+The library bridge forwards `connect`, `disconnect`, `close`, `chainChanged` and `accountsChanged` from the same provider instance. Do not re-register these handlers yourself or manually relay events into the iframe. A configured `chainId` is the desired widget route, not proof that the wallet is on that chain or permission to switch it without consent.
+
+When the selected provider instance changes, use the example’s `setProvider(next)` (DOM) or pass the new provider prop (React). The example **destroys and recreates** the frame. With the default popup policy, calling `setProvider(undefined)` returns the DOM example to standalone mode. With `disableWindowOpen: true`, the same call removes the frame and displays a disconnected message. Keep your host’s reconnect control outside the Widget container. After the user reconnects, call `setProvider(selectedProvider)` on the same handle to restore the frame with its previous settings and listeners.
+
+## Lifecycle and cleanup
+
+<CodeBlock language="typescript" title="src/dom.ts">{domSource}</CodeBlock>
+
+Own one widget per container. Calling `createCowSwapWidget()` again clears the container, but that does not substitute for destroying the earlier instance. On route departure, component unmount or a controlled remount, unsubscribe application handlers and call `destroy()`. Never manually remove just the iframe and leave the handler alive.
+
+The published handler has `updateParams`, `updateListeners`, `updateProvider` and `destroy`. Normal parameter updates use a complete object; the sample helper explicitly merges top-level patches. Initialization options such as callbacks and Safe-bridge choice are captured; remount to replace them. Frame origin, activation app code and popup sandbox changes also use a controlled remount in the sample.
+
+### Verified release limitation
+
+Browser tests against **iframe-transport 2.3.15** reproduce duplicate RPC calls after the raw handler’s in-place `updateProvider()` on the same frame. Disconnect removes the provider’s forwarded event handlers when `removeListener` exists, but its RPC message listener wrappers are not fully detached. The example therefore remounts on provider replacement and tests one active RPC request afterward. It does not patch the library or forward messages itself.
+
+`destroy()` removes the frame/application event listeners and detaches wallet event forwarding, but this pinned transport can retain inactive parent message wrappers. Do not interpret the sample as proof of zero retained window listeners across unlimited SPA mounts. Track this upstream cleanup limitation and verify a fixed release before relying on unbounded mount cycles. [Pinned iframe transport](https://github.com/cowprotocol/cowswap/blob/6c149fdcb76a5e4f89a6068f751b46792a221052/libs/iframe-transport/src/IframeTransport.ts) · [Provider bridge](https://github.com/cowprotocol/cowswap/blob/6c149fdcb76a5e4f89a6068f751b46792a221052/libs/iframe-transport/src/iframeRpcProvider/IframeRpcProviderBridge.ts)
+
+The actual React wrapper’s StrictMode mount/cleanup cycle, normal updates and provider-key remount are tested. Stable callbacks/listeners prevent avoidable updates. The wrapper catches initialization/update errors into its error UI and can invoke `onLoadingError`; it does not make arbitrary unsupported configurations safe.
+
+## Transport and origins
+
+The package implements origin/source checking and RPC/event transport. For the default remote HTTPS iframe, messages must have its expected source window and origin; production messages from another frame/origin are rejected in the automated tests. The transport has a **loopback-development exception** to strict source matching when the event or trusted origin is local; the origin still must match. Do not generalize that exception into an application-wide wildcard policy.
+
+`baseUrl` controls the initial iframe URL. Use a fixed reviewed origin. `sanitizeWidgetBaseUrl()` accepts HTTPS and loopback HTTP, rejects credentials/disallowed schemes, and by default logs/falls back to production for invalid input; use its explicit throw mode if your application validates configuration before mounting. HTTPS syntax alone does not establish that a host is trustworthy.
+
+Although the type declares `trustedOrigin`, widget-lib 4.15.0 captures the origin derived from `iframe.src`; it does not use this field to change that captured origin. Do not rely on it as an origin override or attempt a URL switch through an update. The sample remounts for these changes.
+
+## Readiness and failures
+
+`onReady()` signals the remote application handshake, not successful quotes, user authentication or settlement. The loader’s approximately 30-second timeout/iframe error path calls `onLoadingError()` with no payload and shows a reload UI. The example also provides explicit remount controls and a status region. Destroying cancels subsequent loading-error callbacks.
+
+If an event or provider request is missing, first inspect network, CSP and origin/referrer errors. Provider rejections are forwarded back through the package bridge; the synthetic fixture checks error code 4001 without using a real wallet. Avoid logging provider request contents, account data or credential-bearing RPC errors indiscriminately. A host application should explain its own wallet errors and retain the user’s chosen connection state.
+
+Continue with [Widget browser checks](/build/ship/test-and-go-live#widget-browser-checks), or use [Configure](/cow-protocol/tutorials/widget) for tokens and appearance.

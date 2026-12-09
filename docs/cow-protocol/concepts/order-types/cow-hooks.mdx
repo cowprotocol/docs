@@ -1,28 +1,26 @@
 ---
 sidebar_position: 6
+description: Choose an EVM pre-hook or post-hook and verify the action separately from the order fill.
 ---
 
 # CoW Hooks
 
-CoW Hooks allow users to pair any Ethereum action (or set of actions) with an order on CoW Protocol, leveraging the [solvers](../introduction/solvers) to execute the actions together in the sequence. 
+Use a CoW Hook when an EVM swap needs a contract call before funds are collected or after proceeds arrive. A pre-hook can apply a signed permit, claim a distribution or unstake sell tokens. A post-hook can stake the tokens bought or deposit them into a bridge. For a condition that determines **whether the trade may execute**, consider a conditional order. For an outcome that must succeed within the same transaction, consider an atomic bundle and enforce the required outcome in its contracts. [Choose a mechanism](/build/advanced/choose-a-mechanism)
 
-Hooks execute the entire sequence as a single transaction. True to the CoW Protocol model, users pay gas fees in their sell token if, and only if, the sequence of transactions succeeds.  Under the hood, CoW Hooks are arbitrary Ethereum "calls" that attach to an order and execute before and/or after the order. Developers and advanced traders can use code to express an intent that performs some action before a swap (pre-hooks) and after a swap (post-hooks).
+The signed order includes the digest of the appData document that requests the hooks. Its full metadata supplies each call’s `target`, ABI-encoded `callData` and `gasLimit`. The target contract still needs its own authorization for operations involving the user’s assets. For example, a token permit needs the owner’s permit signature. The hook calls the token with that signature. [appData and its digest](/build/concepts/app-data) · [Hook specification](/cow-protocol/reference/core/intents/hooks#specification)
 
-## Pre-Hooks
+## Pre-hooks {#pre-hooks}
 
-These are actions that execute before the swap, allowing pre-hooks to be used to "set up" an order. Some examples including:
+Solvers attempt pre-hooks before pulling sell funds. For a partially fillable order, the competition rules call for the pre-hook on **the first fill only**. If the pre-hook establishes an allowance for a 100-token order, size it for the authorized total. A first fill of 40 leaves the remaining 60 dependent on the allowance and balance still being available. [Execution rules for partial fills](https://github.com/cowprotocol/docs/blob/5c8b9c2eca4c5025fe54faffdc0cda3855191c9d/docs/cow-protocol/reference/core/auctions/competition_rules.md#L33-L46) · [How the auction includes pre- and post-interactions](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/autopilot/src/boundary/order.rs#L27-L46)
 
-- Unstaking tokens just-in-time for trading
-- Claiming an airdrop right before dumping
-- Signing token approvals so that the approval and the trade itself are batched together as a single action
+The hooks trampoline isolates a target’s revert so a hook can fail while an otherwise valid trade settles. If your trade requires a pre-hook result, make that result necessary for execution. For example, if a permit fails and the Vault Relayer has no other allowance, collecting the sell tokens fails. An existing allowance can allow the same trade to proceed. [Trampoline execution](https://github.com/cowprotocol/hooks-trampoline/blob/102b876e02c47bb6e821470d146ca4648f6592f9/src/HooksTrampoline.sol#L39-L76)
 
-## Post-Hooks
+## Post-hooks {#post-hooks}
 
-These are actions that execute after the swap, taking advantage of trade proceeds. Examples include: 
+Solvers attempt post-hooks **after payout on every fill**. If two parts of an order settle separately, a staking post-hook can be called twice. Design the action for the proceeds available on each invocation and check which wallet or proxy actually received them. An owner-controlled proxy can authorize calls over assets it holds. [CoW Shed authorization](/reference/sdks/cow-shed#authorize-calls)
 
-- Bridging funds to L2s
-- Staking funds
+To verify a staking action, look up the order UID’s trades, confirm the settlement receipt for each fill, then check the staking contract’s deposit event or the credited shares for the intended recipient. A successful settlement receipt alone can accompany a reverted post-hook. For a bridge deposit, also check the destination transfer. [Verify order fills](/build/guides/track-an-order#find-executions-and-confirm-settlement) · [Verify a cross-chain delivery](/build/advanced/cross-chain-swaps#track-both-legs)
 
-## Getting started
+## Getting started {#getting-started}
 
-To get started with writing a CoW Hook, check out [our technical documentation](/cow-protocol/reference/core/intents/hooks). You can also [read more about CoW Hooks on our blog](https://blog.cow.fi/cow-hooks-you-are-in-control-480ccb40044a) or through our tutorials — [here](https://www.youtube.com/watch?v=FT36lWtC1Oc) and [here](https://www.youtube.com/watch?v=29OaasbqY_g).
+Use [Build a Hook dApp](/cow-protocol/tutorials/hook-dapp) to implement the CoW Swap hook interface. Use the [hook parameter reference](/cow-protocol/reference/core/intents/hooks) to add calls to an order in your own integration.

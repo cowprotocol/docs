@@ -1,0 +1,309 @@
+---
+title: 'Quickstart: API'
+description: Quote, build, and submit a Solana order over HTTP and RPC.
+---
+
+**Staging runs on mainnet-beta. Tokens, SOL fees, and rent are real.**
+
+<span id="this-page-will-cover" />
+
+Sell **0.001 existing wrapped SOL (WSOL)** for USDC with the Solana Order Book
+API, Solana RPC, and SPL Token tools. The example uses classic SPL tokens, the
+owner's ATAs on both sides, and a fill-or-kill sell order.
+
+Quote → review → build → sign → submit → check fills.
+
+## 1. Set up your wallet
+
+**Before you start**
+
+- Use Node.js 22 or 24 and a checked mainnet-beta RPC. Set `RPC_URL` and
+  `OWNER_ADDRESS` to your endpoint and the dedicated wallet's public key.
+- Prepare existing WSOL and USDC associated token accounts (ATAs). Have WSOL
+  to sell and, for owner funding, native SOL for the creation fee and rent.
+- For this local example, set `SOLANA_SECRET_KEY_FILE` to your dedicated
+  wallet's private Solana CLI keypair file outside source control. An app
+  should use a connected wallet's signing-only `signTransaction` method and
+  keep the key in the wallet.
+- The default is owner funding. Set `FUNDING=sponsored` only if the
+  deployment supports it and the quote names a funder distinct from the owner.
+
+Review the settlement program for the environment you use.
+Set `COW_API_BEARER_TOKEN` only if you have authorized access that requires it.
+[Solana deployments](/reference/networks-and-deployments#solana-mainnet-beta)
+
+Install the packages in a working directory. Copy the JavaScript blocks
+from Steps 2–7 in order into `order.mjs` there and run `node order.mjs`.
+
+```sh
+npm install --save-exact \
+  @solana/web3.js@1.98.4 @solana/spl-token@0.4.14 \
+  @noble/hashes@1.8.0 bs58@6.0.0
+```
+
+## 2. Get a quote {#get-a-quote}
+
+Request a verified quote using the owner's base58 address.
+
+```bash
+curl --fail-with-body 'https://barn.api.cow.fi/solana/api/v1/quote' \
+  -H 'Content-Type: application/json' --data @- <<JSON
+{
+  "from": "$OWNER_ADDRESS",
+  "receiver": "$OWNER_ADDRESS",
+  "sellToken": "So11111111111111111111111111111111111111112",
+  "buyToken": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  "kind": "sell",
+  "sellAmountBeforeFee": "1000000",
+  "priceQuality": "verified",
+  "validFor": 1200
+}
+JSON
+```
+
+The JavaScript file requests its own quote with the exact appData and its
+Keccak-256 hash. Add the authorized bearer header to curl if required.
+
+```javascript
+import { readFile } from 'node:fs/promises'
+import readline from 'node:readline/promises'
+import { createHash } from 'node:crypto'
+import { keccak_256 } from '@noble/hashes/sha3'
+import { Connection, Keypair, PublicKey, SystemProgram, Transaction,
+  TransactionInstruction } from '@solana/web3.js'
+import { createApproveInstruction,
+  getAssociatedTokenAddressSync } from '@solana/spl-token'
+import bs58 from 'bs58'
+const owner = new PublicKey(process.env.OWNER_ADDRESS)
+const connection = new Connection(process.env.RPC_URL, 'confirmed')
+const base = 'https://barn.api.cow.fi/solana/api/v1'
+const sellMint = new PublicKey('So11111111111111111111111111111111111111112')
+const buyMint = new PublicKey('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
+const budget = 1_000_000n
+const headers = { 'Content-Type': 'application/json' }
+const token = process.env.COW_API_BEARER_TOKEN
+if (token) headers.Authorization = `Bearer ${token}`
+const appData = JSON.stringify({
+  version: '1.16.0', appCode: 'cow-docs-solana-api',
+  metadata: { orderClass: { orderClass: 'market' },
+    quote: { slippageBips: 50 } },
+})
+const hash = Buffer.from(keccak_256(Buffer.from(appData)))
+const appDataHash = '0x' + hash.toString('hex')
+const response = await fetch(base + '/quote', {
+  method: 'POST', headers, body: JSON.stringify({
+    from: owner.toBase58(), receiver: owner.toBase58(),
+    sellToken: sellMint.toBase58(), buyToken: buyMint.toBase58(),
+    kind: 'sell', sellAmountBeforeFee: String(budget), validFor: 1200,
+    priceQuality: 'verified', appData, appDataHash,
+  }),
+})
+const { quote, verified, expiration, funder, id, errorType } =
+  await response.json()
+if (!response.ok || verified !== true) throw Error(errorType ?? 'Quote failed.')
+```
+
+This sends JSON to `https://barn.api.cow.fi/solana/api/v1/quote`. The body contains `from` and `receiver` as base58 wallet addresses, `sellToken` and `buyToken` as base58 mints, `kind: "sell"`, `sellAmountBeforeFee: "1000000"`, `validFor: 1200` and `priceQuality: "verified"`. It also supplies `appData` as a JSON **string** and its `appDataHash` as `0x`-prefixed Keccak-256 of that string's UTF-8 bytes. The scope of this step is quote and unsigned construction. [Pinned Solana OpenAPI](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml)
+
+A verified quote can fail before you have an order. On `InvalidBuyTokenAccount`, derive the USDC associated token account for the intended receiver and check its mint, token program, owner and state on RPC. This walkthrough assumes that account already exists. On `SellAmountDoesNotCoverFee`, the example’s 0.001 WSOL is too small at the quoted cost. Stop, or choose a new sell budget and request a fresh quote. `budget` sets both the requested amount and the exact-debit check. [Solana quote costs](/build/solana/concepts/quotes) · [Inspect the receiver ATA before quoting](/build/solana/concepts/approvals#read-only-staging-example)
+
+## 3. Review the terms {#review-the-terms}
+
+See [Quotes, fees and slippage](./concepts/quotes.mdx) for the worked WSOL-to-USDC amounts and how to display the costs and protected minimum.
+
+- **Spend and receive.** The amount to sign is `quote.sellAmount + quote.feeAmount`, which must equal the requested 1,000,000 WSOL atoms. The expected USDC proceeds are `quote.buyAmount`, already net of `quote.costs.total` for this request. `feeAmount` expresses the same quoted cost in sell-token units. Creation fees and order-account rent are separate. WSOL has 9 decimals and USDC has 6.
+- **Minimum.** For 50 bps (0.5%) of slippage, subtract `buyAmount * 50n / 10_000n` from the expected buy amount with integer arithmetic. For example, 200,001 USDC atoms give a signed minimum of 199,001 atoms. The order commits to that minimum and the full sell amount.
+- **Recipient and validity.** Confirm the owner, mints and USDC ATA.
+  The JSON body's `expiration` is the quote deadline. `quote.validTo` is the
+  intent expiry in Unix seconds. The transaction gets its own blockhash
+  validity window later. `verified: true` means quote simulation verified
+  the estimate. Settlement still depends on execution.
+- **Funding and metadata.** Review the chosen fee/rent payer, the exact appData document and its hash. A quoted funder only identifies the account a sponsored message must name. If terms change or expire, start from a fresh quote and review before authorizing a transaction.
+
+```javascript
+const sellAmount = BigInt(quote.sellAmount) + BigInt(quote.feeAmount)
+const expectedBuy = BigInt(quote.buyAmount)
+if (sellAmount !== budget || expectedBuy <= 0n) throw Error('Check amounts.')
+const minimumBuy = expectedBuy - expectedBuy * 50n / 10_000n
+console.log({ quote, expiration, sellAmount, minimumBuy, funder })
+```
+
+## 4. Build the transaction {#prepare-accounts}
+
+Use a checked mainnet-beta RPC for the pinned v0.5 staging program and
+verify its genesis hash (`5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d`).
+With `getAccountInfo`, check that the program is executable and
+owns the settlement state. With SPL Token's `getMint`, check both mint
+programs and decimals. [Read-only accounts and buffer checks](./concepts/approvals.mdx)
+
+- Use SPL Token's `getAccount` with `TOKEN_PROGRAM_ID` to check the derived `sellAta`, `buyAta` and protocol buy buffer. Require existing initialized, unfrozen accounts. Derive the buy buffer with the settlement seed, buy mint bytes, and `"buffer"`. The ATAs must have the intended mints and wallet owner. The buy buffer must have the USDC mint and the settlement state PDA as token authority. Prepare missing ATAs separately before quoting again. Resolve a missing protocol buffer with the deployment operator.
+- Check the WSOL balance covers the full signed sell amount. Review the existing delegate and all open or pending orders using the sell ATA. The transaction will replace the account's single delegate allowance with exactly this order's sell amount. Stop if another application holds the delegation or other orders rely on it. Use a dedicated wallet and its own ATA for this example.
+- Check for an existing attempt in your app and look up the derived PDA with RPC and the UID with `GET /api/v1/orders/{uid}`. Resume tracking any existing attempt or order.
+
+```javascript
+const program = new PublicKey('EzHqcdJssenE2R8xogJ8wpL66PRQet9M6ubpsX4QxpPb')
+const seed = Buffer.from('settlement v0.5    ')
+const [delegate] = PublicKey.findProgramAddressSync([seed], program)
+const sellAta = getAssociatedTokenAddressSync(sellMint, owner)
+const buyAta = getAssociatedTokenAddressSync(buyMint, owner)
+```
+
+Encode the final intent in **213 bytes**. It writes owner, sell ATA, sell mint, buy ATA and buy mint as five 32-byte public keys, followed by sell and buy amounts as little-endian `u64`, `validTo` as little-endian `u32`, a zero flags byte for this order type, and the 32-byte appData digest. The **UID** is the hex SHA-256 of these bytes with a `0x` prefix. The **order PDA** uses the seeds `[settlementSeed, rawUidBytes, "order"]` under the settlement program. For v0.5 the seed is `settlement v0.5` followed by four ASCII spaces.
+
+```javascript
+const intent = Buffer.alloc(213)
+const keys = [owner, sellAta, sellMint, buyAta, buyMint]
+keys.forEach((key, i) => key.toBuffer().copy(intent, i * 32))
+intent.writeBigUInt64LE(sellAmount, 160)
+intent.writeBigUInt64LE(minimumBuy, 168)
+intent.writeUInt32LE(quote.validTo, 176)
+hash.copy(intent, 181) // Byte 180 stays zero for a fill-or-kill sell.
+const digest = createHash('sha256').update(intent).digest()
+const uid = '0x' + digest.toString('hex')
+const seeds = [seed, digest, Buffer.from('order')]
+const [pda] = PublicKey.findProgramAddressSync(seeds, program)
+const orderPda = pda.toBase58()
+```
+
+The legacy transaction adds two instructions in order.
+
+1. SPL Token `Approve` on the sell ATA to the versioned settlement state PDA. Its sole derivation seed is `settlementSeed`.
+2. CoW `CreateOrder` with byte `2` followed by the encoded intent. The ordered accounts are owner (read-only signer), `createdBy` (writable signer and rent payer), order PDA (writable), System Program (read-only).
+
+[Pinned intent layout](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/data/intent.rs) · [CreateOrder wire format](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/instruction/create_order.rs) · [PDA seeds](https://github.com/cowprotocol/solana-programs/tree/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/pda)
+
+```javascript
+const sponsored = process.env.FUNDING === 'sponsored'
+const hasSponsor = funder && funder !== owner.toBase58()
+if (sponsored && !hasSponsor) throw Error('Expected a distinct quoted funder.')
+const feePayer = sponsored ? new PublicKey(funder) : owner
+const approve = createApproveInstruction(sellAta, delegate, owner, sellAmount)
+const create = new TransactionInstruction({
+  programId: program, data: Buffer.concat([Buffer.from([2]), intent]),
+  keys: [
+    { pubkey: owner, isSigner: true, isWritable: false },
+    { pubkey: feePayer, isSigner: true, isWritable: true },
+    { pubkey: pda, isSigner: false, isWritable: true },
+    { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+  ],
+})
+console.log({ feePayer: feePayer.toBase58(), sellAta, buyAta, uid, orderPda })
+```
+
+## 5. Sign and save the identifiers {#sign-and-save}
+
+Review the final terms and funding choice before authorizing. Press Enter
+to stop after the unsigned review. When proceeding, register the
+exact metadata with `PUT /api/v1/app_data/{appDataHash}` on the same base.
+The body is `{ "fullAppData": "<exact JSON string>" }`. HTTP 201 registers it
+and HTTP 200 means it already exists. If the response is lost, check the hash
+with `GET /api/v1/app_data/{appDataHash}` and compare `fullAppData` before
+continuing.
+
+```javascript
+const prompt = readline.createInterface({ input: process.stdin,
+  output: process.stdout })
+const answer = await prompt.question('Sign and submit? [y/N] ')
+  .finally(() => prompt.close())
+if (answer.trim().toLowerCase() !== 'y') throw Error('Order declined.')
+const end = Math.min(Date.parse(expiration), quote.validTo * 1000)
+if (!(Date.now() < end)) throw Error('Quote or intent expired.')
+const registered = await fetch(base + '/app_data/' + appDataHash, {
+  method: 'PUT', headers, body: JSON.stringify({ fullAppData: appData }),
+})
+if (!registered.ok) throw Error('AppData registration failed.')
+const recent = await connection.getLatestBlockhash('confirmed')
+const tx = new Transaction({ feePayer, ...recent }).add(approve, create)
+const key = await readFile(process.env.SOLANA_SECRET_KEY_FILE, 'utf8')
+const wallet = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(key)))
+if (!wallet.publicKey.equals(owner)) throw Error('Wallet owner mismatch.')
+tx.partialSign(wallet)
+const signature = tx.signature ? bs58.encode(tx.signature) : null
+console.log('Save before submitting:', { uid, orderPda, signature, ...recent })
+```
+
+Keep the terminal output. In an app, persist the attempt and blockhash window
+before submitting, and verify the connected wallet's returned message.
+
+## 6. Submit the order
+
+### Owner-funded submission via RPC {#owner-funded-submission}
+
+The owner is the fee payer and `createdBy`. Check that the balance covers
+the transaction fee and the order account's rent exemption.
+`sendRawTransaction` calls the Solana RPC `sendTransaction` method. Send the
+fully signed bytes once.
+Confirm using the saved blockhash and validity height. The Order Book
+indexes the on-chain account automatically.
+
+```javascript
+if (!sponsored) {
+  await connection.sendRawTransaction(tx.serialize())
+  const receipt = await connection.confirmTransaction({ signature, ...recent })
+  if (receipt.value.err) throw Error('Check the saved signature.')
+}
+```
+
+If the send or confirmation is uncertain, query `getSignatureStatuses([signature], { searchTransactionHistory: true })` and `getAccountInfo(new PublicKey(orderPda))`, then read the order and any trades by UID on the same API. A timeout or blockheight confirmation error can follow a successful send. Compare the current block height to the saved window. Past the window, the same message can no longer land if it has yet to execute, but missing RPC history or an indexing 404 can still hide an earlier success. Preserve the attempt until you can reconcile it. Use a fresh review and authorization for any replacement.
+
+### Sponsored submission via the Order Book {#sponsored-submission}
+
+Choose this only when the deployment supports sponsorship for your order and the fresh quote supplies a funder distinct from the owner. The transaction names that funder as fee payer and `createdBy` **before** the wallet signs. For these existing ATAs the only preparation instruction in the bundle is the sell-side approval. The service disallows address lookup tables and buy ATA creation in this bundle.
+
+The owner signs and leaves the sponsor's 64-byte signature slot empty.
+
+POST the base64 transaction with the original quote ID when available. The
+appData is already registered under the intent's hash. The service can
+associate an unexpired matching quote or re-quote
+the signed order. Without an ID, it can select a stored quote matching the
+pair, side, and fixed amount. Re-quoting leaves the signed amounts unchanged.
+If the route or native price is unavailable, or costs consume the quoted
+amount, the service can accept the order without attaching a quote.
+[Sponsored order request and quote matching](/reference/apis/orderbook-solana/post-api-v1-orders)
+
+```javascript
+if (sponsored) {
+  const bytes = tx.serialize({ requireAllSignatures: false })
+  const submitted = await fetch(base + '/orders', {
+    method: 'POST', headers, body: JSON.stringify({
+      partiallySignedTx: bytes.toString('base64'), quoteId: id ?? undefined,
+    }),
+  })
+  const result = await submitted.json().catch(() => null)
+  if (!submitted.ok) {
+    const reason = result?.errorType ?? `HTTP ${submitted.status}`
+    throw Error(`${reason}. Look up the saved UID.`)
+  }
+  if (result !== uid) throw Error('Look up the saved UID.')
+}
+```
+
+HTTP 201 returns the UID as a JSON string. The autopilot can wait for a
+winning auction before countersigning and submitting. Use the saved UID to
+track the attempt until you have the actual fee-payer signature.
+
+Inspect the original API response's `errorType` when a POST is rejected. Both `DuplicatedOrder` and `SponsoringDisabled` return HTTP 400. For `DuplicatedOrder`, recover the existing attempt by UID. For `SponsoringDisabled`, stop the sponsored flow and reconcile any previous attempt. Owner funding is a separate decision with a different signed message. The pinned placement handler can return `404 NoLiquidity` during re-quoting if the drivers fail to answer or the native-price lookup is rate-limited. A later GET returning 404 means that the UID lookup found no order. [Placement quote selection](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/src/infra/api/routes/create_order/mod.rs#L626-L682) · [Quote failure mapping](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/src/infra/api/routes/quote/mod.rs#L767-L779)
+
+After a timeout, unclear response or duplicate, look up the saved UID on the same Order Book and check the saved PDA on RPC. An indexed `open` order can still be pending creation. Compare current block height to the API's `lastValidBlockHeight` when present and the original RPC window. Past that window, keep checking for an earlier creation or fill. After indexing, read `creationTxSignature` from the order. If the field is absent, call `getSignaturesForAddress(new PublicKey(orderPda))`. Inspect the candidate transactions for a successful `CreateOrder` under the saved program with the saved PDA, intent, blockhash and funder. Once identified, persist the fee-payer signature. A temporary 404 or missing PDA is inconclusive. [Troubleshoot a sponsored timeout](./troubleshooting.mdx#sponsored-post-timed-out)
+
+## 7. Verify fills {#verify-fills}
+
+Resume with the saved identifiers and read-only requests. Retry transient read errors and indexing 404s with bounded backoff. Query `GET /api/v1/orders/{uid}` to check the order PDA, status and cumulative executed amounts. An accepted POST or confirmed creation can exist without a fill.
+
+```javascript
+const result = await fetch(base + '/orders/' + uid, { headers })
+if (!result.ok) throw Error(`Look up the saved UID (HTTP ${result.status}).`)
+console.log(await result.json())
+```
+
+1. Read `GET /api/v2/trades?orderUid={uid}&offset=0&limit=100`. Increment the offset by the page length until a short page. Retain and deduplicate fills by `txSignature` and `instructionIndex` for this UID. Match the indexed owner and mints, and reconcile the sums with `executedSellAmount` and `executedBuyAmount`. Recheck after indexing catches up if the totals disagree. Check for recorded fills even if the final status is expired or cancelled.
+2. Read each settlement signature via RPC `getTransaction` with `encoding: "jsonParsed"`, `commitment: "finalized"` and `maxSupportedTransactionVersion: 0` for legacy and version-0 receipts. If RPC returns `-32015`, retain the settlement signature and follow [verification for newer transaction versions](/cow-protocol/integrate/solana#unsupported-settlement-version). For a supported receipt, check that the successful transaction matches the signature and any indexed slot. At the zero-based `instructionIndex`, decode the top-level `BeginSettle` for the saved program. Find the order group with the saved PDA and WSOL sell ATA, then match the sum of its pulls to `sellAmount`. Follow its index to the later `FinalizeSettle` for the same program and check that it points back. At the same order ordinal, match the push to the saved USDC buy ATA and `buyAmount`.
+3. Compare the pre/post token balances of the saved WSOL and USDC ATAs with the summed debits and credits for that transaction. For a fulfilled fill-or-kill sell, require the full signed sell amount and at least the signed minimum across verified fills. Keep settlement unverified if history or balance metadata is missing, or if other activity on the same accounts prevents attribution.
+
+[Tracking and settlement details](/cow-protocol/integrate/solana#verify-executions-and-settlement) · [Pinned BeginSettle instruction](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/instruction/settle/begin.rs) · [Pinned FinalizeSettle instruction](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/instruction/settle/finalize.rs)
+
+### Verification scope {#validation}
+
+Offline tests compare both funding paths against the pinned SDK. Verify live
+wallet integration, sponsorship, and settlement on your deployment.
+[Test and go live](./test-and-go-live.mdx)

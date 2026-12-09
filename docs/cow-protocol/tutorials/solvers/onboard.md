@@ -1,180 +1,110 @@
 ---
 sidebar_position: 1
+description: Connect an EVM solver engine to shadow order flow, prepare for staging settlements and coordinate production admission.
 ---
 
-# Joining The CoW Protocol Solver Competition
+# Join the EVM solver competition
 
-> **_NOTE:_** In order to get connected to the shadow competition, feel free to reach out to an admin of the ["CoW Swap Solvers"](https://t.me/+2Z_-DW57meA1MDlh) group on Telegram.
+<span id="index" />
 
-> **_NOTE:_** Most of this document assumes that you will be joining the solver competition under the CoW DAO bonding pool. If you were to set up your own bonding pool then most of the information in this document is either optional or irrelevant. To join the solver competition under your own bonding pool refer to [this document](https://docs.cow.fi/cow-protocol/reference/core/auctions/bonding-pools) and reach out to help set up the bonding pool and whitelist your solver's address.
+First, [exercise the engine locally](#2-locally-developing-your-solver). Then [connect it to shadow](#3-joining-the-shadow-test-competition) to test auction traffic. Moving to [staging](#5-joining-the-staging-barn-competition) introduces on-chain submissions, gas funding and bonding arrangements. [Production](#6-moving-to-production) requires a separate handoff for the network you intend to serve.
 
-![General process for joining the solver competition](solver_onboarding_process.jpg)
+## Choose a bonding pool {#1-essential-information-for-joining-the-solver-competition}
 
-## Index
+<span id="requirements-for-joining-the-cow-dao-bonding-pool" /><span id="service-fees" />
 
-1. Essential information
-2. Locally developing your solver
-3. Joining the shadow competition
-4. KYC checks and onboarding call
-5. Joining the staging competition
-6. Moving to production
-7. Weekly rewards and accounting
-8. Moving to other networks
-9. Joining the mainnet competition
-10. Joining the quoting competition
-11. F.A.Q.
+With the **CoW DAO bonding pool**, coordinate onboarding, KYC, driver operation, submission keys and applicable service fees with the onboarding team. With an **independent bonding pool**, arrange vouching with that pool and agree with the competition operator who runs the driver, manages the submission keys and coordinates allowlisting. The pool vouches for a submission address and its rewards address. Follow the [bonding pool procedure](/cow-protocol/reference/core/auctions/bonding-pools) and confirm the pool’s current fees, financial obligations and supported networks before committing funds.
 
-## 1. Essential information for joining the solver competition
+Sources: [Onboarding arrangements](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/tutorials/solvers/onboard.md#1-essential-information-for-joining-the-solver-competition)
 
-### Requirements for joining the CoW DAO bonding pool
+## Run the engine locally {#2-locally-developing-your-solver}
 
-The general KYC requirements are as follows:
+Implement `POST /solve`. Start with a recorded or synthetic auction. Check the response against the solver API, then [connect a local driver](/cow-protocol/tutorials/solvers/local_test) and confirm that it can encode and simulate your solution. Record the auction ID, deadline, your response time and any validation error. For an auction with no viable route, return `{"solutions":[]}`.
 
-- Incorporation details of the company behind the solver that includes details of who the shareholders are.
-- One or two passports of the main shareholders and developers of the solver.
-- Please include the name of your solver in the email.
+To check your engine’s HTTP handler, start it locally and run this example with Node.js 20 or later as an `.mjs` file. Set the port to your engine’s listen port. The empty auction exercises the request and response format. Use an auction with fillable orders for the subsequent driver simulation.
 
-Do not send this before the meeting, we will explain the process during the meeting so that you can send the documents afterwards. We usually expect the KYC process to take about 1 to 3 working days, but it may vary.
+```js
+import assert from 'node:assert/strict'
 
-Given the risk that will be carried by the CoW DAO bonding pool we also ask that solvers who join the solver competition through the CoW DAO bonding pool start solving on BNB Chain first. After being in production on BNB Chain solvers can move to other L2's relatively easily. But joining the mainnet competition will require further evaluation after some time of solving on L2's.
+const response = await fetch('http://127.0.0.1:8080/solve', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    id: '1',
+    tokens: {},
+    orders: [],
+    liquidity: [],
+    effectiveGasPrice: '1000000000',
+    deadline: new Date(Date.now() + 60_000).toISOString(),
+    surplusCapturingJitOrderOwners: [],
+  }),
+})
+assert.equal(response.status, 200)
+assert.deepEqual((await response.json()).solutions, [])
+```
 
-### Service fees
+Sources: [Solver interface](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/solvers/openapi.yml)
 
-As specified in [CIP-48](https://snapshot.box/#/s:cow.eth/proposal/0x563ab9a66265ad72c47a8e55f620f927685dd07d4d49f6d1812905c683f05805) solvers that are part of the CoW DAO bonding pool will be charged a service fee that is withheld from their weekly rewards. This fee will begin six months after the solver has joined the CoW Bonding pool and will encompass 15% of the weekly COW rewards that the solver would have received.
+## Connect to shadow order flow {#3-joining-the-shadow-test-competition}
 
-## 2. Locally developing your solver
+Ask an admin in the [CoW Swap Solvers group](https://t.me/+2Z_-DW57meA1MDlh) which shadow network is available. Give the operator the solver name, team contact, network, engine base URL and any connection restrictions. Use shadow to measure response times, inspect simulated settlements and compare bids on production order flow. Shadow does not send the settlements on-chain.
 
-The first step to joining the solver competition is to set up a solver. We have a [local set up guide](https://docs.cow.fi/cow-protocol/tutorials/solvers/local_test) that can help you set up a solver locally. There are also open-source example solvers available in the [solvers crate](https://github.com/cowprotocol/services/tree/main/crates/solvers) that you can use as a starting point for developing your solver.
+Sources: [Shadow onboarding](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/tutorials/solvers/onboard.md#3-joining-the-shadow-test-competition)
 
-API specification: <https://github.com/cowprotocol/services/blob/main/crates/solvers/openapi.yml>
+### Base URL and deadlines {#exposed-endpoint}
 
-## 3. Joining the shadow (test) competition
+For example, give the operator `https://solver.example/shadow/mainnet` **if those are your agreed environment and network**. The pinned driver appends `solve` and posts the auction to `/shadow/mainnet/solve`. Including `/solve` in that configured base would append it twice. Size the reverse proxy for the incoming auction request. Return the solution before the **solver deadline** in the auction. The driver reserves time for post-processing. Its HTTP client can wait until the later **driver deadline**, so a connection that is still open does not mean the engine is on time.
 
-Once you have a solver running locally you can join the shadow competition to start testing your solver using CoW Protocol's order flow.
+Sources: [Request construction and deadlines](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/infra/solver/mod.rs#L393-L486) · [URL joining](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/shared/src/url.rs#L3-L15)
 
-If you would like to secure your solver, you can set up a firewall and only accept requests from IP addresses that you whitelist beforehand. Contact us for the IP addresses that we use to send requests to your solver that you can whitelist.
+### Agree the driver settings {#driver-configuration-for-your-solver}
 
-### Exposed Endpoint
+<span id="--wrapping--unwrapping-native-tokens" /><span id="--liquidity-fetching" /><span id="--fairness-checks-for-ebbo" /><span id="--merging-disjoint-solutions" />
 
-The exposed endpoint provided must be of the following format: {base_url}/\${envName}/\${network} - for example: <https://api.mysolver.io/staging/mainnet>
-envName values: shadow, staging, prod
-supported networks: arbitrum-one, avalanche, base, bnb, mainnet, xdai (gnosis), ink, linea, plasma, optimism, polygon, sepolia, and more are coming out!
+Confirm how the driver represents native assets and who inserts any unwrap, which liquidity the engine will receive, and whether the driver can merge compatible solutions. Check that the resulting settlements meet the competition’s fairness and execution requirements, including [EBBO rules](/cow-protocol/reference/core/auctions/ebbo-rules) where applicable.
 
-:::note
-The `/solve` response sent to your solver is quite large. If you are using Nginx then the default request size will be too small and prevent you from receiving any auctions.
-:::
+Sources: [Driver configuration](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/example.toml)
 
-### Driver configuration for your solver
+## Coordinate the admission review {#4-kyc-checks-and-onboarding-call}
 
-There are various configurations for your solver in the driver to help you optimize your solver:
+Bring the team’s contacts, intended network, pool choice, solver strategy and examples of shadow results to the onboarding call. For the CoW DAO pool, wait for the team to identify the authorized recipient, required KYC materials and submission channel before sending personal documents. Agree who will monitor the engine, fund the submission account and reconcile payouts.
 
-#### - Wrapping / unwrapping native tokens
+Sources: [Onboarding call](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/tutorials/solvers/onboard.md#4-kyc-checks-and-onboarding-call)
 
-The default behavior for the driver is to set the native token address to `0xeee` and to insert interactions into your solution to unwrap the native token. It's also possible to configure this to either send the wrapped token address (WETH) and unwrap the native token, or send the wrapped token address and not unwrap the native token.
+## Exercise on-chain settlement in staging {#5-joining-the-staging-barn-competition}
 
-#### - Liquidity fetching
+| Handoff | What to check |
+| --- | --- |
+| **Solver team → operator** | Supply the staging endpoint, chain and a rewards address your team controls on each relevant payout chain. Verify the address and chain with the operator. |
+| **Operator and pool → solver team** | Confirm the driver configuration, submission address, pool vouch and on-chain solver authorization. In the documented CoW DAO pool workflow, the operator manages the driver and submission keys. |
+| **Solver team → submission account** | After confirming the address and chain, fund that account with the network’s native currency for gas. Monitor its balance and failed submissions. The rewards address receives accounting transfers. |
 
-It is possible to enable or disable liquidity fetching for your solver. If this is enabled, the driver will search for on-chain liquidity sources for your solver to use and send them to your solver. [Docs](https://docs.cow.fi/cow-protocol/tutorials/arbitrate/solver/driver#fetching-liquidity)
+For a winning staging bid, record the auction ID, transaction hash, receipt status and executed orders. [Check that the fills match the bid](/build/guides/track-an-order#find-executions-and-confirm-settlement). Resolve timeouts, unexpected reverts or insufficient gas before requesting production. Confirm the treatment of staging costs and incentives with the operator.
 
-#### - Fairness checks for EBBO
+Sources: [Staging procedure](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/tutorials/solvers/onboard.md#5-joining-the-staging-barn-competition)
 
-To ensure a fair execution for the users there are several EBBO rules that are maintained in the auction. Usually, an EBBO violation means that a reference pool from the base protocol would have given the user a better price than what they ended up receiving.
+## Coordinate production activation {#6-moving-to-production}
 
-In the event of an EBBO violation the team will reach out and ask you to reimburse the user. [Docs](https://docs.cow.fi/cow-protocol/reference/core/auctions/ebbo-rules)
+Share the staging evidence with the operator. Confirm the production endpoint, network, submission address, vouch, rewards address and go-live window. Watch the first production auctions through submission and receipt. Use the current onboarding agreement for eligibility and timing.
 
-#### - Merging disjoint solutions
+Sources: [Production handoff](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/tutorials/solvers/onboard.md#6-moving-to-production)
 
-It is possible for your solver to submit multiple solutions for a single auction and let the driver select the solution with the highest score to submit to the auction. It is possible to enable the driver to merge disjoint solutions into a single solution for the auction. [Docs](https://docs.cow.fi/cow-protocol/tutorials/arbitrate/solver/driver#postprocessing-solutions)
+### Reconcile rewards {#7-weekly-rewards-and-accounting}
 
-## 4. KYC checks and onboarding call
+Keep auction IDs, settlement receipts, gas costs, submission and rewards addresses, and the accounting period together. Check performance rewards, network fees, slippage, applicable service fees and any overdraft against the period’s [accounting record](/cow-protocol/reference/core/auctions/accounting). Confirm the payout asset and chain for each transfer.
 
-Once your solver is tested and ready to join the solver competition, it is time to start the onboarding process. At this point, it would be best to reach out to the team on Telegram to schedule an onboarding call. During this call the team will go over the onboarding process and discuss the next steps.
+Sources: [Rewards FAQ](/solvers/faq#rewards)
 
-The main goal of the onboarding call is to both make sure that your team understands everything they need to know related to the solver competition, and for everyone to get to know each other. The main structure of these calls is:
+### Add a network or quoting endpoint {#8-moving-to-other-networks}
 
-- Introduction
+<span id="9-joining-the-mainnet-competition" /><span id="10-joining-the-quoting-competition" />
 
-- Solver overview (what is your solver's background and strategy)
+Agree each additional network with the operator, including Ethereum mainnet. Repeat endpoint configuration, vouching, submission authorization and gas funding for the new chain, and verify the rewards address. The separate quoting competition evaluates price estimates. Coordinate its integration and consult its [reward rules](/cow-protocol/reference/core/auctions/rewards#price-estimation-competition-rewards-cip-88) if you intend to participate.
 
-- The bonding pool (such as how to join the bonding pool, locking 25% of the weekly rewards, and service fees)
+Sources: [Network onboarding](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/tutorials/solvers/onboard.md#8-moving-to-other-networks)
 
-- KYC process and requirements
+## Solver FAQ {#11-faq}
 
-- Surplus shifting and the EBBO rules
+<span id="can-we-get-access-to-the-orderbook-api" /><span id="is-there-a-way-to-find-out-the-cow-reward-in-real-time-immediately-after-the-trade" /><span id="what-are-the-environments" /><span id="are-there-any-prerequisites-in-the-shadow-environment-that-we-must-meet-before-being-allowed-to-join-staging" />
 
-- The slippage accounting process and weekly rewards
-
-## 5. Joining the staging (barn) competition
-
-After the onboarding call, the CoW team will begin preparing the required infrastructure for your solver to join the solver competition. If you are joining the solver competition under the CoW DAO bonding pool, then this will involve setting up and managing the driver on your behalf and setting up and managing the submission keys on your behalf.
-
-To do this, the team will generate keys for your solver to use for settling auctions on-chain and whitelisting those for the solver competition. In order to do this you will need to send a `rewards address` that you would like to use to receive weekly rewards on the chain that you are solving on. Specifically, the rewards address needs to be controlled by the relevant solver team on both the chain it is currently solving and on mainnet, as we send native token transfers to the chain the solver is active while we send COW rewards to the mainnet address always.
-
-After this process is done, the team will send you the submission addresses that your solver will use to settle auctions on-chain. While this is managed by the CoW team, it will be your responsibility to monitor this and make sure that is holds enough funds to cover gas fees. The driver has a minimum threshold for gas that it applies to make sure that the address holds (more than) enough funds to pay the required gas fees. Therefore we recommend these balances:
-
-| Network  | Environment | Recommended initial balance |
-| -------- | ----------- | --------------------------- |
-| Mainnet  | Staging     | 0.2 ETH                     |
-| Mainnet  | Production  | 1 ETH                       |
-| Arbitrum | Staging     | 0.05 ETH                    |
-| Arbitrum | Production  | 0.2 ETH                     |
-| Base     | Staging     | 0.05 ETH                    |
-| Base     | Production  | 0.2 ETH                     |
-| Gnosis   | Staging     | 15 xDAI                     |
-| Gnosis   | Production  | 100 xDAI                    |
-
-> **_NOTE:_** Please send the funds in the native currency of the chain that these addresses will be solving on. So for a submission address generated for your solver on Arbitrum, send the funds in ETH on the Arbitrum network.
-
-After your solver is live and begins settling transactions, it will be your responsibility to monitor these addresses and to make sure that they hold enough funds to settle transactions for winning auctions.
-
-In order to create some volume to test your solver, you can create orders on staging by using our dev swap interface ([https://dev.cow.fi](https://dev.cow.fi)).
-
-## 6. Moving to production
-
-Once your solver has moved to staging we can deploy your solver on production. Usually the team will schedule your solver to go live with the next release (on Tuesday) after you are deployed on staging. This gives your team a few days to test your solver by settling some transactions on-chain before going live on production.
-
-## 7. Weekly rewards and accounting
-
-Every week on Tuesday your solver will receive payments and rewards for settling auctions. Rewards in COW will be sent to the rewards address on mainnet, and reimbursements for network fees and slippage will be distributed on the same network as where the solving took place.
-
-We advise using a single rewards address that is available on all networks.
-
-[You can find more information about how we calculate and distribute rewards here.](https://docs.cow.fi/cow-protocol/reference/core/auctions/rewards). The accounting process is documented in detail [here](https://docs.cow.fi/cow-protocol/reference/core/auctions/accounting).
-
-## 8. Moving to other networks
-
-After joining the solver competition on BNB we can enable your solver on other chains relatively soon. For this we will go through the same process of generating addresses, vouching for them, and whitelisting them. For each new chain that we deploy your solver on we will need:
-
-- A rewards address for receiving the weekly COW rewards associated with that network;
-- An endpoint that you would like to use for staging amd production.
-
-## 9. Joining the mainnet competition
-
-We usually wait a bit before migrating solvers to mainnet. After your solver has been active on other networks for some time the team can enable your solver on mainnet.
-
-## 10. Joining the quoting competition
-
-Besides the solving competition, there is also a quoting competition. More information about the quoting competition can be found [here](https://docs.cow.fi/cow-protocol/reference/core/auctions/rewards#price-estimation-competition-rewards-cip-88).
-
-## 11. F.A.Q
-
-### Can we get access to the orderbook API?
-
-Yes, we can whitelist solvers so that they can have access to the orderbook API. Although we generally wait with this until your solver is live and settling orders on-chain.
-
-### Is there a way to find out the COW reward in real time immediately after the trade?
-
-[This table](https://dune.com/queries/5270914) contains reward data per solver and per auction (denominated in the native token of the chain). Note that data is updated every 2 hours.
-
-### What are the environments?
-
-There are three environments: shadow, staging, and production.
-In the shadow competition (only Plasma now) the solver is tested using production order flow but without settling any orders. This is for testing the integration of the solver. It is possible to simulate the solver's solutions and see how it does.
-
-In the staging (barn) competition settling happens on-chain but the volume is much lower. That way the solver is tested by actually settling orders on chain.
-
-Finally, production is where the solver is participating in the main solver competition.
-
-### Are there any prerequisites in the shadow environment that we must meet before being allowed to join staging?
-
-No, there are no prerequisites (other than KYC if joining the CoW DAO bonding pool) but it is recommended that the solver manages to submit and win solutions on shadow before staging.
+[Order Book access](/solvers/faq#order-book-access) · [Payment records](/solvers/faq#rewards) · [Environments](/solvers/faq#environments) · [Moving to staging](/solvers/faq#move-to-staging)

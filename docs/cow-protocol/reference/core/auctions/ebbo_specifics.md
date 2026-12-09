@@ -1,11 +1,13 @@
 ---
 id: ebbo-rules
 sidebar_position: 8
+title: EBBO violations
+description: "See what certifies an EBBO violation and how the reimbursement and bond-slashing procedures work."
 ---
 
-# EBBO violations: details
+# EBBO violations
 
-In this section, we will elaborate on the details about what consistutes an EBBO violation, and what actions are taken by the DAO in case such a violation occurs. The content of this section is based on [CIP-52](https://snapshot.org/#/cow.eth/proposal/0x0f2f1fde68d85081a7d60f7ac99dafbdabdbf8c8cf55961f2609b3dff429a24a).
+The reimbursement procedure is based on [CIP-52](https://snapshot.org/#/cow.eth/proposal/0x0f2f1fde68d85081a7d60f7ac99dafbdabdbf8c8cf55961f2609b3dff429a24a).
 
 ## Certificate of EBBO violation
 
@@ -26,7 +28,7 @@ The following steps are taken, in case an EBBO violation is detected, either by 
    - If the violating solver complies, the case is closed.
    - If the violating solver does not comply, the slashing procedure will be triggered (see section below).
 
-## Escalation mechanism: Slashing of solver bond
+## Escalation mechanism: slashing of solver bond
 
 In the case where there is an EBBO violation and the solver team responsible for this violation does not reimburse a user as per request by the core team within the said timeline or there is reasonable concern that more damage may occur, the solver will be automatically deny-listed and the core team will post a statement in the CoW DAO Forum for visibility and the opportunity for anyone to comment. The calculation of the amount will be appended in that post. After three days (72 hours), the forum post will be moved to a CoW DAO Snapshot vote as a formal escalation of the violation [note that this overrides the standard 1-week-period a post is usually required to be on the forum only for this type of slashing-CIP].
 

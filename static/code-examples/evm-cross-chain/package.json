@@ -1,0 +1,21 @@
+{
+  "name": "cow-cross-chain-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test.mjs"
+  },
+  "dependencies": {
+    "@cowprotocol/sdk-bridging": "4.5.3",
+    "@cowprotocol/sdk-config": "2.11.2",
+    "@cowprotocol/sdk-cow-shed": "0.6.8",
+    "@cowprotocol/sdk-ethers-v6-adapter": "0.4.24",
+    "@cowprotocol/sdk-order-book": "4.6.1",
+    "@cowprotocol/sdk-order-signing": "1.1.25",
+    "@cowprotocol/sdk-trading": "2.8.1",
+    "ethers": "6.15.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

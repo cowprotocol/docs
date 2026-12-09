@@ -1,6 +1,7 @@
 ---
 sidebar_position: 3
 id: composable-cow
+description: "Look up ComposableCoW’s conditional-order creation, signature verification, swap guards and watch-tower integration."
 ---
 
 # ComposableCoW
@@ -51,7 +52,7 @@ flowchart TD
     B -->|invalid| I[Revert]  
     S -->|valid| V[IConditionalOrder:verify]  
     S -->|invalid| I  
-    V -->|valid| T[Return `ERC-1271` Magic]  
+    V -->|valid| T[Return ERC-1271 magic value]
     V -->|invalid| I  
 ```
 
@@ -94,22 +95,31 @@ function isValidSafeSignature(
 | `encodeData` | ABI-encoded [`GPv2Order.Data`](../core/settlement.md#gpv2orderdata-struct) (per [`EIP-712`](https://eips.ethereum.org/EIPS/eip-712#definition-of-encodedata)) to be settled |
 | `payload` | ABI-encoded [`PayloadStruct`](#payloadstruct) containing the Merkle proof, conditional order parameters, and off-chain input |
 
-In order to delegate signature verification to `ComposableCoW`, the delegating contract may either:
+For a Safe, [configure the fallback handler and domain verifier](/build/advanced/programmatic-orders/custom-conditional-order#configure-the-safe) before registering the rule. The muxer delegates a `safeSignature` envelope when its domain has a verifier and its encoded order matches the supplied digest. Other signature formats and unmatched domains follow the Safe’s default validation path. [Pinned muxer dispatch](https://github.com/cowdao-grants/extensible-fallback-handler/blob/11273c1f08eda18ed8ff49ec1d4abec5e451ff21/contracts/handler/extensible/SignatureVerifierMuxer.sol#L108-L145)
 
-1. Be a Safe and use `ExtensibleFallbackHandler` that allows for `EIP-712` domain delegation to a custom contract (i.e. `ComposableCoW`); or
-2. Implement `ERC-1271` and within the `isValidSignature` method, call `ComposableCoW.isValidSafeSignature()`.
+For a custom ERC-1271 owner, check how the account answers `supportsInterface` for `ISignatureVerifierMuxer`. The pinned `getTradeableOrderWithSignature` selects the signature format as follows.
 
-:::tip
+| Owner’s response | Generator behavior |
+| --- | --- |
+| `true` | Returns the muxer’s `safeSignature` envelope. The owner must validate that envelope for the settlement domain. |
+| `false` | Reverts with `InvalidFallbackHandler()`. |
+| The interface call reverts | Returns ABI-encoded `(order, payload)`. The owner must decode it, bind the order digest to the settlement domain and forward validation, as in `ERC1271Forwarder`. |
 
-ComposableCoW can also be used with contracts other than Safe. The [`ERC1271Forwarder`](https://github.com/cowprotocol/composable-cow/blob/main/src/ERC1271Forwarder.sol) abstract contract has been provided to allow for new contracts to easily integrate with ComposableCoW.
+During an eligible window, call the generator at a recorded block. Compute the UID using its returned terms, the owner and the verified settlement domain. The first 32 bytes of the UID are the digest. With an ethers v6 provider, check the returned signature at that same block in the settlement caller’s context before relying on the integration.
 
-:::
+```js
+import { Contract, dataSlice } from 'ethers'
 
-:::note
+const wallet = new Contract(owner, [
+  'function isValidSignature(bytes32 digest,bytes signature) view returns (bytes4)',
+], provider)
+const magic = await wallet.isValidSignature(dataSlice(uid, 0, 32), signature, {
+  from: settlementAddress, blockTag,
+})
+if (magic !== '0x1626ba7e') throw new Error('Owner rejected the generated order')
+```
 
-If using `ExtensibleFallbackHandler`, and the CoW Protocol settlement domain is delegated to `ComposableCoW`, **ALL** `ERC-1271` signatures will be processed by `ComposableCoW`.
-
-:::
+[Signature construction](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L251-L268) · [Pinned forwarder implementation](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ERC1271Forwarder.sol#L30-L48) · [Generate the order and derive its UID](/build/advanced/programmatic-orders/relay-and-monitor#poll-and-submit-a-discrete-order)
 
 ### Discrete order verifiers
 
@@ -123,8 +133,8 @@ function verify(
     bytes32 domainSeparator,
     bytes32 ctx,
     bytes calldata staticInput,
-    bytes calldata offchainInput
-    GPv2Order.Data calldata order,
+    bytes calldata offchainInput,
+    GPv2Order.Data calldata order
 ) external view;
 ```
 
@@ -139,23 +149,7 @@ function verify(
 | `offchainInput` | Conditional order type-specific data **NOT** known at time of creation for a **specific** discrete order (or zero-length bytes if not applicable) |
 | `order` | The proposed discrete order's [`GPv2Order.Data`](../core/settlement.md#gpv2orderdata-struct) struct |
 
-:::warning
-
-Order implementations **MUST** validate / verify `offchainInput`!
-
-:::
-
-:::caution
-
-The `verify` method **MUST** `revert` with `OrderNotValid(string)` if the parameters in `staticInput` do not correspond to a valid order.
-
-:::
-
-:::note 
-
-ComposableCoW is responsible for checking that all values **EXCLUDING** `offchainInput` belong to an order that was previously registered on-chain.
-
-:::
+ComposableCoW authenticates the owner’s registration of `(handler, salt, staticInput)`. It decodes the proposed order separately, applies the owner’s swap guard if configured, and calls the handler’s `verify`. The handler must validate any relay-supplied `offchainInput` and enforce the authorized receiver, tokens, amounts, expiry and other trade terms. A direct implementation must reject a digest inconsistent with those terms. `BaseConditionalOrder.verify` does this by regenerating the order and comparing its full settlement-domain digest. [Authorization and handler call](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L182-L208) · [Base handler digest check](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/BaseConditionalOrder.sol#L24-L39)
 
 ### Discrete order generators
 
@@ -171,7 +165,7 @@ function getTradeableOrder(
 ) external view returns (GPv2Order.Data memory);
 ```
 
-To simplify the developer experience, a [`BaseConditionalOrder`](https://github.com/cowprotocol/composable-cow/blob/main/src/BaseConditionalOrder.sol) contract has been provided that implements the `IConditionalOrderGenerator` interface, and necessary boilerplate.
+[`BaseConditionalOrder`](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/BaseConditionalOrder.sol) implements the shared generator and verification interface. Use [Write a custom conditional order](/build/advanced/programmatic-orders/custom-conditional-order) for a tested fixed-term example.
 
 ### Swap guards
 
@@ -200,19 +194,13 @@ function verify(
 | `params` | [`ConditionalOrderParams`](#conditionalorderparams) |
 | `offchainInput` | Conditional order type-specific data **NOT** known at time of creation for a **specific** discrete order (or zero-length bytes if not applicable) |
 
-### Guarantees and Invariants
+### Guarantees and invariants
 
-- CoW Protocol's settlement contract enforces single-use orders, i.e. **NO** `GPv2Order` can be filled more than once
-- For merkle trees, `H(ConditionalOrderParams)` **MUST** be a member of the merkle tree `roots[owner]`
-- For single orders, `singleOrders[owner][H(ConditionalOrderParams)] == true`
+An empty proof selects single-order authorization. The verifier computes `ruleHash = keccak256(abi.encode(params))` and checks `singleOrders[owner][ruleHash]`. A nonempty proof selects Merkle authorization. Its leaf is `keccak256(bytes.concat(ruleHash))`, and its root must match `roots[owner]`. Encode `params` as one Solidity struct. [Contract verifier](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L278-L312) · [SDK compatibility](/reference/sdks/composable#factory-and-multiplexer)
 
-:::caution  
+A handler controls which concrete orders a rule can generate and when they are valid. Settlement tracks each concrete order by UID. A partially fillable order can have several fills up to its authorized amount. [Settlement fill accounting](/cow-protocol/reference/contracts/core/settlement#filledamount)
 
-While a discrete order can be filled only once on CoW Protocol, a single conditional order can be used to create many different discrete orders. It is the responsibility of the implementation to limit which and when discrete orders can be executed.  
-
-:::
-
-## Data Types and Storage
+## Data types and storage
 
 ### `ConditionalOrderParams`
 
@@ -222,7 +210,7 @@ A conditional order is defined by the following data:
 struct ConditionalOrderParams {
     IConditionalOrder handler;
     bytes32 salt;
-    bytes staticData;
+    bytes staticInput;
 }
 ```
 
@@ -230,11 +218,11 @@ struct ConditionalOrderParams {
 |---|---|
 | `handler` | The contract implementing the conditional order logic |
 | `salt` | Allows for multiple conditional orders of the same type and data |
-| `staticData` | Data available to **ALL** *discrete* orders created by the conditional order |
+| `staticInput` | Data available to **ALL** *discrete* orders created by the conditional order |
 
 :::note
 
-All of the above fields are verified by `ComposableCoW` to be valid, prior to calling the `verify` method on the handler (`IConditionalOrder`).
+ComposableCoW hashes these three fields as a single ABI tuple to check the owner’s authorization. The handler interprets the registered bytes. [Pinned tuple and verifier interface](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/interfaces/IConditionalOrder.sol#L31-L62)
 
 :::
 
@@ -310,12 +298,11 @@ The `Proof.location` is intentionally not made an `enum` to allow for future ext
 
 :::caution
 
-Locations above are for the point of defining a standard. The provided watch-tower currently does _not_ support Merkle Tree proofs for orders.
+These location values describe the proof format. Watch Tower v5.2.0 skips the location-`1` branch for an ABI-decoded `MerkleRootSet`: its ethers v5 decoder returns a `BigNumber` for the `uint256` location, and the strict comparison with the number `1` fails. For this version use single-order registration with `dispatch: true` and confirm relay coverage, or use a relay you have verified with an encoded Merkle event. [Pinned event ABI](https://github.com/cowprotocol/watch-tower/blob/d54c8688b36b32864ddb57924eb4f0b4c779f222/abi/ComposableCoW.json#L93-L111) · [Pinned event decoder](https://github.com/cowprotocol/watch-tower/blob/d54c8688b36b32864ddb57924eb4f0b4c779f222/src/domain/events/index.ts#L138-L182)
 
 :::
 
-<details closed>
-    <summary>JSON schema for proofs</summary>
+**JSON schema for proofs**
 
 It is expected that the proofs retrieved, excluding `PRIVATE` and `LOG` conform to a JSON schema:
 
@@ -338,31 +325,29 @@ It is expected that the proofs retrieved, excluding `PRIVATE` and `LOG` conform 
                 "salt": {
                     "type": "string"
                 },
-                "staticData": {
+                "staticInput": {
                     "type": "string"
                 }
             },
             "required": [
                 "handler",
                 "salt",
-                "staticData"
+                "staticInput"
             ]
         },
         "offchainInput": {
             "type": "string"
-        }
+        },
         "description": {
             "type": "string"
         }
     },
     "required": [
         "proof",
-        "params",
+        "params"
     ]
 }
 ```
-
-</details>
 
 ### `roots`
 
@@ -397,6 +382,9 @@ mapping(address => ISwapGuard) public swapGuards;
 ```
 
 ## Functions
+
+- Users can [set a root (`setRoot`, `setRootWithContext`)](#setroot--setrootwithcontext), [create an order (`create`, `createWithContext`)](#create--createwithcontext), [remove an order (`remove`)](#remove) or [set a swap guard (`setSwapGuard`)](#setswapguard).
+- Watch-towers can [retrieve a tradeable order and signature (`getTradeableOrderWithSignature`)](#gettradeableorderwithsignature).
 
 ### For users
 
@@ -492,22 +480,12 @@ function getTradeableOrderWithSignature(
 ) external view returns (GPv2Order.Data memory order, bytes memory signature);
 ```
 
-This function will:
-
-1. Determine if `owner` is a `safe`, and provide the `SignatureVerifierMuxer` appropriate formatting for the `ERC-1271` signature submission to CoW Protocol.
-2. If not a `safe`, format the `ERC-1271` signature according to `abi.encode(domainSeparator, staticData, offchainData)`.
-
-Subsequently, `ComposableCoW` will:
-
-1. Check that the order is authorized.
-2. Check that the order type supports discrete order generation (i.e. `IConditionalOrderGenerator`) by using `IERC165` (and `revert` if not, allowing the watch-tower to prune invalid monitored conditional orders).
-3. Call `getTradeableOrder` on the handler to get the discrete order ([`GPv2Order.Data`](../core/settlement.md#gpv2orderdata-struct)).
-4. Generate the signing data as above. 
+The function authenticates the owner’s rule, checks the generator interface, calls the handler and applies the swap guard. It then constructs the signature for the [owner’s validation path](#signature-verification). Submit the returned bytes with the generated terms. [Pinned generator and signature construction](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L222-L268)
 
 ## Indexing
 
 * `ConditionalOrderCreated(address indexed owner, ConditionalOrderParams params)`
-* `MerkleRootSet(address index owner, bytes32 root, Proof proof)`
+* `MerkleRootSet(address indexed owner, bytes32 root, Proof proof)`
 
 ### Custom error codes
 
@@ -515,8 +493,8 @@ Subsequently, `ComposableCoW` will:
 * `SingleOrderNotAuthed()` - the single order is not authorized
 * `SwapGuardRestricted()` - the swap guard did not pass verification
 * `InvalidHandler()` - the handler is not a valid conditional order
-* `InvalidFallbackHandler()` - the fallback handler is not a valid conditional order
-* `InterfaceNotSupported()` - the handler does not support the `IConditionalOrder` interface
+* `InvalidFallbackHandler()` - the owner returned `false` for the signature muxer interface
+* `InterfaceNotSupported()` - the handler does not support the `IConditionalOrderGenerator` interface
 
 :::tip Keep your orders watched
 
@@ -536,6 +514,6 @@ A conditional order developer **SHOULD** use these error codes to ensure that th
 
 As these orders are not automatically indexed by the CoW Protocol, there needs to be some method of relaying them to the Order Book API for inclusion in a batch. 
 
-This is the responsibility of a [watch-tower](https://github.com/cowprotocol/watch-tower). CoW Protocol runs a watch-tower that will monitor the `ConditionalOrderCreated` event, and relay the discrete orders to the Order Book API.
+This is the responsibility of a [watch-tower](https://github.com/cowprotocol/watch-tower). CoW runs a watch-tower that filters events and relays covered discrete orders to the Order Book API. For coverage, polling and recovery, use [Relay and monitor conditional orders](/build/advanced/programmatic-orders/relay-and-monitor).
 
 There is also a [DAppNode package for running a watch-tower](https://github.com/cowprotocol/dappnodepackage-cow-watch-tower).

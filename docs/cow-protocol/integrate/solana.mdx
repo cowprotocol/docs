@@ -1,105 +1,298 @@
 ---
+title: 'Track an order: lifecycle and statuses'
 sidebar_position: 4
-sidebar_label: Solana
-description: Integrate Solana swaps, choose who pays for order creation, and track orders.
+description: Follow a Solana order UID, creation transaction and order PDA through indexing, execution and settlement verification.
 ---
 
-# Integrate on Solana
+<span id="integrate-on-solana" />
 
-For Solana swaps, use the [Solana Trading SDK](https://github.com/cowprotocol/cow-sdk/tree/main/packages/sdk-trading-solana) or integrate directly with the [Solana Order Book API](https://barn.api.cow.fi/docs/?urls.primaryName=Solana+Orderbook).
+Use the [Solana SDK quickstart](/build/solana/quickstart-sdk) or [raw-API quickstart](/build/solana/quickstart-api) for quoting and order construction. This page explains what happens afterward and how to resume without a signer. Solana orders are authenticated by creation transactions and indexed by the order book; an API response alone does not establish chain settlement.
 
-:::caution Alpha integration
+## Choose an environment {#choose-an-environment}
 
-The Solana integration is in alpha, so program versions and APIs can change. Both staging and production use Solana mainnet-beta and real tokens; use a separate wallet with small amounts for testing.
+Use the [Solana API bases and settlement programs](/reference/networks-and-deployments#solana-mainnet-beta) to select an environment. Both configurations use mainnet-beta and real assets. The quickstart selects staging. Verify your RPC cluster and matching SDK/program configuration before creating an order.
 
-:::
+## Three identifiers, three jobs
 
-## Choose an Environment
+| Identifier | Format and purpose | When known |
+| --- | --- | --- |
+| Order UID / SDK `orderId` | `0x` plus 32-byte SHA-256 hash of the final 213-byte encoded intent; used by order-book reads | After final `buildOrder()` |
+| Order PDA / `orderPda` | Base58 on-chain account address, derived from program, versioned settlement seed, UID and `order` seed | After final `buildOrder()` |
+| Creation transaction signature | Base58 signature of the signed transaction that creates the account; used for RPC confirmation | Before owner-funded broadcast, after signing |
 
-Select the environment with the SDK's `env` option:
+The PDA and UID identify the order across fills. A creation signature identifies one transaction attempt, not a fill. The same intent re-created with a new recent blockhash retains its UID/PDA but has a new transaction signature. Changing expiry, appData, receiver, amounts or other intent fields changes the UID and PDA. Do not create another intent just because the previous send response was lost.
 
-| Environment    | Order Book API base URL          | SDK option           |
-| -------------- | -------------------------------- | -------------------- |
-| Production     | `https://api.cow.fi/solana`      | `{ env: 'prod' }`    |
-| Staging (barn) | `https://barn.api.cow.fi/solana` | `{ env: 'staging' }` |
+A sponsored transaction has an additional distinction: the owner can partially sign it, but the fee-payer sponsor’s signature slot is initially empty. The owner’s partial signature is not the chain’s transaction ID. Save the UID/PDA before the API POST and obtain/reconcile the final transaction signature when available.
 
-```typescript
-import { SolanaTradingSdk } from '@cowprotocol/sdk-trading-solana'
-const sdk = new SolanaTradingSdk({ env: 'prod' })
+## Order creation and RPC confirmation {#order-creation}
+
+<span id="2-sign-and-submit-order" />
+
+### Order signing on Solana {#order-signing-solana}
+
+The owner signs the transaction carrying the actual `CreateOrder` instruction. For sponsored creation, owner consent is only a partial signature; API acceptance can precede on-chain creation. See the [sponsored lifecycle](#sponsored-orders). This differs from EVM off-chain order signing.
+
+SDK 2.0.0 and the Order Book schema cover owner-funded creation over RPC and conditional sponsored creation through the API. [Solana trading SDK](/reference/sdks/solana-trading) · [Pinned Solana API](/reference/apis/orderbook-solana)
+
+<span id="user-funded-orders-1" />
+
+### User-funded orders {#user-funded-orders}
+
+The [owner-funded transaction](/build/solana/quickstart-api#owner-funded-submission) bundles approval and `CreateOrder`. Your wallet signs and your app sends it through RPC. The owner pays the creation fee and order-account rent. Save UID, PDA, signature, blockhash and `lastValidBlockHeight` before sending; the order book indexes the on-chain creation without a second order-submission POST.
+
+Use blockheight-based confirmation with the **same** blockhash and validity height used when signing. If confirmation reports an error, check `getSignatureStatuses` with `searchTransactionHistory: true`, the order account and API indexing. A failed landed transaction can charge a fee. A missing status, RPC timeout or inconsistent backend does not prove that no creation occurred.
+
+<span id="sponsored-orders-1" />
+
+### Sponsored orders {#sponsored-orders}
+
+The [conditional sponsored flow](/build/solana/quickstart-api#sponsored-submission) uses the quote’s funder as transaction fee payer and `createdBy` rent payer. The owner signs first; the API/autopilot can hold the transaction for a winning auction, countersign it and submit it. API acceptance can therefore precede on-chain creation. Pending orders may expose `lastValidBlockHeight`; crossing it can expire pending creation before the order’s intended `validTo`.
+
+Check that the deployment supports sponsorship and the quote supplies a funder. If the API refuses it, reconcile the attempt before taking further action. Owner funding requires a separate decision. Program/account versions and quote fields must match the pinned release.
+
+## Follow indexing and lifecycle {#order-lifecycle}
+
+<span id="3-monitor-order-status" />
+
+### Track an order {#track-an-order}
+
+Read `GET /api/v1/orders/{uid}` under the same environment’s base URL. RPC confirmation and API indexing are separate: a confirmed transaction may temporarily return 404 here. A persistent 404 also warrants checking UID, cluster, program and API environment. Keep the creation signature and PDA while investigating.
+
+**1. Set up read-only tracking.** Use Node.js 22 or 24. Install the packages
+and copy Steps 1–4 in order into `track-order.mjs`. Run
+`node track-order.mjs`. Set `COW_ENV` to the original `staging` or `prod`
+environment, `RPC_URL` to its mainnet-beta RPC, and `SETTLEMENT_PROGRAM`,
+`ORDER_UID`, `ORDER_PDA` and `ORDER_OWNER` to the saved values. For a vault
+order, use the vault PDA as `ORDER_OWNER`. Set `CREATION_SIGNATURE` only
+if you know the fee-payer signature. Supply `COW_API_BEARER_TOKEN` if the
+same Order Book requires it.
+[Solana deployment directory](/reference/networks-and-deployments#solana-mainnet-beta)
+
+```sh
+npm install --save-exact \
+  @cowprotocol/sdk-trading-solana@2.0.0 @solana/web3.js@1.98.4
 ```
 
-## Order Creation
+```js
+import { Connection, PublicKey } from '@solana/web3.js'
+import {
+  findOrderPda, getSolanaSettlementProgramId, hashOrderIntent,
+} from '@cowprotocol/sdk-trading-solana'
 
-The user signs a creation transaction in both flows:
+const {
+  COW_ENV: env, RPC_URL, SETTLEMENT_PROGRAM, ORDER_UID, ORDER_PDA, ORDER_OWNER,
+  CREATION_SIGNATURE, COW_API_BEARER_TOKEN, COMMITMENT = 'finalized',
+} = process.env
+if (!['staging', 'prod'].includes(env)) throw Error('Check COW_ENV.')
+if (!['confirmed', 'finalized'].includes(COMMITMENT)) {
+  throw Error('Use confirmed or finalized commitment.')
+}
+const uidHex = ORDER_UID?.replace(/^0x/i, '').toLowerCase()
+if (!/^[0-9a-f]{64}$/.test(uidHex ?? '')) throw Error('Check the 32-byte UID.')
+const uid = '0x' + uidHex
+const program = getSolanaSettlementProgramId(env)
+const owner = new PublicKey(ORDER_OWNER)
+const uidBytes = Buffer.from(uidHex, 'hex')
+const [pda, bump] = findOrderPda(program, uidBytes, env)
+if (!program.equals(new PublicKey(SETTLEMENT_PROGRAM)) ||
+    !pda.equals(new PublicKey(ORDER_PDA))) {
+  throw Error('Saved program or PDA does not match the deployment and UID.')
+}
+const connection = new Connection(RPC_URL)
+const genesis = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d'
+if (await connection.getGenesisHash() !== genesis) throw Error('Wrong cluster.')
+```
 
-|                                                 | Subsidised (sponsored)                             | Non-subsidised (user-funded)      |
-| ----------------------------------------------- | -------------------------------------------------- | --------------------------------- |
-| Creation transaction fee and order account rent | Paid by CoW's sponsor                              | Paid by the user                  |
-| Signatures                                      | User signs first; CoW adds the sponsor's signature | User signs as owner and fee payer |
-| Submission                                      | Order Book API                                     | Solana RPC                        |
+**2. Read the indexed order and creation status.** Leave the signature unset
+for a pending sponsored attempt. A 404 still allows the RPC account check.
 
-Order creation locks SOL as rent in the order account. After the order is filled, cancelled, or expired, `ReclaimOrder` can close the account and return the rent to its original payer (`created_by`). This is the sponsor for sponsored orders or the user for user-funded orders.
+```js
+const api = env === 'staging' ? 'https://barn.api.cow.fi' : 'https://api.cow.fi'
+const base = api + '/solana'
+const headers = COW_API_BEARER_TOKEN
+  ? { Authorization: `Bearer ${COW_API_BEARER_TOKEN}` } : {}
+const response = await fetch(`${base}/api/v1/orders/${uid}`, { headers })
+if (!response.ok && response.status !== 404) {
+  throw Error(`Order lookup returned HTTP ${response.status}.`)
+}
+const order = response.ok ? await response.json() : null
+if (order?.orderPda && order.orderPda !== pda.toBase58()) {
+  throw Error('The indexed PDA differs from the saved order.')
+}
+const creation = CREATION_SIGNATURE
+  ? (await connection.getSignatureStatuses([CREATION_SIGNATURE], {
+    searchTransactionHistory: true,
+  })).value[0] : null
+const blockHeight = await connection.getBlockHeight('confirmed')
+console.log({ uid, order, creation, blockHeight })
+```
 
-### Sponsored Orders
+When the Order Book returns `creationTxSignature`, treat it as a candidate.
+If it is absent, use
+`connection.getSignaturesForAddress(new PublicKey(ORDER_PDA))` to find
+candidates. Match a successful finalized legacy transaction to the saved
+funder, owner, blockhash, CoW instruction, PDA and intent before recording
+the fee-payer signature. Compare the serialized message hash if your app
+saved it. Preserve the original attempt and save the recovered signature
+separately. Keep checking history if the account is missing or no candidate
+matches. [Recover a sponsored timeout](/build/solana/troubleshooting#sponsored-post-timed-out)
 
-Use the quote's `funder` as fee payer and order account rent payer. If it is absent or null, use the user-funded flow.
+Use [order lifecycle status](/reference/order-model/order-statuses#order-lifecycle)
+and cumulative executed amounts when polling. An indexed `open` order can
+still be awaiting sponsored creation. Track any open remainder and reconcile
+fills when the order stops. Use
+[auction progress](/reference/order-model/order-statuses#auction-progress)
+for activity in the competition and
+[check account readiness](/build/solana/troubleshooting#open-order-with-no-observed-fill)
+if you expected a fill.
 
-The user signs, leaving the sponsor's signature empty. Submit the base64-encoded transaction as `partiallySignedTx` to `POST /api/v1/orders`. CoW adds the sponsor's signature and submits it. See the [API quickstart](./api.mdx#quick-start-example-solana).
+This example takes one snapshot. For ongoing tracking, use a bounded
+5–30 second backoff for indexing 404s, 429s, server or transport errors, and
+null finalized transaction reads. Stop on other HTTP errors, configuration
+errors, or mismatched evidence. A polling timeout does not cancel the order
+or authorize a replacement.
 
-### User-funded Orders
+### Inspect the on-chain order account {#inspect-the-order-account}
 
-The user pays fees and account rent in SOL. Sign and submit the transaction through Solana RPC. The Order Book API indexes the order from the chain, so no API submission is needed.
+**3. Verify the order PDA.** For just the account snapshot, copy Steps 1 and 3.
+Use the returned context slot for this read and the transaction receipt
+for the actual creation or fill slot. The default is `finalized`; set
+`COMMITMENT=confirmed` for an earlier snapshot that can still roll back.
 
-See the [SDK quickstart](./sdk.mdx#quick-start-example-solana) or [Node.js example](https://github.com/cowprotocol/cow-sdk/blob/main/examples/nodejs/solana/src/index.ts#L60-L82).
+```js
+const { context, value: account } = await connection.getAccountInfoAndContext(
+  pda, COMMITMENT,
+)
+const snapshot = { uid, orderPda: pda.toBase58(), slot: context.slot,
+  commitment: COMMITMENT }
+if (!account) {
+  console.log({ ...snapshot, status: 'missing' })
+} else {
+  const { data } = account
+  if (!account.owner.equals(program) || account.executable ||
+      data.length !== 264 || data[0] !== 128 || data[1] !== bump) {
+    throw Error('Check the v0.5 account owner, size, discriminator, and bump.')
+  }
+  const intent = data.subarray(51)
+  if (!uidBytes.equals(await hashOrderIntent(intent)) ||
+      !owner.equals(new PublicKey(intent.subarray(0, 32)))) {
+    throw Error('Stored intent does not match the saved UID or owner.')
+  }
+  if (data[2] > 1 || (intent[180] & ~6) ||
+      !intent.readBigUInt64LE(160) || !intent.readBigUInt64LE(168)) {
+    throw Error('Invalid cancellation byte, intent flags, or order amounts.')
+  }
+  console.log({
+    ...snapshot, status: 'verified', intentHex: intent.toString('hex'),
+    cancelled: data[2] === 1,
+    createdBy: new PublicKey(data.subarray(19, 51)).toBase58(),
+    sellAmountWithdrawn: data.readBigUInt64LE(3).toString(),
+    buyAmountReceived: data.readBigUInt64LE(11).toString(),
+  })
+}
+```
 
-## Order Lifecycle
+- **`verified`.** Compare the 426-character `intentHex` with the original
+  intent or decode it to compare the terms. `createdBy` is the stored
+  `created_by` rent recipient. The cancellation flag and cumulative sell
+  withdrawn and buy received amounts describe the account at this slot.
+  Amounts are base-unit strings. The buy account can be a native SOL
+  receiver. [Intent model](/build/solana/concepts/intent-model)
+- **`missing`.** RPC returned no account at that commitment and slot. It
+  may be pending, delayed, or closed. Check signatures, PDA history and
+  indexed trades. Use a history-capable RPC if history was pruned.
 
-1. **Get a quote**: Specify tokens, amount, owner, and order kind. Check the quote's `expiration`.
-2. **Build the transaction**: Approve the sell tokens and add `CreateOrder`. Wrap native SOL into wSOL when selling it.
-3. **Sign and submit**: Use either flow above and save the order UID.
-4. **Wait for settlement**: Solvers compete to fill the order after creation.
-5. **Track the order**: Check its status and executed amounts until fulfilled, cancelled, or expired.
+For account-only inspection, both RPC calls are read-only and use public
+inputs. RPC errors stop the script and are distinct from a missing account.
+[Order account layout](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/data/order.rs#L39-L52) ·
+[Discriminator](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/pda/mod.rs#L75-L90) ·
+[Intent layout and hash](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/data/intent.rs#L214-L278)
 
-Use [`approveCowProtocol`](https://github.com/cowprotocol/cow-sdk/tree/main/packages/sdk-trading-solana#step-0--approve-the-settlement-program-as-spl-delegate) to approve the settlement state account as delegate. Check the delegate and remaining allowance before each trade; fills reduce the allowance.
+Use the account snapshot to reconcile state. [Verify individual fills](#verify-executions-and-settlement) against settlement transactions. To confirm a rent payout after closure, check a successful reclaim transaction and its lamport transfer to the recorded recipient. Read the account again before acting on a prior snapshot.
 
-A token account has only one delegate. Approving another app on the same sell-token account replaces CoW's delegation and can prevent open orders from settling. Use `approveCowProtocol` to restore CoW's delegate and sufficient allowance.
+## Verify executions and settlement
 
-Settlement buffers hold the buy tokens before the program pays them to the user. For SPL token buys, ensure the buffer for the buy mint exists. Create a missing buffer with `CreateBuffers`, using a payer funded with SOL for its rent. This is separate from the order account rent.
+Fetch **`GET /api/v2/trades?orderUid={uid}`** and paginate with `offset` and `limit` until a short page, retaining every fill. Use the [Solana trade fields](/reference/order-model/order-statuses#settlement-evidence) to match each record to a settlement. Records include sell/buy amounts, owner and mints. Where returned, `executedProtocolFees` itemizes each applied fee policy, amount and mint. [Solana trade schema](/reference/apis/orderbook-solana/get-api-v2-trades) `slot` can be unavailable before settlement indexing completes.
 
-The [SDK example](./sdk.mdx#quick-start-example-solana) buys native SOL, whose buffer is created during program initialization, so it needs no buffer creation step.
+**4. Collect settlement evidence.** Print all indexed fills before fetching
+each distinct settlement signature at finalized commitment. The first RPC
+error stops receipt collection. For example, `-32015` indicates an unsupported
+transaction version. Keep the printed fills for reconciliation.
 
-### Expiration and Cancellation
+```js
+const trades = []
+for (let offset = 0; ; offset += 100) {
+  const query = new URLSearchParams({ orderUid: uid, offset, limit: 100 })
+  const response = await fetch(`${base}/api/v2/trades?${query}`, { headers })
+  if (!response.ok) throw Error(`Trade lookup HTTP ${response.status}.`)
+  const page = await response.json()
+  trades.push(...page)
+  if (page.length < 100) break
+}
+console.log(JSON.stringify({ fills: trades }))
+for (const signature of new Set(trades.map(trade => trade.txSignature))) {
+  const receipt = await connection.getParsedTransaction(signature, {
+    commitment: 'finalized', maxSupportedTransactionVersion: 0,
+  })
+  console.dir({ signature, receipt }, { depth: null })
+}
+```
 
-Orders expire at `validTo` (Unix seconds). Creation transactions must land within the blockhash's 150-block lifetime, roughly [30 seconds at 200 ms per slot](https://solana.com/upgrades/reduced-slot-times). CoW Swap allows 20 seconds for signing, leaving 10 seconds for submission.
+Reconcile the trade totals with the order’s cumulative executions before
+reporting a terminal result. Deduplicate by signature and instruction index.
+Use the returned evidence to perform these checks:
 
-If the transaction expires, get a fresh quote and transaction. Once created, the order stays open until filled, cancelled, or `validTo`.
+1. Check the settlement signature and a successful finalized transaction. If the trade supplies `slot`, match it to the transaction slot.
+2. Use `instructionIndex` as the zero-based position of the top-level `BeginSettle` instruction. Under the saved program, find the order group with the saved PDA and WSOL sell ATA, and sum all its pulls. Match the sum to this trade's `sellAmount`.
+3. Follow the embedded index to the later `FinalizeSettle` in the same program and check that it points back. Match the push at the same ordinal as the order group to the saved USDC buy ATA and the trade's `buyAmount`.
+4. Compare the grouped fill totals with the transaction's pre/post balances for the saved ATAs. For a fulfilled sell, verify the signed sell target and buy minimum.
 
-Cancel with an owner-signed `CancelOrder` transaction. The SDK's [`cancelOrder`](https://github.com/cowprotocol/cow-sdk/tree/main/packages/sdk-trading-solana#cancelling-an-order) also supports cancellation before creation lands.
+These fill checks cover the quickstart's existing classic SPL token ATAs. Other activity involving either ATA can prevent the transaction-level deltas from matching. Leave the result unverified and inspect those transfers. Retry a null finalized lookup within the bounded polling budget. If the budget expires, retain the identifiers and resume, using a history-capable RPC if needed. Stop for inspection on missing token balances, a failed transaction, an incomplete instruction pair or mismatched evidence. Verify wallet proceeds too. [Indexer trade mapping](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/solana-indexer/src/indexer/decoder.rs#L644-L696) · [Pinned BeginSettle layout](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/instruction/settle/begin.rs#L37-L55) · [Pinned FinalizeSettle layout](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/instruction/settle/finalize.rs#L74-L95)
 
-## Track an Order
+Creation and settlement normally have different signatures. A confirmed creation says the order exists, not that the assets arrived. The script prints finalized settlement receipts for review. Retain evidence and reconcile RPC and indexer inconsistencies under your application’s finality policy.
 
-Use the SDK's `orderId` as the UID in `GET /api/v1/orders/{uid}`, as shown in the [API quickstart](./api.mdx#quick-start-example-solana).
+To compare the fill with the estimate and the signed limit, use [Quotes, fees and slippage](/build/solana/concepts/quotes).
 
-RPC-submitted orders may return `404` before indexing. Keep the transaction signature to check confirmation through RPC.
+### When the settlement uses a newer transaction version {#unsupported-settlement-version}
 
-Poll while the order is `open`:
+The example's pinned `@solana/web3.js@1.98.4` parses legacy and version-0 receipts. A finalized version-1 settlement can produce RPC error `-32015` when the client requests version 0. Raising that option in the pinned client still fails its response parser. Keep the order UID, PDA, settlement signature, trade instruction index and amounts. Settlement verification stays pending. [Pinned RPC response parser](https://unpkg.com/@solana/web3.js@1.98.4/src/connection.ts)
 
-| Status      | Meaning                                               |
-| ----------- | ----------------------------------------------------- |
-| `open`      | Still open; may have partial fills                    |
-| `fulfilled` | Fully filled                                          |
-| `cancelled` | Cancelled                                             |
-| `expired`   | The order or its pending creation transaction expired |
+For a reported version 1, use a version-1-capable reader or inspect the raw JSON returned by `getTransaction` with `{"encoding":"jsonParsed","commitment":"finalized","maxSupportedTransactionVersion":1}`. Confirm that the returned `version` is 1, the signature and indexed slot match, and `meta.err` is null. Decode the indexed CoW instruction and its counterpart using the returned account keys. Apply the same order PDA, transfer amount and pre/post balance checks above. If your decoder cannot interpret the instruction layout or the balances cannot be attributed to this fill, retain the journal and leave the fill unverified. [Solana transaction lookup](https://solana.com/docs/rpc/http/gettransaction)
 
-`executedSellAmount` and `executedBuyAmount` are decimal strings in token base units (`1000000` = 1 USDC).
+**Worked staging receipt.** Auction 717808 settled a USDC sell for mint `9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump`. The indexed UID is `0xe2e57534f05a523dc2b6b46b194c3fbe0bff46553896b34f1c523eab8effde59`. Retrieve the finalized transaction with signature `3mMKxrAabCB5HeDn46yH13xSe6tCXEkSZoJD6dB7zaTwEBX5iYQDbNReu2mTg7bu2d2yiE5NBMDtwz4jhKX3PecJ`. Its raw response has `result.version = 1`, `slot = 473078900` and `meta.err = null`. [Indexed trade](https://barn.api.cow.fi/solana/api/v2/trades?orderUid=0xe2e57534f05a523dc2b6b46b194c3fbe0bff46553896b34f1c523eab8effde59) · [Finalized transaction](https://explorer.solana.com/tx/3mMKxrAabCB5HeDn46yH13xSe6tCXEkSZoJD6dB7zaTwEBX5iYQDbNReu2mTg7bu2d2yiE5NBMDtwz4jhKX3PecJ)
 
-`GET /api/v1/orders/{uid}/status` shows auction progress. Its `traded` type does not mean the order is fully filled; check the order's `status`. Use `GET /api/v2/trades?orderUid={uid}` for trades and transaction signatures.
+1. Inspect `result.transaction.message.instructions` at the indexed position **0**. Base58-decode its `data` (21 bytes). Byte 0 is the BeginSettle tag 0. The little-endian u16 at offset 1 points to instruction **2**. Bytes 11 and 12 each equal 1 (one order, one pull). The little-endian u64 at offset 13 is **1,000,000**. Accounts 5 and 6 are order PDA `H9BM7ssz1zdwndjpyH7WVGuRXR7F1eYi56nFLPxWQoYY` and sell account `9zDcv96JxUKAiR8Qaunjq6gHdSdCQZSVVPw35gB6FwzJ`.
+2. Instruction **2** names the same staging settlement program. Its decoded 12 bytes begin with tag 1 and a little-endian u16 pointing back to **0**. After one bump byte, the little-endian u64 at offset 4 is **12,058,055**. Accounts 4 and 5 are buy buffer `7x78Q9uPfob8h41dwWg4cnzWEr9M7CFo5sWaaz3bG98P` and receiver account `6uYcZfsRDvjrhNiHyFV6Zs4WJo3ynJNnxBbChFHKX3io`.
+3. Resolve each token balance’s `accountIndex` against `transaction.message.accountKeys[index].pubkey`. Compare `meta.preTokenBalances` and `meta.postTokenBalances` by address and mint using `uiTokenAmount.amount`. The USDC sell account (index 6) fell from 69,486,963 to 68,486,963. The buy account (index 3) rose from 0 to 12,058,055. Both deltas match the indexed trade and the instruction group. These byte offsets apply to this one-order, one-pull receipt.
 
-## Link to CoW Explorer
+## Expiry, cancellation and rent {#expiration-and-cancellation}
 
-Use `orderId` in the explorer URL. It is the same `0x`-prefixed, 32-byte UID format in both environments, distinct from the order account address or transaction signature.
+An indexed cancellation can include `cancellationDate` and `cancellationTxSignature`. Reclaiming rent on a fully filled order leaves its lifecycle status `fulfilled`. [Solana order response](/reference/apis/orderbook-solana/get-api-v1-orders-uid)
+
+Order expiry is the intent’s `validTo` in Unix seconds. Transaction blockhash expiry is governed by its returned `lastValidBlockHeight`. Use RPC block height instead of converting a nominal number of slots into a fixed seconds deadline. Signing time, RPC delays and sponsor auction timing all consume that transaction window.
+
+Follow [Cancel orders and reclaim rent](/build/solana/guides/cancel) to stop an existing or pending order, reconcile any fills that landed first, and check when the order PDA can close. Reclaimed order rent goes to the `created_by` account recorded in that PDA. Review the [remaining sell-token approval](/build/solana/concepts/approvals) separately.
+
+## Delegate and buffer reminders
+
+The sell-token delegate is the versioned settlement **state PDA**, not the program ID. Every SPL token account has a single delegate, and transfers consume its allowance. A new delegate can disable other open orders. Program/version changes can change the delegate PDA. Stop if another app holds the delegate or an open order relies on the allowance. The quickstart bundles an exact replacement CoW allowance with creation.
+
+The buy-token settlement buffer is a separate protocol-controlled token account. The example requires the USDC buffer to exist and have the expected mint/authority; it does not silently create or fund missing buffers. Token-2022 and native SOL have additional behavior; the example supports neither.
+
+## Link to CoW Explorer {#link-to-cow-explorer}
+
+Use the **UID**, not the PDA or transaction signature:
 
 ```text
+Staging:    https://staging.explorer.cow.fi/solana/orders/{uid}
 Production: https://explorer.cow.fi/solana/orders/{uid}
-Staging:    https://barn.explorer.cow.fi/solana/orders/{uid}
 ```
+
+Explorer links are inspection aids. RPC evidence and the matching environment’s API are the programmatic verification path.
+
+<span id="quick-start-example-solana" />
+<span id="raw-api-example-solana" />
+<span id="raw-api-quick-start" />
+<span id="1-get-a-quote" />
+
+For order creation, use the [Solana SDK quickstart](/build/solana/quickstart-sdk) or the [Solana API quickstart](/build/solana/quickstart-api). After verifying settlement, continue to [Test and go live](/build/solana/test-and-go-live).

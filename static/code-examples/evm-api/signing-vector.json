@@ -1,0 +1,28 @@
+{
+  "provenance": "Generated offline with @cowprotocol/sdk-contracts-ts@4.0.1 hashOrder/computeOrderUid, ORDER_TYPE_FIELDS; ethers@6.15.0 Wallet.signTypedData. Public 0x11 repeated fixture key: NEVER FUND.",
+  "owner": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+  "domain": {
+    "name": "Gnosis Protocol",
+    "version": "v2",
+    "chainId": 11155111,
+    "verifyingContract": "0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13"
+  },
+  "appData": "{\"appCode\":\"cow-docs-api\",\"metadata\":{\"orderClass\":{\"orderClass\":\"market\"},\"quote\":{\"slippageBips\":50}},\"version\":\"1.3.0\"}",
+  "order": {
+    "sellToken": "0xfff9976782d46cc05630d1f6ebab18b2324d6b14",
+    "buyToken": "0x0625afb445c3b6b7b929342a04a22599fd5dbb59",
+    "receiver": "0x2222222222222222222222222222222222222222",
+    "sellAmount": "120000000000000000",
+    "buyAmount": "29850000000000000000",
+    "validTo": 1900001200,
+    "appData": "0x38887bda6576d67ab476ae79d64920acf45b29e9ad8b56f6b6d2cb0f83d5e8c4",
+    "feeAmount": "0",
+    "kind": "sell",
+    "partiallyFillable": false,
+    "sellTokenBalance": "erc20",
+    "buyTokenBalance": "erc20"
+  },
+  "digest": "0x1ff30349ce6340111f4890d647c0c1d6077c5c74e2103863cc6ff08bbd20b72b",
+  "uid": "0x1ff30349ce6340111f4890d647c0c1d6077c5c74e2103863cc6ff08bbd20b72b19e7e376e7c213b7e7e7e46cc70a5dd086daff2a713fb7b0",
+  "signature": "0xc739aed8ac0b89f103ac358e782778bd1eefce5bb6d25d110c9bc51b8b8335d5537149c686f0baf6c20624d611d19887e6fa57f7869422bb17e2806551e405b91b"
+}

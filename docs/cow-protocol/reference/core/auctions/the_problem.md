@@ -1,9 +1,11 @@
 ---
 id: the-problem
 sidebar_position: 1
+title: The solving problem
+description: "Understand how solvers model user orders, protocol fees and feasible solutions in a batch auction."
 ---
 
-# What is solving? A mathematical, high-level description
+# The solving problem
 
 At a high level, a solver is an algorithm that takes as inputs the orders that are valid for an auction, the state of the liquidity sources that the solver can access, the rules set by the protocol (including those specifying the protocol fees), and returns one or multiple _solutions_, where a solution selects a subset of the orders valid in an auction and specifies feasible an in and out amounts for each of those orders. The solutions proposed by each solver during a given auction are the outcome of a two-step optimization problem: optimal routing and then optimal bidding. 
 
@@ -23,7 +25,7 @@ We also assume that $$0 \in S$$ that is, when submitting an order a user accepts
 
 Practically speaking, CoW Protocol allows only some types of orders, which we can think of as constraints on the set _S_ that a user can submit. One such constraint is that only pairwise swaps are allowed, that is, all vectors in $$S$$  have zeros in $$k-2$$ dimensions. Furthermore, each order must fit within one of the categories we now discuss. To simplify notation, when discussing these categories, we assume that $$k=2$$.
 
-### Sell Orders
+### Sell orders
 
 A  _sell order_ specifies a maximum sell amount of a given token _Y_ > 0, a buy token _b_, and a limit price $$\pi$$, that corresponds to the worst-case exchange rate that the user is willing to settle for. The limit price can be specified explicitly (as in the case of limit orders) or derived from an underlying quote and a slippage tolerance parameter (as in the case of market orders).
 
@@ -43,9 +45,9 @@ i.e., it is the additional amount of buy tokens received by the user relative to
 
 A final observation is that orders can be valid over multiple auctions. For a fill-or-kill, this means that an order that is not filled remains valid for a certain period (specified by the user). For a partially-fillable order, this also means that only a fraction of it may be executed in any given auction.
 
-### Buy Orders
+### Buy orders
 
-A _buy order_ is specified by a maximum buy amount _X_ > 0 and a limit price $$\pi$$ corresponding to the worst-case exchange rate the user is willing to settle for. With _x_ denoting the buy amount and _y_ denoting the sell amount of the order, fill-or-kill limit buy orders have the form
+A _buy order_ is specified by a target buy amount _X_ > 0 and a limit price $$\pi$$ corresponding to the worst-case exchange rate the user is willing to settle for. With _x_ denoting the buy amount and _y_ denoting the sell amount of the order, fill-or-kill limit buy orders have the form
 
 $$S = \left\{\begin{bmatrix} x \\-y \end{bmatrix}~~s.t.~~ y \leq x \cdot \pi \hbox{ and } x \in\{0, X\} \right\}$$
 
@@ -55,7 +57,7 @@ $$S = \left\{\begin{bmatrix} x \\-y \end{bmatrix}~~s.t.~~ y \leq x \cdot \pi \hb
 
 Again, the surplus function is defined as
 
-$$U(\{x,-y\})= x \cdot \pi - y$$.
+$$U(x,-y)= x \cdot \pi - y$$.
 
 Also here, orders can be executed over multiple auctions.
 
@@ -69,7 +71,7 @@ Unlike user orders, the limit price of such an order is not signed and provided 
 Finally, unlike sell and buy orders that are no longer valid once executed, these JIT orders are always present. That is, as long as the underlying liquidity source exists, a corresponding order is valid in all subsequent auctions. 
 
 
-## Protocol Fees
+## Protocol fees
 
 Each user order may have an associated fee paid to the protocol. At a high level, these fees can be represented by a function that, for a given order $$S$$ maps all possible trades to a non-negative vector of tokens, that is $$f_S:S \rightarrow \mathbb R^k_+$$   with $$f_S(0)=0$$.
 
@@ -97,8 +99,8 @@ At CoW DAO's discretion, systematic violation of these rules may lead to penaliz
 From the protocol viewpoint, each solution that satisfies the above constraints has a _score_ that is given by the total surplus generated and the fees paid to the protocol, all aggregated and denominated in some numéraire. More specifically, the score of a solution is equal to the sum of scores of the orders the solution proposes to execute, where the score of an order $$o$$ is defined as:
 
 * $$o$$ is a sell order or a surplus-capturing JIT order: $$\mathrm{score}(o) = (U(o)+ f(o)) \cdot p(b)$$, where $$p(b)$$ is an externally provided price of the buy token relative to a numéraire.
-* $$o$$ is a buy order:  $$\mathrm{score}(o) = (U(o)+ f(o)) \cdot p(b) \cdot \pi$$, where $$p(b)$$ is an externally provided price of the buy token relative to a numéraire and $$\pi$$ is the limit price of the order.
+* $$o$$ is a buy order:  $$\mathrm{score}(o) = \frac{U(o)+ f(o)}{\pi} \cdot p(b)$$, where $$\pi$$ is the signed sell amount divided by the signed buy amount. Dividing by $$\pi$$ converts sell-token surplus to buy-token units before applying the externally provided buy-token price $$p(b)$$. The driver rounds the conversion down in base units. [Driver score calculation](https://github.com/cowprotocol/services/blob/a43632e1551cd53767703e62285b6ca9f235fdae/crates/driver/src/domain/competition/solution/scoring.rs#L79-L119)
 
 Note that the above definition assumes that fees are specified in the surplus token of the order (i.e., in the buy token for sell orders and in the sell token for buy orders), which is currently the case. 
 
-Finally, solvers compete for the right to settle their solutions by participating in an auction, aiming to implement the combination of solutions that generates the largest possible total score while also being "fair" (see [here](competition-rules#off-chain-protocol)). The [solver that wins the auction is rewarded](rewards) by the protocol.
+Finally, solvers compete for the right to settle their solutions by participating in an auction, applying the fairness filter and selecting compatible bids in descending score order. Auctions can have several winners. [Winner selection](competition-rules#off-chain-protocol) · [Solver rewards](rewards)

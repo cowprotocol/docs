@@ -1,0 +1,19 @@
+{
+  "name": "cow-evm-swap-example",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test snippets.test.mjs"
+  },
+  "dependencies": {
+    "@cowprotocol/sdk-config": "2.11.2",
+    "@cowprotocol/sdk-ethers-v6-adapter": "0.4.24",
+    "@cowprotocol/sdk-order-book": "4.6.1",
+    "@cowprotocol/sdk-order-signing": "1.1.25",
+    "@cowprotocol/sdk-trading": "2.8.1",
+    "ethers": "6.15.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

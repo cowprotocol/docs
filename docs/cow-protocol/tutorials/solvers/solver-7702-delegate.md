@@ -7,9 +7,8 @@ keywords:
   - ERC-7702
   - EIP-7702
   - parallel settlement submission
+title: "Parallel settlement submission"
 ---
-
-# Parallel Settlement Submission
 
 [`Solver7702Delegate`](https://github.com/cowprotocol/solver-7702-delegate/blob/main/src/Solver7702Delegate.sol) lets a solver keep its existing allowlisted EOA and use auxiliary accounts as additional nonce lanes for settlement submission. For more context on the basic flow, see the [`Solver7702Delegate` README](https://github.com/cowprotocol/solver-7702-delegate#readme).
 
@@ -17,9 +16,9 @@ If a solver may submit more than one settlement at a time, it can set this up ea
 
 :::warning
 
-Treat auxiliary accounts as operationally sensitive accounts. Any approved auxiliary account can submit settlements through the solver EOA while the delegation is active. Keep their keys in the same security setup as the solver EOA, monitor their native-token balances, and make sure the team responsible for the solver EOA is also responsible for these accounts.
+Treat auxiliary accounts as operationally sensitive accounts. An approved auxiliary account chooses the target and calldata of calls made from the solver EOA while the delegation is active. That authority extends beyond submitting settlements. Keep their keys in the same security setup as the solver EOA, monitor their native-token balances, and make sure the team responsible for the solver EOA is also responsible for these accounts.
 
-If an auxiliary account key is compromised, rotate the delegation by configuring a new approved caller set and re-delegating from the solver EOA.
+If an auxiliary key is compromised, revoke or replace the delegation from the solver EOA. Changing the driver configuration alone leaves the existing on-chain authorization in place.
 
 :::
 
@@ -44,11 +43,11 @@ submission-accounts = [
 
 The solver `account` must be able to sign the ERC-7702 authorization. Each `submission-accounts` entry must also include signing credentials, not only an address.
 
-Fund each auxiliary account with the chain's native token so it can pay gas.
+Use a chain that supports EIP-7702, and confirm that the driver’s deterministic deployment proxy is present. Fund the solver EOA for setup and direct submission, and fund each auxiliary account to pay for its submissions.
 
 At startup, the reference driver deploys `Solver7702Delegate` at the expected CREATE2 address, or reuses the existing deployment at that address. When the solver EOA is busy, it uses the auxiliary accounts to submit settlements through separate nonce lanes.
 
-The delegate is immutable. Approved auxiliary accounts are hardcoded into the deployed bytecode, so the caller set cannot be changed after deployment. To change it, deploy a new delegate and re-delegate the solver EOA.
+The delegate is immutable. Approved auxiliary accounts are hardcoded into the deployed bytecode, so the caller set cannot be changed after deployment. To change it, update the configured caller list and manually revoke the old delegation before starting the driver, or authorize the new expected delegate separately. The reference driver refuses to overwrite a different target on startup. [Delegation setup](https://github.com/cowprotocol/services/blob/a43632e1551cd53767703e62285b6ca9f235fdae/crates/driver/src/infra/solver/eip7702.rs#L128-L164) · [Revocation](https://github.com/cowprotocol/solver-7702-delegate#revoke-delegation)
 
 ## Custom driver setup
 

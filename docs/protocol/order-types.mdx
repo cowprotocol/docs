@@ -1,0 +1,43 @@
+---
+title: Order types and capabilities
+description: Choose price bounds, scheduled or conditional execution, and the wallet that authorizes the trade on EVM or Solana.
+---
+
+<span id="this-page-will-cover" />
+
+<span id="getting-started" />
+
+## Choose the price and amount
+
+<span id="how-cow-protocol-does-limit-orders" />
+
+For a **market order**, start with a fresh quote and review the worst price you will accept. For a **limit order**, choose that price yourself. For a full fill, a sell order fixes what you spend and sets a minimum to receive. A buy order fixes what you receive and caps what you spend. Choose an expiry for either side. A market order can expire without a fill, and a limit order can fill immediately if the market meets its terms.
+
+| Where are you trading? | How do you place the order? |
+| --- | --- |
+| EVM | An ordinary wallet signs the order. A [Safe](/build/guides/trade-from-a-safe) or [other contract wallet](/build/guides/trade-from-a-contract) can authorize it through contract signature validation or on-chain pre-signing. Review the receiver, expiry and partial-fill choice before placing it. [EVM swap and limit orders](/build/guides/place-orders) |
+| Solana | The owner authorizes a transaction that creates an order account. Start with a quote or supply your own amounts and expiry. The owner-funded path submits through RPC. For an eligible quoted order, the owner can partially sign a sponsored creation for the Order Book. [Solana swap and limit orders](/build/solana/guides/place-orders) · [Creation payers](/build/solana/concepts/sponsored-orders) |
+
+Choose the fill policy separately from the order price. A fill-or-kill order must execute the full amount at once. If you allow partial fills, each fill must meet the order’s limit price. On Solana, the intent records the buy or sell side and partial-fill choice in separate flags. [Solana intent fields](/build/solana/concepts/intent-model#inspect-the-intent)
+
+On Solana, a [Squads vault](/build/solana/guides/trade-from-a-squads-vault) can own the order through a proposal, member approval and vault execution. A custom program can place an order for its own program-derived address (PDA) by signing the creation instruction during a cross-program invocation. [Program-owned orders](/build/solana/guides/place-orders#place-from-a-program-pda)
+
+## Schedule a trade or add a condition on EVM
+
+| What should determine when or at what price you trade? | Start here |
+| --- | --- |
+| Sell in parts over time | **TWAP** gives each part a trading window and a minimum buy amount. A missed part stays unsold. [Compare each fill with the signed terms for its part](/cow-protocol/concepts/benefits/price-improvement#account-for-partial-fills-and-fees). The CoW Swap walkthrough covers both [regular wallets](/cow-protocol/tutorials/cow-swap/twap#eoa-twap) and [Safes](/cow-protocol/tutorials/cow-swap/twap#connect-your-safe-wallet). |
+| Trade when an oracle or contract rule allows it | A **programmatic order** lets a compatible contract wallet authorize a ComposableCoW handler. A relay posts an eligible order and the wallet’s verifier checks the rule at settlement. [Oracle stop-loss](/build/advanced/programmatic-orders/stop-loss) · [Custom conditions](/build/advanced/programmatic-orders/custom-conditional-order) |
+| Approve a treasury trade now and check the price when it executes | **Milkman** lets the caller choose a price checker and pass its parameters in the swap request. This suits a DAO whose vote may outlast today’s quote. [Milkman orders](/cow-protocol/concepts/order-types/milkman-orders) |
+
+## Add an action to EVM settlement
+
+- **Hooks** request calls before or after a trade, such as a permit or staking the proceeds. A hook target can revert while the trade still fills. [Hook execution](/build/advanced/choose-a-mechanism#hooks)
+- **Flash loans** supply temporary liquidity, for example to repay debt and release collateral. The lender and adapter must support borrowing and repayment in the same settlement transaction. [Flash loans](/build/advanced/choose-a-mechanism#flash-loans)
+- **Atomic bundles** use an authorized wrapper to run contract logic around settlement. Use a required wrapper when the trade depends on an outcome the wrapper enforces. [Use a bundle in an order](/build/advanced/atomic-bundles/use-in-an-order)
+
+## Choose the asset and settlement route
+
+- **Native tokens.** On EVM, you can wrap the sell currency first, use EthFlow where available, or request a native payout. On Solana, a native SOL sell needs a funded, synced wrapped SOL account, while a native payout goes to the receiver’s wallet. [EVM native-token guide](/build/guides/native-tokens) · [Solana account preparation](/build/solana/guides/place-orders#prepare-the-assets)
+- **Cross-chain delivery.** The EVM guide follows an ERC-20 sale on Arbitrum One and an Across transfer to Base. Check the destination minimum and verify the source fill, bridge deposit and destination delivery. [Cross-chain swaps](/build/advanced/cross-chain-swaps)
+- **Fast-path settlement.** For an eligible EVM market order, the winning quote solver gets a short exclusive window to fill the order before the regular auction path. Use an eligible fast-path quote for an opted-in, fill-or-kill wallet order. The signed limit must allow for applicable volume fees or the Order Book can reject placement. [Fast-path eligibility](/cow-protocol/concepts/order-types/fast-path-orders#which-orders-can-use-fast-path) · [Limit validation](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/shared/src/order_validation.rs#L1143-L1157)

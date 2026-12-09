@@ -1,12 +1,12 @@
 ---
+mdx:
+  format: mdx
 sidebar_position: 3
+title_break_before: Authentication
+description: "See how the authenticator manages the solver allowlist and look up its roles, functions and events."
 ---
 
-import HistoricalFact from './_gpv2.md'
-
 # GPv2AllowlistAuthentication
-
-<HistoricalFact />
 
 ## Architecture
 
@@ -15,7 +15,7 @@ The allow-list authenticator contract determines which addresses are solvers. Be
 The smart contract allows a manager to add or remove solvers with an on-chain transaction. The manager can be replaced in a transaction by the proxy owner or itself. Any of these actions emit the corresponding event.
 
 
-### Guarantees and Invariants
+### Guarantees and invariants
 
 * Only the `manager` or the `owner` can change the `manager`
 * Only the `manager` can add or remove solvers
@@ -24,11 +24,11 @@ The smart contract allows a manager to add or remove solvers with an on-chain tr
 
 As this contract is deployed with a proxy pattern, these guarantees are only valid for the current implementation of the contract. If the contract is upgraded, these guarantees may not hold.
 
-Any malicious actor with access to the `manager` may be able to introduce a malicious solver. The malicious solver may be able to steal funds from the settlement contract (i.e. CoW Protocol), however, this does **NOT** affect user funds.
+Control of the manager can allow a new solver to access settlement buffers through interactions. Ordinary ERC-20 sell transfers through the Vault Relayer still require a valid order, and settlement blocks direct interactions with the relayer. Use the relayer as the spender for order approvals. [Allow-list implementation](https://github.com/cowprotocol/contracts/blob/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/src/contracts/GPv2AllowListAuthentication.sol#L49-L108) · [Vault Relayer](/cow-protocol/reference/contracts/core/vault-relayer)
 
 :::
 
-## Data Types and Storage
+## Data types and storage
 
 ### `manager`
 
@@ -101,6 +101,4 @@ function isSolver(
 * `SolverAdded` - when a solver is added
 * `SolverRemoved` - when a solver is removed
 
-## Off-chain
-
-Nil
+<span id="off-chain"></span>

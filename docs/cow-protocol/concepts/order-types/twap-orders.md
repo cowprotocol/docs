@@ -1,40 +1,38 @@
 ---
 sidebar_position: 3
+description: "See how a TWAP order schedules equal-sized sell orders with separate trading windows."
 ---
 
 # TWAP orders
 
-Time-Weighted Average Price (TWAP) orders are an advanced order type available on CoW Protocol that breaks up a large order into several smaller pieces.
-TWAP orders are ideal for executing big trades with minimal price impact.
+Each part of a time-weighted average price (TWAP) order has a fixed sell amount, a minimum buy amount and a trading window. The schedule controls when a part is eligible. Actual fills depend on the limit, available liquidity and settlement.
 
-## How TWAP Orders Work
+## How TWAP orders work
 
-TWAP orders split up a large order into a series of normal limit orders that trade at fixed intervals. When setting up a TWAP order, users specify how many parts they'd like to split their trade into, as well as the total duration of the order (can be hours, days, weeks, or even months).
+Choose the tokens, the sell amount and minimum buy amount **per part**, the number of parts, and the time between their starts. An optional window length can leave gaps between parts. With `span = 0`, each part is eligible for its entire interval. An explicit start time is a Unix timestamp. A rule with `t0 = 0` reads a start time stored by ComposableCoW, which can be the timestamp of the block that registered the rule. [TWAP fields, time bounds and registration](/cow-protocol/reference/contracts/programmatic/twap)
 
-TWAP orders on CoW Protocol require several inputs:
+### Example with a gap and a missed part
 
-- **Assets**: Just like you would with a regular swap, begin by specifying the assets you want to swap
-- **Price Protection**: One of the unique parts of TWAP orders on CoW Protocol is the "price protection" option which allows you to specify the minimum market price you'd be willing to take for your order. If the price of the asset you're buying falls below what you specify for any, that part of the TWAP order will not execute until the price recovers above your threshold
-- **Number of Parts**: Here you specify how many parts you'd like to split your large order into
-- **Total Duration**: Specify the total length of time that you want all parts of your order to execute over
+Suppose a schedule starts at Unix second `1900000000` and offers three parts, with a new part every 600 seconds and a 240-second trading window. Each part sells **1 WETH** (`1000000000000000000` base units at 18 decimals) for at least **1,800 USDC** (`1800000000` base units at 6 decimals). If all three fill, the schedule sells 3 WETH and receives at least 5,400 USDC.
+
+| Part | Eligible seconds after start | Gap after the part |
+| --- | --- | --- |
+| 1 | 0–239 | 240–599 |
+| 2 | 600–839 | 840–1199 |
+| 3 | 1200–1439 | 1440–1799 |
+
+The end of each window is inclusive. At second 239, part 1 is still eligible. At 240, the handler returns no tradeable order. At 600, part 2 begins with a new UID. If part 2 gets no fill by 839, its quantity stays unsold. At 1200, part 3 still offers only 1 WETH. There is no further part at 1800. [Pinned interval calculation](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/types/twap/libraries/TWAPOrderMathLib.sol#L40-L98) · [Handler window check](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/types/twap/TWAP.sol#L39-L67)
+
+Save separate evidence for the schedule and its parts. The wallet's confirmed creation receipt records the conditional authorization. You can compute each part's UID before submission. An Order Book acceptance for that UID or a lookup returning the matching order confirms posting. To confirm a fill, match a trade for the UID to a confirmed settlement receipt. Repeated reads during one window can return the same part after it has filled. [Relay and monitor conditional orders](/build/advanced/programmatic-orders/relay-and-monitor)
 
 ## Benefits
 
-TWAP orders provide a number of benefits, especially when it comes to large orders:
+Splitting a trade spreads liquidity needs over time and sets a price bound for each eligible part. The realized average comes from the parts that fill, at their actual net prices after applicable fees. A limit protects the minimum output on a fill. It provides no catch-up execution for a missed part. [Price improvement](/cow-protocol/concepts/benefits/price-improvement) · [Fees](/governance/fees)
 
-- **Lower slippage**: Breaking up a large order into smaller pieces allows users to set a smaller slippage tolerance for each piece than if they had executed the large order as one
-- **Lower price impact**: As with slippage, breaking up a large order into small pieces allows users to spread their liquidity needs over time, reducing price impact
-- **100% of order surplus**: On CoW Swap, all order surplus is forwarded to the user. If an order executes for a price better than the quoted price - thanks to [Coincidences of Wants](../how-it-works/coincidence-of-wants) or any other price improvement that solvers are able to find - the extra price improvement will be forwarded to the user
-- **Eliminating market fluctuations**: By giving traders the time-weighted average price, TWAP orders smooth out market volatility
-- **Custom order parameters**: Users can choose how many parts to split their TWAP order into, adjust the execution timeframe, and even enable a "price protection" feature which prevents execution at unfavorable prices due to market volatility
+## TWAP requirements
 
-## TWAP Requirements
-
-There are also several requirements for placing TWAP orders through CoW Protocol
-
-- Trades on Ethereum Mainnet must be a minimum of \$1,000 (the minimum is only $5 for trades on Gnosis chain, Arbitrum One and Base)
-- Users must have a [Safe wallet](https://safe.global/wallet) with an [upgraded fallback handler](https://blog.cow.fi/all-you-need-to-know-about-cow-swaps-new-safe-fallback-handler-8ef0439925d1)
+For the Safe workflow, use a compatible fallback handler and configure the verifier for the chosen settlement domain. Check the Safe's sell-token balance and its allowance to the settlement's **Vault Relayer**. Confirm the TWAP handler and relay cover your deployment. CoW Swap can apply its own per-part trade-size checks and wallet or chain availability. Check the app for your setup. [Safe verifier setup](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/test/ComposableCoW.base.t.sol#L42-L78) · [CoW Swap minimum-size check](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/apps/cowswap-frontend/src/modules/twap/utils/isSellAmountTooSmall.ts#L8-L19)
 
 ## Getting started
 
-Wanting to place a TWAP order? Check out our [TWAP order tutorial](/cow-protocol/tutorials/cow-swap/twap). You can also [read about TWAP on our blog.](https://blog.cow.fi/cow-swap-launches-twap-orders-d5583135b472)
+Use the CoW Swap tutorial for a [regular EVM wallet](/cow-protocol/tutorials/cow-swap/twap#eoa-twap) or a [Safe](/cow-protocol/tutorials/cow-swap/twap#placing-a-twap-order). Use the [TWAP contract reference](/cow-protocol/reference/contracts/programmatic/twap) to encode a schedule.

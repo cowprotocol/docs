@@ -1,54 +1,93 @@
 ---
 id: app-data
 sidebar_position: 1
+description: Look up appData schema fields and verify how the exact document becomes an order commitment.
+title: appData schema
 ---
 
-import CodeBlock from '@theme/CodeBlock';
-import { AppDataJsonView } from '../../../../../src/components/app-data-json-view/AppDataJsonView.js';
+import JSONSchemaViewer from '@theme/JSONSchemaViewer'
+import schema from '@site/static/schemas/app-data/v1.16.0.json'
 
-# Application specific data
+# appData schema
 
-There are times when attaching additional information to an order is useful. For example:
+<div style={{overflowWrap: 'anywhere'}}>
 
-* An integration partner might want to track the volume they bring to the protocol
-* A user might want to include a referral address in their order
-* A user might want to specify additional order options, such as [CoW Hooks](/cow-protocol/reference/core/intents/hooks)
+Use appData to identify an integration or attach metadata such as attribution, fees or [CoW Hooks](/cow-protocol/reference/core/intents/hooks). The document lives off-chain. On EVM, the signed order's [`appData` field](../../contracts/core/settlement#gpv2orderdata-struct) carries the `bytes32` commitment to that document. On Solana, the Trading SDK puts the digest in the intent's opaque 32-byte `appData` field. The program stores the bytes. The Solana Order Book validates that a [registered document](/build/solana/concepts/intent-model#register-appdata) is a size-limited JSON object and resolves it by hash. The EVM metadata schema below defines [EVM integration fields](/build/concepts/app-data).
 
-CoW Protocol facilitates the inclusion of this additional information to any order through a special data field known as [`appData`](../../contracts/core/settlement#gpv2orderdata-struct). This field is a `bytes32` that points to an IPFS document that is a JSON file containing this information. Utilizing only on-chain data and IPFS, the content of this document can be retrieved and parsed.
+Sources: [Solana registration implementation](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/src/infra/api/routes/app_data/mod.rs#L46-L94) · [Pinned Solana intent layout](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/data/intent.rs#L208-L216)
 
-## AppData Document
+## appData document {#appdata-document}
 
-The AppData document is a JSON file that follows a specific JSON [schema](#schema). It is versioned and the version is specified in the document itself. Versioning follows [Semantic Versioning](https://semver.org/).
-
-An example of an AppData document is:
+Choose the document's [schema](#schema) using its `version` ([Semantic Versioning](https://semver.org/)). Serialize once and compute **Keccak-256 over the exact UTF-8 bytes**. Keep the string next to its digest. Whitespace, key order and trailing newlines can change the hash. Treat the document as public.
 
 ```json
-{
-  "version": "1.6.0",
-  "appCode": "MyAwesomeUi",
-  "metadata": {
-    "referral": "0x1234567890123456789012345678901234567890"
-  }
-}
+{"version":"1.16.0","appCode":"docs-fixture","metadata":{"referrer":{"code":"DEMO25"}}}
 ```
 
-:::tip
+With no trailing newline, these bytes hash to `0x89627837d1f72a2cc6a5d3dfd4340f46ba648501b3587507e2dcb14eb48bc577`. Use the [appData SDK and offline check](/reference/sdks/app-data#check-the-bytes-offline) or the [CoW Explorer appData utility](https://explorer.cow.fi/appdata?tab=encode).
 
-Avoid all the pain of creating and parsing `appData` by using either the:
+Sources: [Pinned hash implementation](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/app-data/src/app_data_hash.rs#L101-L117)
 
-* [CoW Explorer appData utility](https://explorer.cow.fi/appdata?tab=encode); or
-* [app-data](https://github.com/cowprotocol/cow-sdk/blob/main/packages/app-data/README.md) SDK
+## Transport and registration
 
-:::
+| Flow | Where the exact document goes |
+| --- | --- |
+| EVM quote or order with inline appData | Put the serialized document **as a string** in the JSON body's `appData`. Set `appDataHash` to have the Order Book check the expected digest. The signed order still carries the digest. |
+| EVM order with only a digest | Register the same string on the matching Order Book with `PUT /api/v1/app_data/{hash}` and a JSON object containing `fullAppData`. Use the registered digest in the order body's `appData`. The pinned service rejects an order whose document it cannot resolve. |
+| Solana intent | Keep the exact string and digest from the SDK build or your own metadata builder. Register the string on the selected Solana Order Book using the flow in the [Solana Build guide](/build/solana/concepts/intent-model#register-appdata). The wallet authorizes the transaction containing the intent bytes. |
 
-:::caution
+The EVM registration endpoint returns the digest as a JSON string. Status `201` means newly stored and `200` means an identical document already exists. This registration stores the document with the Order Book and requires no IPFS upload.
 
-If not using the CoW Explorer appData utility or the app-data SDK, make sure to follow the [appData schema](#schema) and upload your file to IPFS before placing orders using the resulting digest.
+Sources: [EVM inline fields](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L1184-L1241) · [Pinned registration handler](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/src/api/put_app_data.rs#L23-L56) · [Pinned EVM validation](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/shared/src/order_validation.rs#L887-L922)
 
-:::
+## Retrieve and verify a document
 
-## Schema
+Start with your saved copy or call `GET /api/v1/app_data/{hash}` on the original Order Book. The pinned EVM endpoint returns `{ fullAppData }` for a stored document and `404` for a registry miss. Its internal quote and order resolution can try an IPFS gateway if configured. That fallback is separate from the public GET endpoint.
 
-The schema for the AppData document is defined in [JSON schema](https://json-schema.org/). The schema is available in the [app-data](https://github.com/cowprotocol/cow-sdk/blob/main/packages/app-data/README.md) SDK. The schema is shown below:
+You can derive a CIDv1 from the digest using the raw codec and a Keccak-256 multihash. The [SDK’s `appDataHexToCid`](/reference/sdks/app-data#derive-the-digest-and-cid) does this locally. A CID can locate the document only if the matching block is available through IPFS. The chain provides the commitment. To verify a document from any source, hash the returned string before reformatting it and compare the result with the commitment.
 
-<AppDataJsonView url="https://cdn.jsdelivr.net/npm/@cowprotocol/sdk-app-data@6.1.0/schemas/v1.16.0.json" />
+Sources: [Pinned lookup handler](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/src/api/get_app_data.rs#L12-L30) · [Registry resolution](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/src/app_data.rs#L96-L136) · [Pinned CID implementation](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/app-data/src/app_data_hash.rs#L101-L117)
+
+## Schema {#schema}
+
+The viewer shows v1.16.0 as bundled with `@cowprotocol/sdk-app-data@6.1.1`. Validate against the version in your document and check the feature’s requirements on your deployment.
+
+Sources: [Pinned upstream JSON Schema](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/app-data/src/schemas/v1.16.0.json)
+
+### Top-level fields
+
+| Field | Shape |
+| --- | --- |
+| `version` | Required string. Use `"1.16.0"` for this schema. |
+| `appCode` | Optional string identifying the app or integration. |
+| `environment` | Optional string describing where the order originated. Set API routing separately. |
+| `metadata` | Required object. It can be empty. |
+
+### Metadata fields
+
+All entries below are optional. The schema rejects unknown keys at the root and under `metadata`.
+
+| Field | Shape or constraint |
+| --- | --- |
+| `signer` | EVM address hint. Follow the wallet's own authorization flow. |
+| `referrer` | Object with a `code` of 5–20 uppercase letters, digits, underscores or hyphens. |
+| `utm` | Attribution strings `utmSource`, `utmMedium`, `utmCampaign`, `utmContent` and `utmTerm`. |
+| `quote` | Object with integer `slippageBips` from 0 to 10,000 and optional `smartSlippage` boolean. |
+| `orderClass` | Object with `orderClass` set to `market`, `limit`, `liquidity` or `twap`. |
+| `hooks` | `pre` and `post` lists. Each hook requires `target`, `callData` and `gasLimit`. |
+| `widget` | Object with `appCode` and optional `environment`. |
+| `partnerFee` | One fee object or an array. A fee requires a `recipient` and uses the `volumeBps`, `surplusBps` or `priceImprovementBps` shape. The last two also require `maxVolumeBps`. |
+| `replacedOrder` | Object with the 56-byte EVM order `uid` in hex with the `0x` prefix. |
+| `bridging` | Object requiring `providerId`, `destinationChainId` and `destinationTokenAddress`. |
+| `flashloan` | Object requiring `amount`, `liquidityProvider`, `protocolAdapter`, `receiver` and `token`. |
+| `wrappers` | Array of wrapper objects with required `address` and optional `data` and `isOmittable`. |
+| `userConsents` | Array of objects with `terms` and `acceptedDate` strings. |
+| `enableFastPath` | Boolean. When `true`, omit `validFrom`. |
+| `validFrom` | Integer Unix timestamp in seconds for the earliest auction eligibility. |
+
+<details>
+<summary>Inspect the full JSON Schema</summary>
+<JSONSchemaViewer schema={schema} />
+</details>
+
+</div>

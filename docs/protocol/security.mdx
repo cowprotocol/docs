@@ -1,0 +1,58 @@
+---
+title: Security and guarantees
+description: What settlement enforces, what competition policy adds, and which assumptions remain.
+---
+
+CoW Protocol combines on-chain authorization and settlement checks with an off-chain solver competition. These protect different things. An order’s price bound limits an allowed execution; it does not guarantee execution, the best available price, privacy or chain finality.
+
+<span id="this-page-will-cover" />
+
+## What enforces each condition?
+
+The EVM rows below describe the ordinary `GPv2Settlement.settle()` path with valid **positive order amounts**, supported token behavior and the intended deployment. Specialized wrappers, smart-contract orders and other chains add their own assumptions.
+
+| Condition | Enforcement and limits |
+| --- | --- |
+| Authorization | The contract verifies the supported signature/pre-sign scheme and authorized receiver. Wallet compromise and unsafe ERC-1271 validation remain risks. |
+| Price and expiry | The contract checks the signed limit ratio and `validTo` against the block timestamp. A quote or best-price promise is not checked. |
+| Fill policy | Per-UID accounting caps sell quantity for sell orders or buy quantity for buy orders. Fill-or-kill requires the full quantity; owner invalidation blocks later fills. |
+| Spending | The relayer accepts calls only from its creator settlement contract, which forbids relayer-targeting interactions. Balance and approval are required; allowance is not escrow. |
+| Atomicity | One settlement transaction reverts on failure. Separate transactions are not atomic together; reverted transactions still cost gas. |
+| Fairness | Scoring, filtering, service validation and governance enforce competition policy. Auction rank, UDCP, EBBO and arbitrary metadata are not core contract checks. |
+| Solver access | On-chain authentication restricts submission. It does not prove a bond balance or auction win; bonds/penalties are not insurance. |
+
+A zero EVM receiver resolves to the owner. A nonzero signed `feeAmount` adds sell-token spending, pro rata for partial fills. Fill accounting is local to the deployment and UID; distinct orders can compete for one balance. Cancellation does not undo earlier fills. Verify the intended spender, supported token behavior and total debit, and reject zero amounts.
+
+The signed `appData` hash binds metadata, but the core contract does not execute the JSON as a specification. Hook ordering, fee-policy compliance and bid/settlement consistency also depend on the relevant services, integration and competition enforcement. A hook’s being attempted is not necessarily proof that its intended action succeeded; see [competition rules](/cow-protocol/reference/core/auctions/competition-rules#off-chain-protocol).
+
+## Solana has its own boundary
+
+For on-chain Solana orders, `CreateOrder` requires the owner account to be a signer and creates a versioned order PDA. Wallets sign the transaction, while a program-owned PDA can authorize through a [signed cross-program invocation](/build/solana/guides/place-orders#place-from-a-program-pda). Settlement checks order state, expiry, destination/mints, the price ratio and cumulative fill amounts; the paired Begin/Finalize instructions and transaction atomicity govern transfers. Token delegation, settlement buffers, account funding and rent are separate prerequisites.
+
+An API response accepting a sponsored partially signed transaction is not proof that the creation transaction has landed. Sponsorship can be disabled or ineligible. Do not infer identical approval, custody, replay or upgrade assumptions from EVM. The [Solana SDK quickstart](/build/solana/quickstart-sdk) and [lifecycle/verification guide](/cow-protocol/integrate/solana) describe the program version and funding requirements, including mainnet-beta staging with real assets.
+
+## Competition, governance and MEV
+
+The [auction mechanism](/cow-protocol/concepts/introduction/fair-combinatorial-auction) compares received bids, not every possible route across all liquidity. Its direction-level fairness filter and bounded greedy winner selection are off-chain; they are not a proof of globally optimal routing. UDCP is scoped to a solution’s directed pairs, with policy exceptions for hook costs. EBBO is a specified baseline-liquidity policy enforced through competition governance, rather than a contract oracle for every available venue.
+
+Solver access and the behavior of protocol services depend on administrative and governance controls. The EVM settlement and relayer are separate from the upgradeable authentication mechanism; adding/removing a solver changes who may submit, not the signed order limit. Bonds and penalties discourage misconduct but do not make malicious behavior or losses impossible. Follow the canonical [participation/bonding rules](/cow-protocol/reference/core/auctions/bonding-pools) and [allowlist reference](/cow-protocol/reference/contracts/core/allowlist) for those controls.
+
+Submitting an intent off-chain reduces the trader’s direct exposure to a public swap transaction, and peer matching can avoid some AMM interactions. The order still reaches services/solvers; execution still depends on routing, inclusion and a chain. Private submission is not guaranteed confidentiality, and a signed limit is not protection against every adverse price movement or extraction within that limit. See [MEV protection](/cow-protocol/concepts/benefits/mev-protection).
+
+## Remaining user and integration risks
+
+Check the actual tokens/decimals, chain/environment, signing domain, total debit/fees, receiver, expiry and fill policy before authorization. A correctly enforced but mistakenly generous limit or wrong receiver remains a harmful trade. Frontend, dependency, wallet and RPC compromise can affect what the user sees or signs. Token transfer semantics, external protocols, stale quotes, unavailable solvers/services, censorship, reorgs and chain outages remain relevant.
+
+The EVM domain binds the chain ID captured at deployment and settlement address; it is not a universal replay-prevention promise. Smart-contract wallet validation and cached domains on chain forks have additional caveats. Fill-state storage can be cleared after expiry, so an empty historical mapping entry is not proof of no past trade. Verify settlement evidence and finality as described in [Track an order](/build/guides/track-an-order).
+
+## Audits, known issues and disclosure
+
+The official contracts repository publishes [audit reports](https://github.com/cowprotocol/contracts/tree/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/audits). Each report covers particular code and assumptions; it does not certify every deployment, periphery, integration or future release. The [core-contract known issues](/cow-protocol/reference/contracts/core#security--known-issues) include zero-amount orders, ERC-1271 implementation hazards and cached signing domains on forks. **Never authorize an order with zero sell or buy amount.**
+
+Report suspected vulnerabilities through the [CoW Protocol Immunefi program](https://immunefi.com/bug-bounty/cowprotocol/information/), checking its current [scope and rules](https://immunefi.com/bug-bounty/cowprotocol/scope/). A bounty and completed audits are risk-reduction measures, not a guarantee of safety.
+
+## Sources and scope
+
+Source revisions (**2026-11-12**): [EVM contracts `ea0c365`](https://github.com/cowprotocol/contracts/tree/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/src/contracts), [services `4603c1e`](https://github.com/cowprotocol/services/blob/4603c1e341dc423f118dd911a6ba66f3f7536256/crates/winner-selection/src/arbitrator.rs), and [Solana programs `2374764`](https://github.com/cowprotocol/solana-programs/tree/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/src/processor). Competition policy is linked from the [canonical rules](/cow-protocol/reference/core/auctions/competition-rules), including accepted [CIP-11](https://snapshot.box/#/s:cow.eth/proposal/0x16d8c681d52b24f1ccd854084e07a99fce6a7af1e25fd21ddae6534b411df870) and [CIP-67](https://snapshot.box/#/s:cow.eth/proposal/0xf9ecb08c4738f04c4525373d6b78085d16635f86adacd1b8ea77b2c176c99d32).
+
+Deployments and configuration can differ from these source revisions. Use the target integration guide’s version/environment checks and applicable policy when launching.

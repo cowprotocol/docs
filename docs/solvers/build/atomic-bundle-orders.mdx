@@ -1,0 +1,46 @@
+---
+title: Atomic-bundle orders
+description: Preserve each filled order’s wrapper requirements in an EVM solver response and test the complete settlement call.
+---
+
+<span id="this-page-will-cover" />
+
+An atomic bundle wraps the entire EVM settlement. A wrapper can do work before settlement, call the next wrapper or settlement contract, then check the result before returning. When you propose several trades in one solution, they share a single chain of wrapper calls. [Wrapper contract interface](/cow-protocol/reference/contracts/periphery/wrapper) · [Execution flow](https://github.com/cowprotocol/euler-integration-contracts/blob/ea031079f82e2c039fcda31f1fa367ad0e3c4f23/src/CowWrapper.sol#L151-L218)
+
+## Carry the auction requirements into the solution {#select-wrappers}
+
+1. Read `orders[].wrappers` in the driver’s auction. The driver resolves this list from appData. Each entry has an `address`, `data` and `isOmittable`. Keep the order UID with its requirements while exploring fills. [Driver mapping](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/infra/solver/mod.rs#L555-L579) · [Auction fields](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/solvers-dto/src/auction.rs#L382-L392)
+2. Include each filled order’s required calls with their original addresses and data. Choose a nesting order that satisfies all of those orders. You can omit a wrapper marked omittable when the order can still execute. Check the calls together. Two entries at the same address can carry different data or require separate calls. Leave an order out if you cannot satisfy its requirements in this settlement. [Solver inclusion rules](https://github.com/cowprotocol/docs/blob/5c8b9c2eca4c5025fe54faffdc0cda3855191c9d/docs/cow-protocol/integrate/wrappers.mdx#solver-requirements)
+3. Return the chosen sequence in `solutions[].wrappers`, alongside the trades, prices and interactions. Each entry contains only `address` and `data`. For example, if the first filled order requires A with `0xabcd` and the second requires B with `0x07`, a compatible sequence is A then B. A runs first, B runs inside A, settlement executes, and control returns through B then A. [Solution envelope](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/solvers-dto/src/solution.rs#L70-L100) · [Wrapper fields](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/solvers-dto/src/solution.rs#L332-L340)
+
+## Inspect what the driver encodes {#wrapper-encoding}
+
+The CoW driver encodes the chain from the ordered solution list. A custom driver must keep the complete inner `settle` calldata, including its selector and the auction ID suffix used by the pinned driver. It targets A with `wrappedSettle(settleData, wrapperData)`. The first address is the transaction target. Pack each data length as a two-byte big-endian unsigned integer. After the first wrapper, prefix each entry with its 20-byte address. Each data field must fit in 65,535 bytes. [Driver target selection](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/domain/competition/solution/encoding.rs#L217-L246) · [Packed encoding](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/simulator/src/encoding.rs#L284-L344)
+
+For the two orders above, this offline Node.js example checks the inner wrapper data. It uses illustrative addresses. The driver adds the outer ABI encoding. A local contract test ran these bytes through two wrappers and a mock settlement. It checked the return order and that an inner revert rolled back the outer wrapper’s state.
+
+```js
+const assert = require('node:assert/strict')
+const wrappers = [
+  { address: '0x' + '11'.repeat(20), data: '0xabcd' },
+  { address: '0x' + '22'.repeat(20), data: '0x07' },
+]
+const pieces = []
+for (const [index, wrapper] of wrappers.entries()) {
+  assert.match(wrapper.address, /^0x[0-9a-fA-F]{40}$/)
+  assert.match(wrapper.data, /^0x(?:[0-9a-fA-F]{2})*$/)
+  const data = Buffer.from(wrapper.data.slice(2), 'hex')
+  if (index > 0) pieces.push(Buffer.from(wrapper.address.slice(2), 'hex'))
+  const length = Buffer.alloc(2)
+  length.writeUInt16BE(data.length)
+  pieces.push(length, data)
+}
+const wrapperData = Buffer.concat(pieces).toString('hex')
+assert.equal(wrapperData, '0002abcd' + '22'.repeat(20) + '000107')
+```
+
+## Validate the final transaction {#validate-and-recover}
+
+- Check that each wrapper is authorized by the deployment’s authenticator and reports the intended settlement address. The helper accepts calls as `{ target, data }` and can validate their configuration. Simulate the full transaction from the intended solver address, including all trades, wrappers and interactions, and account for the measured gas. The pinned driver rejects a solution combining wrappers with its dedicated flash-loan route. [Admission checks](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/order-validation/src/wrappers.rs#L37-L69) · [Wrapper helper](/cow-protocol/reference/contracts/periphery/wrapper#cowwrapperhelpers)
+- If a proposal fails simulation, inspect where the call reverted, recheck the destination, order of calls, data boundaries and each wrapper’s prerequisites. Rebuild and simulate the complete candidate. Recheck coverage after combining solutions. A successful simulation alone cannot demonstrate that every order’s required wrapper was included. [Order and wrapper pairing](/cow-protocol/concepts/order-types/wrappers)
+- If a submission outcome is unclear, reconcile the transaction hash, receipt and per-order executions before attempting another settlement. A reverted wrapped settlement rolls back the trades and wrapper state changes. A later auction may have different eligible orders, balances or prices. [Track fills and settlement](/build/guides/track-an-order#find-executions-and-confirm-settlement)

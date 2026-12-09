@@ -1,0 +1,34 @@
+---
+title: "Quotes, fees and slippage"
+description: "Display a Solana quote, explain its costs and verify the protected amounts in the built intent."
+---
+
+<span id="this-page-will-cover" />
+
+## Show expected output and minimum received {#expected-output-and-minimum}
+
+This fixed-sell fixture spends **0.001 WSOL** for USDC. WSOL has 9 decimals and USDC has 6. Use integer base units for arithmetic and convert to decimal amounts for display. In the pinned API, amount fields are decimal strings. The SDK uses `bigint` for its calculated amounts.
+
+| What to show | Order Book API | Solana SDK |
+| --- | --- | --- |
+| **You sell 0.001 WSOL** | Send `sellAmountBeforeFee: "1000000"`. The response splits that budget into `quote.sellAmount: "990000"` and `quote.feeAmount: "10000"`. Add them to get the full spend. | Pass `amount: 1_000_000n` for a sell. `amountsToSign.sellAmount` is `1_000_000n`. |
+| **Expected 0.200001 USDC** | `quote.buyAmount` is `"200001"`, already priced after `quote.costs.total` for this request. | `afterPartnerFees.buyAmount` is `200_001n`. With zero partner fee it equals `afterNetworkCosts.buyAmount`. |
+| **Minimum 0.199001 USDC** | At 50 bps (0.5%), subtract `200_001n * 50n / 10_000n`, which truncates the adjustment to `1_000n` atoms before subtraction. | `amountsToSign.buyAmount` is `199_001n`. The built intent carries that minimum. |
+
+The SDK fields are under `quoteResults.amountsAndCosts`. If you call the API directly, `getSolanaQuoteAmountsAndCosts({ quoteResponse, slippagePercentBps: 50, partnerFeeBps: 0 })` computes the same expected output and signing amounts for this fixture. [Pinned API amounts](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L1151-L1163) · [Pinned response fields](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L1250-L1290) · [Solana SDK 2.0.0](https://www.npmjs.com/package/@cowprotocol/sdk-trading-solana/v/2.0.0)
+
+For a **fixed buy** in the SDK, `amount` is the exact amount to receive and is sent as `buyAmountAfterFee`. Show `afterPartnerFees.sellAmount` as expected spend and `amountsToSign.sellAmount` as maximum spend. At 50 bps, `1_000_001n * 50n / 10_000n` truncates to `5_000n` WSOL atoms, so an expected spend of `1_000_001n` becomes a maximum of `1_005_001n`. The intent keeps the requested buy amount fixed. The [raw-API quickstart](../quickstart-api.mdx#review-the-terms) covers fixed sells.
+
+## Show costs in the right units {#show-costs}
+
+Read the breakdown from `quote.costs` in the API response or `solanaQuote.costs` in the SDK. All entries are in base units of the mint in `costs.token`, the buy mint for a sell and the sell mint for a buy. In the sell fixture, `networkFees` is **1,800 USDC atoms** to settle the route, `buyTokenAtaCosts` is **200 USDC atoms** for creating the receiver's token account, and `protocolFee` is **0**. The **2,000 USDC atoms** total is already priced into the expected output. `feeAmount` expresses that cost in WSOL atoms. Use the costs as a breakdown and keep the expected output and protected minimum as calculated above. [Pinned cost fields](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L1287-L1344)
+
+The fixture illustrates a quote that prices receiver-account creation. The quickstarts prepare their receiver accounts before execution. `buyTokenAtaCosts` is `"0"` when the quote confirms an existing payout account. An unreadable account can produce an upper-bound estimate, and an anonymous quote with zero `from` and no `receiver` prices the account as missing. Treat a nonzero line as an estimate and check the intended account on RPC. The API schema requires `quote.costs`. If a client returns an incomplete response, treat that breakdown as unavailable. A present `"0"` is a reported zero for that line. [Receiver account pricing](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L1321-L1328)
+
+After a fill, read the trade’s optional `executedProtocolFees` array for the fee policies applied in order, the amounts and the mints. Use the trade’s sell and buy amounts for the actual debit and payout. [Indexed Solana fills](/reference/apis/orderbook-solana/get-api-v2-trades)
+
+## Check the built intent before signing {#check-the-intent}
+
+Review the final `(await quote.buildOrder()).intent` in the SDK or the values encoded by the raw builder. Check the two amounts against the reviewed budget and limit. Confirm the kind and fill policy, owner, mints, exact token accounts, expiry and appData hash. Requote if the response's `expiration` has passed or the terms changed. The intent's `validTo` controls how long the order can fill. The creation transaction has a separate blockhash window. [Quote expiry fields](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L1188-L1226) · [Check the accounts and buffer](./approvals.mdx)
+
+Show creation costs separately from the quote breakdown. In the owner-funded flow the owner pays the **creation transaction fee** and funds the **order PDA's rent** in SOL. Check order eligibility before choosing sponsorship. The quote's `funder` identifies the account a sponsored creation must use as both fee payer and `CreateOrder` rent payer. A missing settlement buffer is a separate setup step funded by the payer of `CreateBuffer`. [Sponsored submission](../quickstart-api.mdx#sponsored-submission) · [Buffer initialization](./approvals.mdx#check-the-buy-side-buffer) · [Reclaim order rent](../guides/cancel.mdx#reclaim-rent)

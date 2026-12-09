@@ -1,0 +1,466 @@
+/*
+ * The CoW brand palette. This is the default palette of the site.
+ *
+ * It sits on top of theme.css and changes colours, a few shapes and the display
+ * typeface (Studio Feixen Sans for headings, titles and buttons, as on cow.fi and
+ * swap.cow.fi); layout, body type and structure come from theme.css. Building with
+ * DOCS_PALETTE=neutral (`yarn build:neutral`) leaves this file out and gives the
+ * neutral alternative.
+ *
+ * Light mode follows cow.fi, and in particular its CoW Protocol page: warm neutrals,
+ * near-black ink, purple as the protocol's colour, the cyan button.
+ * Dark mode follows swap.cow.fi: deep indigo surfaces with cyan.
+ *
+ * Every value is taken from libs/ui/src/colors.ts in cowprotocol/cowswap, or sampled
+ * from the live sites. The token names are noted next to each value. Two values are
+ * derived, because the nearest official one fails 4.5:1 contrast for small text:
+ * --cow-text-faint in light mode, and the warning heading colour.
+ */
+
+/* ───────────────────────────────────────────────────────────── Tokens */
+
+:root {
+  --cow-bg: #ffffff;
+  --cow-bg-subtle: #fff8f7; /* neutral98 */
+  --cow-bg-muted: #ffedec; /* neutral95 */
+  --cow-border: #f0dede; /* neutral90, the cow.fi page colour */
+  --cow-border-strong: #d4c3c2; /* neutral80 */
+  --cow-heading: #23191a; /* neutral10, the cow.fi ink */
+  --cow-text: #382e2e; /* neutral20 */
+  --cow-text-muted: #685b5b; /* neutral40 */
+  --cow-text-faint: #746666; /* derived: neutral50 (#827474) is 4.47:1 on white, and this passes on neutral95 too */
+  --cow-accent: #66018e; /* cowfi_purple3, the CoW Protocol colour on cow.fi */
+  --cow-on-accent: #ffffff;
+  --cow-accent-soft: rgba(135, 2, 170, 0.08); /* cowfi_purple1 at 8% */
+  --cow-link: #005eb7; /* blue700Primary */
+  --cow-cyan: #65d9ff; /* blue300Primary */
+  --cow-code-bg: #fff8f7; /* neutral98 */
+  --cow-shadow: 0 1px 2px rgba(35, 25, 26, 0.05), 0 8px 24px rgba(35, 25, 26, 0.07);
+}
+
+html[data-theme='dark']:root {
+  --cow-bg: #0e0f2d; /* swap.cow.fi page, dark */
+  --cow-bg-subtle: #18193b; /* paperDark */
+  --cow-bg-muted: #20214a;
+  --cow-border: #26285a;
+  --cow-border-strong: #383b78;
+  --cow-heading: #ffffff;
+  --cow-text: #dee3e6; /* textDark */
+  --cow-text-muted: #a9b1d0;
+  --cow-text-faint: #868eb6;
+  --cow-accent: #65d9ff; /* blue300Primary */
+  --cow-on-accent: #0e0f2d;
+  --cow-accent-soft: rgba(101, 217, 255, 0.12);
+  --cow-link: #65d9ff;
+  --cow-code-bg: #14153a;
+  --cow-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+::selection {
+  background: #fccaf2; /* cowfi_purple2 */
+  color: #23191a;
+}
+
+/* Inline code sits on the lightest warm surface; the blush of neutral95 is too loud in prose */
+html:root,
+html[data-theme='dark']:root {
+  --ifm-code-background: var(--cow-bg-subtle);
+}
+
+/* ───────────────────────────────────────────────────────────── Type */
+
+/* Studio Feixen Sans is the display face of cow.fi and swap.cow.fi. Headings, card
+   titles and buttons use it; body text stays Inter and code JetBrains Mono, the same
+   split as swap.cow.fi. The files are copied from cowprotocol/cowswap,
+   libs/assets/src/fonts (d87fa6ad). It is a commercial typeface: confirm that CoW's
+   licence covers both web embedding on docs.cow.fi and keeping the font files in this
+   repository before either goes public. */
+@font-face {
+  font-family: 'Studio Feixen Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/StudioFeixenSans-Bold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Studio Feixen Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/StudioFeixenSans-Semibold.woff2') format('woff2');
+}
+
+/* Both selectors, to match the Infima mapping in theme.css; a bare :root loses to it */
+html:root,
+html[data-theme='dark']:root {
+  --cow-font-display: 'Studio Feixen Sans', 'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif;
+  --ifm-heading-font-family: var(--cow-font-display);
+}
+
+/* cow.fi sets its headings at normal tracking; the negative tracking in theme.css
+   suits Inter, not Feixen */
+.markdown :is(h1, h2, h3, h4),
+.markdown h1:first-child {
+  letter-spacing: 0;
+}
+
+.markdown :is(h1, h2),
+.markdown h1:first-child {
+  font-weight: 700;
+}
+
+/* ───────────────────────────────────────────────────────────── Header */
+
+/* The cow.fi button: cyan pill, navy label */
+.cow-nav__actions .navbar__item.cow-nav-cta,
+.cow-nav__actions .navbar__item.cow-nav-cta:hover {
+  border-radius: 999px;
+  background: #65d9ff; /* blue300Primary */
+  color: #012f7a; /* blue900Primary */
+  font-family: var(--cow-font-display);
+  font-weight: 700;
+}
+
+.cow-nav__search .DocSearch-Button {
+  border-radius: 999px;
+  padding: 0 0.9rem;
+}
+
+/* ───────────────────────────────────────────────────────────── Article */
+
+.cow-eyebrow {
+  color: var(--cow-accent);
+}
+
+.table-of-contents__link--active,
+.table-of-contents__link--active code {
+  color: var(--cow-accent);
+}
+
+.theme-code-block {
+  border-radius: 16px;
+}
+
+.pagination-nav__link {
+  border-radius: 16px;
+}
+
+ol.cow-steps > li::before {
+  border-color: transparent;
+  background: var(--cow-accent-soft);
+  color: var(--cow-accent);
+}
+
+/* Callouts in brand pairs */
+.theme-admonition-note,
+.theme-admonition-info {
+  --cow-callout-bg: rgba(204, 248, 255, 0.55); /* blue100Primary */
+  --cow-callout-border: #99ecff; /* blue200Primary */
+  --cow-callout-fg: #012f7a; /* blue900Primary */
+}
+
+.theme-admonition-tip {
+  --cow-callout-bg: rgba(220, 248, 167, 0.5); /* cowamm_light_green */
+  --cow-callout-border: #bcec79; /* cowamm_green */
+  --cow-callout-fg: #194d05; /* cowamm_dark_green */
+}
+
+.theme-admonition-caution,
+.theme-admonition-warning {
+  --cow-callout-bg: rgba(254, 231, 207, 0.55); /* cowfi_orange_pale, softened for long pages */
+  --cow-callout-border: #fdc99f; /* cowfi_peach */
+  --cow-callout-fg: #9a2d0a; /* derived: cowfi_orange_bright is 3.2:1 on the pale orange */
+}
+
+.theme-admonition-danger {
+  --cow-callout-bg: #ffedec; /* neutral95 */
+  --cow-callout-border: #f3b9b3;
+  --cow-callout-fg: #b81100; /* error (#D41300), darkened to pass on the tint */
+}
+
+html[data-theme='dark'] .theme-admonition-note,
+html[data-theme='dark'] .theme-admonition-info {
+  --cow-callout-bg: rgba(101, 217, 255, 0.08);
+  --cow-callout-border: rgba(101, 217, 255, 0.3);
+  --cow-callout-fg: #65d9ff;
+}
+
+html[data-theme='dark'] .theme-admonition-tip {
+  --cow-callout-bg: rgba(188, 236, 121, 0.08);
+  --cow-callout-border: rgba(188, 236, 121, 0.3);
+  --cow-callout-fg: #bcec79;
+}
+
+html[data-theme='dark'] .theme-admonition-caution,
+html[data-theme='dark'] .theme-admonition-warning {
+  --cow-callout-bg: rgba(237, 104, 52, 0.1);
+  --cow-callout-border: rgba(249, 163, 111, 0.35);
+  --cow-callout-fg: #f9a36f; /* cowfi_orange_light */
+}
+
+html[data-theme='dark'] .theme-admonition-danger {
+  --cow-callout-bg: rgba(244, 67, 54, 0.1);
+  --cow-callout-border: rgba(255, 138, 128, 0.35);
+  --cow-callout-fg: #ff8a80;
+}
+
+/* ───────────────────────────────────────────────────────────── Landing */
+
+/* Hero, light: warm background, ink headline, and purple label and button. */
+.cow-hero {
+  border-radius: 32px;
+  background: #f0dede;
+  color: #23191a;
+}
+
+.cow-hero::before {
+  display: none;
+}
+
+.cow-hero :focus-visible {
+  outline-color: #66018e;
+}
+
+.cow-hero__eyebrow {
+  display: inline-block;
+  padding-bottom: 2px;
+  border-bottom: 2px solid currentColor;
+  color: #66018e;
+  font-family: var(--cow-font-display);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.cow-hero h1 {
+  color: #23191a;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+/* Section headings on landing pages: a step up, as on cow.fi */
+.cow-landing > h2 {
+  font-size: 2rem;
+}
+
+/* cow.fi buttons: the display face, and large in the hero. The extra selector beats
+   the 500 weight theme.css gives every link in .markdown. */
+.cow-btn,
+.markdown a.cow-btn {
+  font-family: var(--cow-font-display);
+  font-weight: 700;
+}
+
+.cow-hero .cow-btn {
+  height: 3.5rem;
+  padding: 0 1.75rem;
+  font-size: 1.1875rem;
+}
+
+.cow-hero__lead {
+  color: #382e2e;
+}
+
+.cow-btn--solid,
+.cow-btn--solid:hover {
+  background: #66018e;
+  color: #f996ee; /* cowfi_purple_bright */
+}
+
+.cow-btn--ghost,
+.cow-btn--ghost:hover {
+  border-color: rgba(102, 1, 142, 0.3);
+  color: #66018e;
+}
+
+.cow-btn--ghost:hover {
+  border-color: #66018e;
+  background: rgba(102, 1, 142, 0.06);
+}
+
+.cow-flow > li {
+  border-color: rgba(35, 25, 26, 0.07);
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(35, 25, 26, 0.04);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.cow-flow > li + li::before {
+  background: linear-gradient(rgba(102, 1, 142, 0.15), rgba(102, 1, 142, 0.65));
+}
+
+.cow-flow__icon {
+  background: #fccaf2; /* cowfi_purple2 */
+  color: #66018e;
+}
+
+.cow-flow__title {
+  color: #23191a;
+  font-family: var(--cow-font-display);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.cow-flow__desc {
+  color: #685b5b;
+}
+
+/* Hero, dark: the CoW Protocol card of cow.fi. Purple surface, pink headline. */
+html[data-theme='dark'] .cow-hero {
+  background: #490072;
+  color: #ffffff;
+}
+
+html[data-theme='dark'] .cow-hero :focus-visible {
+  outline-color: #ffffff;
+}
+
+html[data-theme='dark'] .cow-hero__eyebrow {
+  color: #fccaf2;
+}
+
+html[data-theme='dark'] .cow-hero h1 {
+  color: #f996ee;
+}
+
+html[data-theme='dark'] .cow-hero__lead {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+html[data-theme='dark'] .cow-btn--solid,
+html[data-theme='dark'] .cow-btn--solid:hover {
+  background: #f996ee;
+  color: #490072;
+}
+
+html[data-theme='dark'] .cow-btn--ghost,
+html[data-theme='dark'] .cow-btn--ghost:hover {
+  border-color: rgba(249, 150, 238, 0.45);
+  color: #f996ee;
+}
+
+html[data-theme='dark'] .cow-btn--ghost:hover {
+  border-color: #f996ee;
+  background: rgba(249, 150, 238, 0.1);
+}
+
+html[data-theme='dark'] .cow-flow > li {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+}
+
+html[data-theme='dark'] .cow-flow > li + li::before {
+  background: linear-gradient(rgba(249, 150, 238, 0.2), rgba(249, 150, 238, 0.75));
+}
+
+html[data-theme='dark'] .cow-flow__icon {
+  background: rgba(249, 150, 238, 0.18);
+  color: #f996ee;
+}
+
+html[data-theme='dark'] .cow-flow__title {
+  color: #ffffff;
+}
+
+html[data-theme='dark'] .cow-flow__desc {
+  color: rgba(255, 255, 255, 0.74);
+}
+
+/* Cards: filled panels with no outline, as on cow.fi and swap.cow.fi. The warm
+   neutral98 surface in light mode; paperDark, the swap.cow.fi panel, in dark mode. */
+.markdown a.cow-card,
+.cow-card {
+  padding: 1.75rem;
+  border-color: transparent;
+  border-radius: 24px;
+  background: var(--cow-bg-subtle);
+}
+
+.markdown a.cow-card:hover,
+.cow-card:hover {
+  border-color: transparent;
+  background: var(--cow-bg-muted);
+  box-shadow: none;
+}
+
+.markdown a.cow-card--compact,
+.cow-card--compact {
+  padding: 0.9rem 1rem;
+  border-radius: 18px;
+}
+
+.cow-card__title {
+  font-family: var(--cow-font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.cow-card--compact .cow-card__title {
+  font-size: 1rem;
+}
+
+/* The arrow is decorative, but keep it above 3:1 */
+.cow-card__arrow {
+  opacity: 1;
+}
+
+/* One icon colour for every card, whatever tone Cards.tsx gives it: the protocol
+   purple in light mode, the swap.cow.fi cyan in dark mode */
+.cow-card__icon[class*='cow-card__icon--'] {
+  border-radius: 12px;
+  background: #fccaf2; /* cowfi_purple2 */
+  color: #66018e; /* cowfi_purple3 */
+}
+
+html[data-theme='dark'] .cow-card__icon[class*='cow-card__icon--'] {
+  background: rgba(101, 217, 255, 0.12);
+  color: #65d9ff; /* blue300Primary */
+}
+
+/* ───────────────────────────────────────────────────────────── Footer */
+
+/* The swap.cow.fi footer: ink in light mode, black in dark mode */
+.footer,
+.footer--dark {
+  border-top: 0;
+  background: #23191a; /* neutral10 */
+  color: rgba(255, 248, 247, 0.72);
+}
+
+html[data-theme='dark'] .footer,
+html[data-theme='dark'] .footer--dark {
+  background: #000000;
+}
+
+.footer__title {
+  color: #fff8f7; /* neutral98 */
+  font-family: var(--cow-font-display);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.footer__link-item {
+  color: rgba(255, 248, 247, 0.72);
+}
+
+.footer__link-item:hover {
+  color: #ffffff;
+}
+
+/* The blue focus ring from theme.css is 2.7:1 on the ink footer; neutral98 clears 3:1 */
+.footer a:focus-visible {
+  outline-color: #fff8f7;
+}
+
+.footer__copyright {
+  color: rgba(255, 248, 247, 0.6);
+}

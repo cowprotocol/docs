@@ -1,0 +1,342 @@
+---
+title: Widget parameters
+description: Versioned Widget props, parameters, methods, event names and payloads, with implementation defaults distinguished from hosted UI behavior.
+---
+
+import styles from './widget-types.module.css'
+
+This reference describes **widget-lib 4.15.0**, **widget-react 3.3.5**, **events 4.18.1** and the locked **iframe-transport 2.3.15**. Use [Embed the widget](/cow-protocol/integrate/widget), [Configure](/cow-protocol/tutorials/widget) and [Events/provider lifecycle](/build/widget/events-and-wallet-provider) for compiled examples. The host package is pinned; the remotely hosted app can change independently.
+
+## Creation props and methods
+
+`createCowSwapWidget(container: HTMLElement, props: CowSwapWidgetProps): CowSwapWidgetHandler` requires an existing browser container. The React `CowSwapWidget` accepts the same props; its exact peer requirement is React 19.1.2.
+
+| Prop | Exact type | Default/meaning |
+| --- | --- | --- |
+| `params` | `CowSwapWidgetParams` | Required; includes nonempty `appCode`. |
+| `provider` | `EthereumProvider` | Unset. Existing EVM wallet instance; choose `standaloneMode: false` for host-owned connection. |
+| `listeners` | `CowWidgetEventListeners` | No app handlers (`[]` internally). Import types/event names from `@cowprotocol/events`. |
+| `onReady` | `() => void` | Unset. Remote handshake, not a quote or fill guarantee. |
+| `onLoadingError` | `() => void` | Unset; no payload. Frame-error/approximately 30-second timeout path; React also invokes it for caught setup/update errors. |
+| `enableSafeSdkBridge` | `boolean` | `true` in the published implementation. Example sets `false`; Safe App starter is outside this path. |
+
+| Handler member | Exact signature | Lifecycle |
+| --- | --- | --- |
+| `iframe` | `HTMLIFrameElement` | Created frame. Example gives it an accessible title. |
+| `updateParams` | `(params: CowSwapWidgetParams) => void` | Complete replacement plus library defaults, not a patch/deep merge. |
+| `updateListeners` | `(newListeners?: CowWidgetEventListeners) => void` | Replaces old app handlers; `[]`/omission removes them. |
+| `updateProvider` | `(newProvider?: EthereumProvider) => void` | Public API, but in-place replacement has a duplicate-RPC defect in pinned transport. Use the [remount example](/build/widget/events-and-wallet-provider#lifecycle-and-cleanup). |
+| `destroy` | `() => void` | Removes frame/app listeners and detaches forwarded wallet events when removal is supported. See the residual transport-listener limitation. |
+
+Initialization callbacks and Safe-bridge selection have no handler setters. `baseUrl`/origin/activation state are captured at creation; recreate for changes. The React wrapper reacts to ordinary props, but the example uses a provider-identity key/remount to make replacement explicit and testable.
+
+## CowSwapWidgetParams {#cowswapwidgetparams}
+
+Only `appCode` is required. **Unset** below means the host library leaves the value undefined; it does not assert a frozen default for the deployed UI. Configurator presets are not defaults. The library’s actual `DEFAULT_WIDGET_PARAMS` contains only `appCode: ''`, which is rejected until supplied. URL construction separately defaults chain/trade/base URL. This distinction corrects the previous guide’s unsupported dimension/theme defaults.
+
+### Identity, route and appearance
+
+| Parameter | Exact type | Actual host default / applicability |
+| --- | --- | --- |
+| `appCode` | `string` | Required nonempty/trimmed-nonempty identifier; appData attribution. |
+| `baseUrl` | `string` | `https://swap.cow.fi` when omitted/blank. HTTPS, or loopback HTTP, accepted; credentials/disallowed schemes rejected. Invalid values log and fall back unless explicit throw validation is used. Fixed reviewed origins only. |
+| `trustedOrigin` | `string` | Declared but not used to override captured iframe origin in 4.15.0. Do not rely on this as an origin setter. |
+| `chainId` | `SupportedChainId` | URL defaults to `1`. Type is exported from cow-sdk; enum membership alone does not prove live Widget/network/product support. |
+| `targetChainId` | `number` | Unset; bridge destination, conditional on hosted app availability. |
+| `tradeType` | `TradeType` | URL defaults to `TradeType.SWAP`. Enum literals: `'swap'`, `'limit'`, `'advanced'`, `'yield'`; enum presence does not prove every chain/mode combination. |
+| `enabledTradeTypes` | `TradeType[]` | Unset; hosted UI determines available modes. Example explicitly supplies `[TradeType.SWAP]`. |
+| `sell` | `TradeAsset` | Unset; URL placeholder `_`, hosted UI/token state determines selection. |
+| `buy` | `TradeAsset` | Unset; URL placeholder `_`. |
+| `locale` | `string` | Unset; when supplied serialized as `lng`, including fuzzy values such as `en`. |
+| `theme` | `CowSwapTheme \| CowSwapWidgetPalette` | Unset; URL emits `palette=null`, with no default theme assignment. Hosted theme preference can apply. Example explicitly uses light. |
+| `rootStyle` | `CSS.Properties` | Styles the host container. On update, omission preserves existing inline styles. Pass `{}` to clear them. The frame fills the box. Dimensional strings need CSS units. |
+| `bodyWrapperStyle` | `CSS.Properties` | Unset; passed into iframe body wrapper. |
+| `cardStyle` | `CSS.Properties` | Unset; passed into iframe card, including `boxShadow`. |
+| `width` | `string` | Deprecated; unset at runtime. Declaration mentions `450px`, but implementation does not apply it on omission. Use `rootStyle.width`. |
+| `height` | `string` | Deprecated; unset at runtime. Declaration mentions `640px`, but implementation does not apply it on omission. Use `rootStyle.height`. |
+| `maxHeight` | `number` | Deprecated; unset, no runtime body-height default. A truthy value sets host max-height in pixels. Prefer `rootStyle.maxHeight`. |
+
+### Tokens, amounts and policies
+
+| Parameter | Exact type | Actual host default / applicability |
+| --- | --- | --- |
+| `tokenLists` | `string[]` | Unset; globally enabled lists, not a liquidity guarantee. |
+| `sellTokenLists` | `string[]` | Unset; sell selector falls back to enabled global lists. Supplied lists also contribute globally. |
+| `buyTokenLists` | `string[]` | Unset; analogous buy selector behavior. |
+| `sellTokensFilter` | `TokenSelectorFilter` | Unset; narrows sell selection/search on top of lists. |
+| `buyTokensFilter` | `TokenSelectorFilter` | Unset; narrows buy selection/search. |
+| `customTokens` | `TokenInfo[]` | Unset; explicit token metadata does not create protocol support/liquidity. |
+| `tokenPairConstraints` | `TokenPairConstraint[]` | Unset; **blocks** listed directional pairs. Not an allowlist. |
+| `partnerFee` | `PartnerFee` | Unset; no partner fee is configured by the example. [Canonical fee explanation](/governance/fees/partner-fee). |
+| `slippage` | `FlexibleSlippageConfig` | Unset; hosted app’s effective slippage policy applies. Explicit values are bps. |
+| `forcedOrderDeadline` | `ForcedOrderDeadline` | Unset. Configured minutes globally/per chain/per trade type; hosted app clamps by order type and prevents user edits. |
+| `disableTrade` | `{ whenPriceImpactIsUnknown?: boolean; whenPriceImpactIsHigherThan?: number }` | Unset; frontend price-impact gating, not a backend authorization rule. |
+| `hooks` | `Partial<{ onBeforeApproval: (payload: OnApprovalPayload) => WidgetHookResult; onBeforeWrapOrUnwrap: (payload: OnTradeParamsPayload) => WidgetHookResult; onBeforeTrade: (payload: OnTradeParamsPayload) => WidgetHookResult; onBeforeOrderCancel: (payload: EnrichedOrder) => WidgetHookResult; onBeforeOrdersCancel: (payload: EnrichedOrder[]) => WidgetHookResult }>` | Unset. Hook callbacks are retained on host; presence enables hook messaging. Missing callbacks allow the relevant action; false/rejection blocks it. |
+
+### Visibility and behavior
+
+Every value in this table has type **`boolean`** and is unset in the host params on omission. For ordinary disable/hide flags, the documented off behavior is false; actual hosted UI behavior and applicability remain release dependent.
+
+| Parameter | Default / applicability |
+| --- | --- |
+| `standaloneMode` | Omitted is treated as standalone in the hosted UI; `false` is host-provider mode. Example explicitly sets true or false with provider ownership. |
+| `disableCrossChainSwap` | Unset/off; example sets true to restrict its path to same-chain swap. |
+| `disableCustomRecipient` | Unset/off; cross-chain flows rely on recipient handling, so also disable cross-chain swaps if receiver must always equal owner. |
+| `disableTokenImport` | Unset/off; prevents user token/list imports. |
+| `hideRecentTokens` | Unset/off; recent-token section. |
+| `hideFavoriteTokens` | Unset/off; favorite-token section. |
+| `disableEIP2612Permits` | Unset/off; true skips permit signing in favor of on-chain approval where required. |
+| `disableInfiniteApprove` | Unset/off; true uses trade-sized approval and locks the partial-approval setting. |
+| `disablePostedOrderConfirmationModal` | Unset/off; post-submission confirmation UI. |
+| `disableProgressBar` | Unset/off; swap solution-finding progress display. |
+| `disableSwitchingTokens` | Unset/off; sell/buy reversal control. |
+| `disableScrollbars` | Unset/off; only suitable for unconstrained dynamic-height frames. |
+| `disablePostTradeTips` | Unset/off; educational post-trade tips. |
+| `disableToastMessages` | Unset/off; suppresses iframe toasts. Host can subscribe to `ON_TOAST_MESSAGE` separately. |
+| `disableWindowOpen` | Unset/off; true requires explicit `standaloneMode: false`, removes popup sandbox permissions and disables parent popup relay. Recreate on changes. |
+| `disablePriceChart` | Unset/off; price-chart UI. |
+| `disablePricePercentageShortcuts` | Unset/off; hosted app also treats it as true when Limit is excluded from enabled types. |
+| `hideLogo` | Unset/off; widget logo. |
+| `hideNetworkSelector` | Unset/off; network selector visibility, not wallet-chain authorization. |
+| `hideBridgeInfo` | Unset/off; bridge explanation UI. |
+| `hideWaitAndSave` | Unset/off; Wait & Save toggle/confirmation UI. |
+| `hideWrapBanner` | Unset/off; native-token wrap suggestion. |
+| `hideOrdersTable` | Unset/off; hides limit/TWAP order history/status/cancellation controls. Supply another management path if used. |
+
+### Other customization
+
+| Parameter | Exact type | Actual host default / applicability |
+| --- | --- | --- |
+| `sounds` | `CowSwapWidgetSounds` | Unset; each optional sound URL preserves the hosted sound when omitted, suppresses on null. |
+| `images` | `CowSwapWidgetImages` | Unset; optional `emptyOrders` URL or null. No arbitrary image-key replacement API is declared. |
+| `content` | `CowSwapWidgetContent` | Unset; optional `feeLabel` / `feeTooltipMarkdown` strings. |
+
+## Supporting types
+
+The [inline configuration](/cow-protocol/integrate/widget#quick-start-example) demonstrates appearance, tokens and slippage.
+
+<dl className={styles.types}>
+
+<dt>`CowSwapTheme`</dt>
+<dd>
+
+`'dark' | 'light'`
+
+</dd>
+
+<dt>`TradeAsset`</dt>
+<dd>
+
+`{ asset: string; amount?: string }`
+
+The amount is a string in human token units.
+
+</dd>
+
+<dt>`CowSwapWidgetPalette`</dt>
+<dd>
+
+```ts
+type CowSwapWidgetPalette = {
+  baseTheme: CowSwapTheme
+  boxShadow?: string
+} & Record<
+  | 'primary' | 'background' | 'paper' | 'text'
+  | 'danger' | 'warning' | 'alert' | 'info' | 'success',
+  string
+>
+```
+
+Use card styling in place of the deprecated `boxShadow`.
+
+</dd>
+
+<dt>`TokenInfo`</dt>
+<dd>
+
+```ts
+type TokenInfo = {
+  chainId: number
+  address: string
+  name: string
+  decimals: number
+  symbol: string
+  logoURI?: string
+}
+```
+
+</dd>
+
+<dt>`TokenSelectorFilter`</dt>
+<dd>
+
+```ts
+type TokenSelectorFilter = {
+  tokens?: string[]
+  excludedTokens?: string[]
+  onlyWithBalance?: boolean
+  notice?: string
+}
+```
+
+List restrictions also apply to search and import results. The widget ignores `onlyWithBalance` without a wallet and for bridge targets.
+
+</dd>
+
+<dt>`TokenPairConstraint`</dt>
+<dd>
+
+```ts
+type TokenPairConstraint = {
+  sell: { address: string; chainId: SupportedChainId }
+  buy: { address: string; chainId: SupportedChainId }
+}
+```
+
+</dd>
+
+<dt>`PartnerFee`</dt>
+<dd>
+
+```ts
+type PartnerFee = {
+  bps: FlexibleConfig<number>
+  recipient: FlexibleConfig<string>
+}
+```
+
+</dd>
+
+<dt>`FlexibleConfig<T>`</dt>
+<dd>
+
+```ts
+type FlexibleConfig<T> =
+  | T
+  | PerNetworkConfig<T>
+  | PerTradeTypeConfig<T>
+  | PerTradeTypeConfig<PerNetworkConfig<T>>
+  | PerNetworkConfig<PerTradeTypeConfig<T>>
+```
+
+The network and trade-type records are partial over `SupportedChainId` and `TradeType`, respectively.
+
+</dd>
+
+<dt>`SlippageConfig`</dt>
+<dd>
+
+`{ min?: number; max?: number; defaultValue?: number }`
+
+All values are in basis points.
+
+</dd>
+
+<dt>`FlexibleSlippageConfig`</dt>
+<dd>
+
+`FlexibleConfig<SlippageConfig>`
+
+</dd>
+
+<dt>`ForcedOrderDeadline`</dt>
+<dd>
+
+`FlexibleConfig<number>`
+
+Values are in minutes.
+
+</dd>
+
+<dt>`WidgetHookResult`</dt>
+<dd>
+
+`Promise<boolean> | boolean`
+
+</dd>
+
+<dt>`CowSwapWidgetSounds`</dt>
+<dd>
+
+```ts
+type CowSwapWidgetSounds = {
+  postOrder?: string | null
+  orderExecuted?: string | null
+  orderError?: string | null
+}
+```
+
+</dd>
+
+<dt>`CowSwapWidgetImages`</dt>
+<dd>
+
+`{ emptyOrders?: string | null }`
+
+</dd>
+
+<dt>`CowSwapWidgetContent`</dt>
+<dd>
+
+`{ feeLabel?: string; feeTooltipMarkdown?: string }`
+
+</dd>
+
+<dt>`OnApprovalPayload`</dt>
+<dd>
+
+```ts
+type OnApprovalPayload = {
+  chainId: SupportedChainId
+  sellToken: TokenInfo
+  sellAmount: string
+  walletAddress: string
+  spenderAddress: string
+}
+```
+
+</dd>
+
+</dl>
+
+## Events
+
+Import `CowWidgetEvents`, `CowWidgetEventListeners` and payload types from `@cowprotocol/events`. Each listener is `{ event, handler }`, with the handler typed by its enum key. There are nine published Widget event names. Listener replacement/removal is demonstrated in [Events and wallet provider](/build/widget/events-and-wallet-provider#events).
+
+| Event name | Exact payload type | Key fields and applicability |
+| --- | --- | --- |
+| `ON_TOAST_MESSAGE` | `OnToastMessagePayload` | `{ messageType, message, data }` discriminated by toast type. Display `message` as text. |
+| `ON_POSTED_ORDER` | `OnPostedOrderPayload` | Required `orderUid`, `chainId`, `owner`, `kind`, `orderType`, `inputAmount: bigint`, `outputAmount: bigint`, `inputToken`, `outputToken`. Optional `quoteId: string \| number`, `isCrossChain`, `destinationChainId`, `partiallyFillable`, `receiver`, `orderCreationHash`, `isEthFlow`, `isEoaTwap`. Posting is not settlement. |
+| `ON_FULFILLED_ORDER` | `OnFulfilledOrderPayload` | `BaseOrderLifecyclePayload & { bridgeOrder?: BridgeOrderDataSerialized }`. |
+| `ON_CANCELLED_ORDER` | `OnCancelledOrderPayload` | `BaseOrderLifecyclePayload & { transactionHash?: string; isEoaTwap?: boolean; analyticsOrderId?: string; analyticsWalletAddress?: string }`. |
+| `ON_EXPIRED_ORDER` | `OnExpiredOrderPayload` | `BaseOrderLifecyclePayload`. Reconcile prior fills. |
+| `ON_PRESIGNED_ORDER` | `OnPresignedOrderPayload` | `BaseOrderPayload & { bridgeOrder?: BridgeOrderDataSerialized }`; no required `orderType` on this base. |
+| `ON_ONCHAIN_TRANSACTION` | `OnTransactionPayload` | `{ receipt, summary: string, isSafeTx?: boolean }`; receipt fields below. A transaction event is not necessarily a fill. |
+| `ON_CHANGE_TRADE_PARAMS` | `OnTradeParamsPayload` | Required `orderType`; all other trade fields optional. Supports progressively populated form/quote state. |
+| `ON_BRIDGING_SUCCESS` | `OnBridgingSuccessPayload` | `Omit<CrossChainOrder, 'provider'>` from the locked bridging SDK. Do not equate a source-side event with completed destination settlement. |
+
+`BaseOrderPayload = { chainId: SupportedChainId; order: Omit<EnrichedOrder, 'settlementContract'> }`. `BaseOrderLifecyclePayload` adds `orderType: UiOrderType`. The event package supplies the full payload declarations. [Published event package 4.18.1](https://www.npmjs.com/package/@cowprotocol/events/v/4.18.1)
+
+`OnTradeParamsPayload` is `{ orderType: UiOrderType } & Partial<...>` over: `chainId`, `sellToken`, `buyToken`, `sellTokenAmount`, `buyTokenAmount`, `sellTokenBalance`, `buyTokenBalance`, `sellTokenFiatAmount: string`, `buyTokenFiatAmount: string`, `maximumSendSellAmount`, `minimumReceiveBuyAmount`, `orderKind`, `recipient: string`, `validTo: number` (Unix seconds), `slippageBps: number`. Amount/balance fields use `AtomsAndUnits = { atoms: bigint; units: string }`.
+
+`OnTransactionPayload.receipt` requires `to`, `from`, `contractAddress`, `transactionHash` strings and `blockNumber: number`; optional `status: number` and `replacementType: 'speedup' | 'cancel' | 'replaced'`. `isSafeTx` distinguishes Safe transaction hashes from Ethereum transaction hashes.
+
+### Toast variants
+
+`OnToastMessagePayload` pairs `message: string` with one of these `messageType` / `data` combinations:
+
+| `messageType` | `data` |
+| --- | --- |
+| `SWAP_ETH_FLOW_SENT_TX` | `{ tx: string }` |
+| `ORDER_CREATED` | `{ orderUid: string; orderType: UiOrderType; orderCreationHash?: string }` |
+| `SWAP_SIGNING_ERROR` | `{ type: 'REJECTED' \| 'ERROR_SIGNING'; errorCode?: number; message: string }` |
+| `ORDER_FULFILLED`, `ORDER_CANCELLED`, `ORDER_EXPIRED`, `ORDER_PRESIGNED` | `{ orderUid: string; orderType: UiOrderType }` |
+| `ONCHAIN_TRANSACTION_MINED`, `ONCHAIN_TRANSACTION_FAILED` | `{ transactionHash: string }` |
+
+## Provider, transport and runtime boundary
+
+The declared provider has `on(event: string, args: unknown): void` and `request<T>({ id: number, method: string, params: unknown[] }): Promise<T>`. The example additionally requires `removeListener` for wallet-event cleanup. It never implements its own message forwarding. `connect`, `disconnect`, `close`, `chainChanged` and `accountsChanged` are forwarded by the package.
+
+The package sets sandbox `allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox`, referrer policy `strict-origin-when-cross-origin` and allow `clipboard-read; clipboard-write`. Disabling window opening omits the two popup capabilities. [Origin checks, loopback exception and pinned cleanup defect](/build/widget/events-and-wallet-provider#transport-and-origins) are implementation details that affect integration safety; do not replace them with a wildcard relay.
+
+Host package options do not guarantee a particular chain, token, bridge or order type is available on the deployed iframe. The compiled example uses Ethereum swap only; no Solana wallet-provider path is verified by these declarations. Test actual product availability and rendering separately from this API contract.

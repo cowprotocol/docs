@@ -1,0 +1,105 @@
+.trigger,
+.triggerInner {
+  display: inline-flex;
+  align-items: center;
+}
+.trigger {
+  cursor: pointer;
+  justify-content: space-between;
+}
+.dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 12vh 0 auto;
+  width: min(38rem, calc(100vw - 2rem));
+  max-height: 76vh;
+  margin: 0 auto;
+  padding: 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--cow-heading);
+  background: var(--cow-bg);
+  border: 1px solid var(--cow-border-strong);
+  border-radius: 1rem;
+  box-shadow: 0 1rem 4rem rgb(0 0 0 / 25%);
+}
+.dialog::backdrop {
+  background: rgb(0 0 0 / 48%);
+}
+.dialogHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: .75rem;
+}
+.close {
+  display: inline-flex;
+  padding: .4rem;
+  border: 0;
+  border-radius: .4rem;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.field {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  padding: .55rem .8rem;
+  border: 1px solid var(--cow-border-strong);
+  border-radius: .6rem;
+}
+.field:focus-within {
+  outline: 2px solid var(--cow-link);
+}
+.field input {
+  width: 100%;
+  border: 0;
+  outline: none;
+  font: inherit;
+  color: var(--cow-heading);
+  background: transparent;
+}
+.status:not(:empty), .more {
+  display: block;
+  margin-top: .75rem;
+}
+.results {
+  margin: .5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.results a {
+  display: grid;
+  gap: .15rem;
+  padding: .55rem .7rem;
+  color: var(--cow-heading);
+  border-radius: .5rem;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.results a:hover, .results a:focus-visible {
+  background: var(--cow-accent-soft);
+  text-decoration: none;
+}
+.results small, .results span, .status {
+  color: var(--cow-text-muted);
+  font-size: .875rem;
+}
+.page {
+  width: min(48rem, calc(100% - 2rem));
+  margin: 2rem auto;
+}
+@media (max-width: 996px) {
+  .trigger .hint { display: none; }
+  .dialog { inset-block-start: 1rem; max-height: calc(100dvh - 2rem); }
+}
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

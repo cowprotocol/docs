@@ -1,0 +1,122 @@
+---
+title: "Order schema and UID"
+description: "Look up the EVM order field order, signing domain, digest and UID encoding."
+---
+
+<span id="this-page-will-cover" />
+
+This is the EVM settlement order. Use [Anatomy of an order](/cow-protocol/reference/core/intents) to review the terms you show a trader. Solana uses a separate 32-byte UID, the SHA-256 hash of the serialized intent. [Solana intent and PDA encoding](/build/solana/concepts/intent-model#identify-the-order)
+
+## Order type
+
+Use primary type `Order` and the following field order for EIP-712. Amounts use integer token base units. Send them as decimal strings in JSON.
+
+| Position | Field | EIP-712 type | Value |
+| --- | --- | --- | --- |
+| 1 | `sellToken` | `address` | Sell ERC-20. For a native sale see [Trade native tokens](/build/guides/native-tokens). |
+| 2 | `buyToken` | `address` | Buy ERC-20 or supported native payout marker. |
+| 3 | `receiver` | `address` | Buy-token recipient. The zero address resolves to the owner. |
+| 4 | `sellAmount` | `uint256` | Fixed sell amount or maximum sell amount for a buy, with zero signed fee. |
+| 5 | `buyAmount` | `uint256` | Minimum buy amount for a sell, or fixed buy amount. |
+| 6 | `validTo` | `uint32` | Absolute expiry in Unix seconds. |
+| 7 | `appData` | `bytes32` | Keccak-256 of the exact serialized appData bytes. |
+| 8 | `feeAmount` | `uint256` | Signed fee in sell-token units. Use `"0"` for new API orders. |
+| 9 | `kind` | `string` | `sell` or `buy`. |
+| 10 | `partiallyFillable` | `bool` | `true` permits partial fills at the signed price bound. `false` requires the full fixed-side amount. |
+| 11 | `sellTokenBalance` | `string` | Settlement recognizes `erc20`, `external` and `internal`. |
+| 12 | `buyTokenBalance` | `string` | Settlement recognizes `erc20` and `internal`. |
+
+The pinned Order Book requires positive sell and buy amounts and accepts only `erc20` balance modes for new orders. Omitted modes in the request default to `erc20`. For raw HTTP, omitting the receiver or passing `null` uses the zero-address encoding. Signing with the explicit owner address produces a different digest. The signed order contains the appData hash. In an HTTP order, `appData` can carry the serialized document and `appDataHash` the expected digest. `from`, `signature`, `signingScheme` and `quoteId` are outside the EIP-712 order. [Order-creation schema](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L1112-L1264) · [Balance mode validation](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/shared/src/order_validation.rs#L830-L851) · [Fee and amount validation](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/shared/src/order_validation.rs#L955-L974) · [Build appData](/build/concepts/app-data)
+
+## Domain and digest
+
+```text
+EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)
+```
+
+Set `name` to `Gnosis Protocol` and `version` to `v2`. Use the chain ID and its **settlement contract address** for the chosen deployment. Use the deployment directory to match the settlement address to the Order Book environment. [EVM deployment directory](/reference/networks-and-deployments#evm-settlement-and-vault-relayer) · [Contract domain separator](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/mixins/GPv2Signing.sol#L31-L80)
+
+```text
+orderTypeHash = 0xd5a25ba2e97094ad7d83dc28a6572da797d6b3e7fc6663bd93efb789fc17e489
+orderDigest   = keccak256(0x1901 || domainSeparator || hashStruct(Order, order))
+```
+
+`||` concatenates bytes. `0x1901` is a two-byte prefix. For the struct hash, EIP-712 encodes each field in a 32-byte word after the order type hash. Hash the UTF-8 bytes of each of the three string values into its word. With an EIP-712 library, pass those fields as strings and let the library hash them. [Canonical order type and type hash](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/libraries/GPv2Order.sol#L9-L48) · [Digest implementation](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/libraries/GPv2Order.sol#L128-L164)
+
+## Order UID
+
+The EVM UID is a packed **56-byte** value, represented as `0x` followed by 112 hex digits. Concatenate the following bytes in order.
+
+| Offset | Length | Value |
+| --- | --- | --- |
+| 0 | 32 | `orderDigest` |
+| 32 | 20 | Order owner address. Recover the EOA for ECDSA or use the order-owning wallet for ERC-1271 or pre-sign. |
+| 52 | 4 | Signed `validTo` as a big-endian `uint32` |
+
+Save the UID and deployment before submission. In the SDK, [`generateOrderId`](/reference/sdks/order-signing#domain-and-payload-helpers) returns that UID and the digest separately. [Contract UID packing](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/libraries/GPv2Order.sol#L167-L211) · [Recover a lost submission response](/reference/errors#uncertain-submission)
+
+## Verify the offline vector
+
+This Sepolia staging example hashes the exact appData string and the typed order, verifies a stored test signature and reconstructs its UID.
+
+With Node.js 22 or later, install the versions used here.
+
+```sh
+npm install --save-exact @cowprotocol/sdk-order-signing@1.1.25 ethers@6.15.0
+```
+
+```sh
+node <<'JS'
+const assert = require('node:assert/strict')
+const { COW_EIP712_TYPES } = require('@cowprotocol/sdk-order-signing')
+const {
+  TypedDataEncoder, concat, keccak256, toBeHex, toUtf8Bytes, verifyTypedData,
+} = require('ethers')
+const vector = {
+  "owner": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+  "domain": {
+    "name": "Gnosis Protocol",
+    "version": "v2",
+    "chainId": 11155111,
+    "verifyingContract": "0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13"
+  },
+  "appData":
+    '{"appCode":"cow-docs-api","metadata":{' +
+    '"orderClass":{"orderClass":"market"},"quote":{"slippageBips":50}},' +
+    '"version":"1.3.0"}',
+  "order": {
+    "sellToken": "0xfff9976782d46cc05630d1f6ebab18b2324d6b14",
+    "buyToken": "0x0625afb445c3b6b7b929342a04a22599fd5dbb59",
+    "receiver": "0x2222222222222222222222222222222222222222",
+    "sellAmount": "120000000000000000",
+    "buyAmount": "29850000000000000000",
+    "validTo": 1900001200,
+    "appData": "0x38887bda6576d67ab476ae79d64920acf45b29e9ad8b56f6b6d2cb0f83d5e8c4",
+    "feeAmount": "0",
+    "kind": "sell",
+    "partiallyFillable": false,
+    "sellTokenBalance": "erc20",
+    "buyTokenBalance": "erc20"
+  },
+  "digest": "0x1ff30349ce6340111f4890d647c0c1d6077c5c74e2103863cc6ff08bbd20b72b",
+  "uid":
+    "0x1ff30349ce6340111f4890d647c0c1d6077c5c74e2103863cc6ff08bbd20b72b" +
+    "19e7e376e7c213b7e7e7e46cc70a5dd086daff2a" +
+    "713fb7b0",
+  "signature":
+    "0xc739aed8ac0b89f103ac358e782778bd1eefce5bb6d25d110c9bc51b8b8335d5" +
+    "537149c686f0baf6c20624d611d19887e6fa57f7869422bb17e2806551e405b9" +
+    "1b"
+}
+
+const { order, domain, owner } = vector
+const digest = TypedDataEncoder.hash(domain, COW_EIP712_TYPES, order)
+const uid = concat([digest, owner, toBeHex(order.validTo, 4)])
+
+assert.equal(keccak256(toUtf8Bytes(vector.appData)), order.appData)
+assert.equal(verifyTypedData(domain, COW_EIP712_TYPES, order, vector.signature), owner)
+assert.equal(digest, vector.digest)
+assert.equal(uid, vector.uid)
+console.log({ digest, uid })
+JS
+```

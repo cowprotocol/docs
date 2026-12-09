@@ -1,5 +1,6 @@
 ---
 id: signing-schemes
+description: "Look up the EIP-712 order digest and the signature schemes used to authorize EVM orders."
 ---
 
 import GPv2Note from '../../../partials/_gpv2.mdx'
@@ -12,6 +13,8 @@ As CoW Protocol handles user's orders that were provided off-chain, the authenti
 ## Order digest
 
 The order digest is a `bytes32` that uniquely describes the parameters of an order. It is used as the input to the signing schemes. The digest is computed as described in the [`EIP-712`](https://eips.ethereum.org/EIPS/eip-712#specification).
+
+Look up the exact [field order and UID packing](/reference/order-model/order-schema) or the [pinned TypeScript signing helpers](/reference/sdks/order-signing).
 
 ### Replay protection
 
@@ -48,7 +51,7 @@ For convenience, the domain separator is exposed as a public view function in th
 "Plasma",
 "Polygon",
 "Sepolia",
-], "0x9008D19f58AAbD9eD0D60971565AA8510560ab41", {separator: <br />, urlTrailing: "#readContract#F2"})}
+], "0x9008D19f58AAbD9eD0D60971565AA8510560ab41", {urlTrailing: "#readContract#F2"})}
 
 :::
 
@@ -67,8 +70,7 @@ The components are:
 - `domainSeparator`, the domain separator as mentioned in the previous section
 - `hashStruct`, the [identically named function in the EIP-712 standard](https://eips.ethereum.org/EIPS/eip-712#definition-of-hashstruct)
 
-<details close>
-  <summary>hashStruct pseudocode</summary>
+**hashStruct pseudocode**
 
 ```
 hashStruct(typeHash, data) = keccak256(typeHash ‖ encodeData(data))
@@ -80,8 +82,6 @@ The components are:
 - `‖`, the byte-concatenation function
 - `typeHash`, the hash of the struct type
 - `encodeData`, the [identically named function in the EIP-712 standard](https://eips.ethereum.org/EIPS/eip-712#definition-of-encodedata)
-
-</details>
 
 The resulting order digest is a `bytes32` value that is used as the input to the signing schemes.
 
@@ -105,9 +105,10 @@ const order: Order = {
   sellToken: "0x6b175474e89094c44da98b954eedeac495271d0f", // dai
   buyToken: "0xdef1ca1fb7fbcdc777520aa7f396b4e015f497ab", // cow
   sellAmount: "10000000000000000000000000", // 10m dai
-  buyAmount: "10000", // 10k cow
+  buyAmount: "10000000000000000000000", // 10k COW (18 decimals)
   validTo: 1704067200,
-  appData: "0xc85ef7d79691fe79573b1a7064c19c1a9819ebdbd1faaab1a8ec92344438aaf4", // keccak256("cow")
+  // keccak256("cow")
+  appData: "0xc85ef7d79691fe79573b1a7064c19c1a9819ebdbd1faaab1a8ec92344438aaf4",
   feeAmount: "0",
   kind: OrderKind.SELL,
   partiallyFillable: false,
@@ -122,13 +123,13 @@ const digest = hashOrder(domain(1, "0x9008D19f58AAbD9eD0D60971565AA8510560ab41")
 console.log(`Order digest: ${digest}`)
 ```
 
-### Etherscan Example
+### Etherscan example
 
-For convenience, we also deployed a small helper contract that makes it easy to compute order uids as well as their full encoding for each chain using the Etherscan UI:
+The [CoWUidGenerator](../contracts/periphery/cow-uid-generator) returns the digest and the ABI-encoded order. Pack the digest with the owner and expiry to obtain the [UID](/reference/order-model/order-schema#order-uid). The helper is available through these explorer links.
 
 - {explorerLinks("Ethereum", "0xe84dcd8587287b997f51299430a396ad03aaec06", {urlTrailing: "#readContract#F1"})}
 - {explorerLinks("Gnosis", "0xCA51403B524dF7dA6f9D6BFc64895AD833b5d711", {urlTrailing: "#readContract#F1"})}
-- Base N/A
+- {explorerLinks("Base", "0x96ddDAC514d0799e34e3F642c5006852aD24CD68", {urlTrailing: "#readContract#F1"})}
 - Arbitrum N/A
 - Avalanche N/A
 - Polygon N/A
@@ -223,7 +224,7 @@ isValidSignature(orderDigest, eip1271Signature) == MAGICVALUE
 
 This is the only signing method that supports both EOA and smart-contract traders.
 
-Together with submitting a `PreSign` order, the user must submit the order on-chain. This is done by calling the settlement contract `setPreSignature` function:
+Submit the order terms to the Order Book with the empty signature shown below. The owner authorizes the UID on-chain by calling the settlement contract's `setPreSignature` function. An indexed order can wait in `presignaturePending` until the authorization is indexed.
 
 ```solidity
 setPreSignature(orderUid, true);

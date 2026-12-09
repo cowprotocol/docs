@@ -1,13 +1,18 @@
-import { themes as prismThemes } from 'prism-react-renderer'
+import { githubTheme, nightOwlTheme } from './src/prism-themes'
 import type { Config } from '@docusaurus/types'
 import type * as Preset from '@docusaurus/preset-classic'
 
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 
+// Palette. The CoW brand palette (src/css/theme-brand.css, on top of theme.css) is the
+// default. `yarn build:neutral` sets DOCS_PALETTE=neutral, which leaves it out and
+// builds the neutral alternative into build-neutral/.
+const brandPalette = process.env.DOCS_PALETTE !== 'neutral'
+
 const config: Config = {
   title: 'CoW Protocol Documentation',
-  tagline: 'The leading intents-based DEX aggregation protocol',
+  tagline: 'Intent-based trading with batch auctions',
   favicon: 'img/favicon.png',
 
   // Set the production url of your site here
@@ -71,19 +76,25 @@ const config: Config = {
             remarkMath,
             [require('@docusaurus/remark-plugin-npm2yarn'), { sync: true, converters: ['yarn', 'pnpm'] }],
           ],
-          rehypePlugins: [rehypeKatex],
-          // Please change this to your repo.
-          // Remove this to remove the "edit this page" links.
-          editUrl: 'https://github.com/cowprotocol/docs/tree/main',
+          rehypePlugins: [rehypeKatex, require('./src/rehype-tables.cjs')],
         },
         theme: {
-          customCss: require.resolve('./src/css/custom.css'),
+          // Load the shared theme before its optional brand palette.
+          customCss: [
+            require.resolve('./src/css/custom.css'),
+            require.resolve('./src/css/theme.css'),
+            ...(brandPalette ? [require.resolve('./src/css/theme-brand.css')] : []),
+          ],
         },
       } satisfies Preset.Options,
     ],
   ],
 
+  clientModules: [require.resolve('./src/clientModules/fonts.ts')],
+
   plugins: [
+    require.resolve('./prototype/document-exports.cjs'),
+    [require.resolve('./prototype/local-search.cjs'), {providerOrigin: process.env.DOCS_SEARCH_ORIGIN}],
     [
       '@docusaurus/plugin-ideal-image',
       {
@@ -92,16 +103,9 @@ const config: Config = {
       },
     ],
     [
-      '@docusaurus/plugin-google-gtag',
-      {
-        trackingID: 'G-FC7FBG6T06',
-        anonymizeIP: true,
-      },
-    ],
-    [
       'docusaurus-plugin-llms',
       {
-        generateLLMsTxt: true,
+        generateLLMsTxt: false,
         generateLLMsFullTxt: true,
         excludeImports: true,
         removeDuplicateHeadings: true,
@@ -144,26 +148,48 @@ const config: Config = {
     // Replace with your project's social card
     image: 'img/og-meta-cowprotocol.png',
     navbar: {
-      title: 'Documentation - CoW DAO',
+      title: 'Docs',
       logo: {
         alt: 'Documentation - CoW DAO',
         src: 'img/cow-logo.svg',
         srcDark: 'img/cow-logo-dark.svg',
         href: '/',
         target: '_self',
-        width: 160,
-        height: 30,
-        className: 'custom-navbar-logo-class',
-        style: {
-          width: '160px',
-          height: '30px',
-          margin: 'auto 12px auto 0',
-        },
+        width: 128,
+        height: 24,
       },
+      // One navbar tab per audience. Each tab has its own sidebar (see sidebars.ts).
+      items: [
+        { type: 'docSidebar', sidebarId: 'protocol', label: 'Protocol', position: 'left' },
+        { type: 'docSidebar', sidebarId: 'build', label: 'Build', position: 'left' },
+        { type: 'docSidebar', sidebarId: 'solvers', label: 'Solvers', position: 'left' },
+        { type: 'docSidebar', sidebarId: 'reference', label: 'Reference', position: 'left' },
+        { type: 'docSidebar', sidebarId: 'governance', label: 'Governance', position: 'left' },
+        { href: 'https://github.com/cowprotocol', label: 'GitHub', position: 'right' },
+        { href: 'https://swap.cow.fi', label: 'Open CoW Swap', position: 'right', className: 'cow-nav-cta' },
+      ],
     },
     footer: {
-      style: 'dark',
+      style: 'light',
       links: [
+        {
+          title: 'Docs',
+          items: [
+            { label: 'Protocol', to: '/cow-protocol' },
+            { label: 'Build', to: '/build' },
+            { label: 'Solvers', to: '/solvers' },
+            { label: 'Reference', to: '/reference' },
+            { label: 'Governance', to: '/governance' },
+          ],
+        },
+        {
+          title: 'Developers',
+          items: [
+            { label: 'GitHub', href: 'https://github.com/cowprotocol' },
+            { label: 'Order Book Swagger', href: 'https://api.cow.fi/docs/' },
+            { label: 'Build with AI', to: '/llms' },
+          ],
+        },
         {
           title: 'Community',
           items: [
@@ -189,10 +215,6 @@ const config: Config = {
               href: 'https://cow.fi',
             },
             {
-              label: 'GitHub',
-              href: 'https://github.com/cowprotocol',
-            },
-            {
               label: 'Snapshot',
               href: 'https://snapshot.org/#/cow.eth',
             },
@@ -202,19 +224,14 @@ const config: Config = {
       copyright: `Copyright © ${new Date().getFullYear()} CoW Protocol`,
     },
     prism: {
-      theme: prismThemes.github,
-      darkTheme: prismThemes.dracula,
+      theme: githubTheme,
+      darkTheme: nightOwlTheme,
       additionalLanguages: ['solidity', 'json', 'toml'],
     },
     colorMode: {
       defaultMode: 'light',
       disableSwitch: false,
       respectPrefersColorScheme: true,
-    },
-    algolia: {
-      appId: '9SHPK9O441',
-      apiKey: '03080030278ba4994327d955f694f2a4',
-      indexName: 'cow',
     },
   } satisfies Preset.ThemeConfig,
 }

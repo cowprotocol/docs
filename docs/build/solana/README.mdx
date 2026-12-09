@@ -1,0 +1,28 @@
+---
+title: Build on Solana
+description: Quote a swap through the Order Book and create the order with a Solana transaction.
+build_landing: true
+hide_table_of_contents: true
+---
+
+import {Cards, Card} from '@site/src/components/prototype/Cards'
+
+<span id="this-page-will-cover" />
+
+## Place your first order
+
+<Cards cols={2}>
+  <Card icon="code" title="TypeScript SDK" desc="Turn a quote into a creation instruction, then sign and submit with your wallet." doc="build/solana/quickstart-sdk" />
+  <Card icon="api" title="Order Book API" desc="Get a quote over HTTP and build the order transaction with Solana libraries." doc="build/solana/quickstart-api" />
+</Cards>
+
+Both quickstarts use staging on **mainnet-beta** with real assets. [Check your environment](./environments.mdx), then use [Place swap and limit orders](./guides/place-orders.mdx) to choose quoted or caller-priced terms and prepare the transaction.
+
+## Build with a vault or program
+
+- **Squads multisig.** [Trade from a Squads vault](./guides/trade-from-a-squads-vault.mdx) by proposing an order, reviewing its instructions and executing it after approval.
+- **Custom Solana program.** [Place an order from your program’s PDA](./guides/place-orders.mdx#place-from-a-program-pda) with separate order authority, transaction fees and rent funding.
+
+## From first order to production
+
+[Track the order and verify its fills](/cow-protocol/integrate/solana) after creation. If a submission times out or a fill is missing, [diagnose the order](/build/solana/troubleshooting). Use the [launch checks](/build/solana/test-and-go-live) before handling user funds.

@@ -1,0 +1,76 @@
+---
+title: Use a bundle in an order
+description: Attach approved EVM wrappers to the exact appData you authorize and submit.
+---
+
+<span id="this-page-will-cover" />
+
+Use this flow when you already have an approved wrapper and its expected data encoding. Pick the intended chain and Order Book environment from [Networks and deployments](/reference/networks-and-deployments#evm-settlement-and-vault-relayer). Confirm the wrapper is authorized by that settlement's authenticator and reports the same settlement address. The pinned Order Book checks both for every listed wrapper, including omittable ones.
+
+Sources: [Choose a mechanism](/build/advanced/choose-a-mechanism#atomic-bundles) · [Pinned wrapper validation](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/order-validation/src/wrappers.rs#L37-L69)
+
+## Build the signed appData
+
+Put each wrapper under `metadata.wrappers` with its `address` and hex-encoded `data`. Use `"0x"` for empty data. The pinned SDK schema permits omitting `data`, while the pinned Order Book parser requires it. Omit `isOmittable` or set it to `false` to require inclusion under the solver rules. Use `true` only if the order can safely fill without that wrapper.
+
+1. Serialize the document once and compute Keccak-256 over its exact UTF-8 bytes. Use the full JSON string as `appData` in the quote request, with `appDataHash` as the expected digest.
+2. Review the final order, its wrapper list and the signed amounts. The EVM typed order's `appData` is the 32-byte digest. Check that it matches the reviewed document before requesting wallet authorization.
+3. Save the final order UID and deployment. In the [signed order POST](/build/concepts/app-data#keep-the-sign-and-submit-fields-straight), put the full JSON **string** in `appData` and the digest in `appDataHash`. To use only the digest in the POST, register the exact string first on the same Order Book.
+
+Sources: [SDK schema](/cow-protocol/reference/core/intents/app-data#metadata-fields) · [Order Book wire struct](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/app-data/src/app_data.rs#L79-L94) · [Solver rules](https://github.com/cowprotocol/docs/blob/5c8b9c2eca4c5025fe54faffdc0cda3855191c9d/docs/cow-protocol/integrate/wrappers.mdx#L176-L188) · [Order signing](/reference/sdks/order-signing)
+
+## Check nesting and preflight
+
+In a selected chain `A → B`, the solver calls A, A calls B and B calls settlement. For wrappers that run logic on both sides of their inner call, the post-settlement logic returns through B, then A. The batch can also include wrappers for other orders. An invoked wrapper can revert the transaction. Order-to-wrapper pairing is a solver requirement, so enforce prerequisites and expected outcomes in the contracts when execution depends on them. At the pinned driver revision a single solution cannot combine the dedicated flash-loan router path with wrappers.
+
+Where deployed, use the [helper for the same authenticator](/cow-protocol/reference/contracts/periphery/wrapper#cowwrapperhelpers). Map each JSON `address` to the helper ABI's `target` and pass its `data` unchanged. The view call checks authorization and code, calls each wrapper's `validateWrapperData`, checks the byte length fits `uint16` and returns encoded `chainedWrapperData`. The first wrapper's address is the transaction destination, so the helper omits it from those bytes. This preflight covers the encoded inputs. Verify settlement behavior with a simulation of the actual transaction, including trades and expected outcomes. [Build a bundle contract](/cow-protocol/integrate/wrappers#for-bundle-developers) to implement a wrapper.
+
+Sources: [Wrapper execution](https://github.com/cowprotocol/euler-integration-contracts/blob/ea031079f82e2c039fcda31f1fa367ad0e3c4f23/src/CowWrapper.sol#L151-L234) · [Driver path selection](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/domain/competition/solution/encoding.rs#L234-L246) · [Pinned helper](https://github.com/cowprotocol/euler-integration-contracts/blob/ea031079f82e2c039fcda31f1fa367ad0e3c4f23/src/CowWrapperHelpers.sol#L32-L91)
+
+## Check the bytes offline
+
+The snippet validates example metadata against the schema, hashes the JSON and encodes the helper call locally.
+
+With Node.js 22 or later, install the versions used here.
+
+```sh
+npm install --save-exact @cowprotocol/sdk-app-data@6.1.1 ethers@6.15.0
+```
+
+```sh
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import { AppDataSdk } from '@cowprotocol/sdk-app-data'
+import { Interface, keccak256, toUtf8Bytes } from 'ethers'
+
+const fullAppData =
+  '{"version":"1.16.0","appCode":"bundle-fixture","metadata":{"wrappers":[' +
+  '{"address":"0x1111111111111111111111111111111111111111","data":"0x"},' +
+  '{"address":"0x2222222222222222222222222222222222222222",' +
+  '"data":"0xabcd","isOmittable":true}]}}'
+const document = JSON.parse(fullAppData)
+assert.equal((await new AppDataSdk().validateAppDataDoc(document)).success, true)
+const appDataHash = keccak256(toUtf8Bytes(fullAppData))
+assert.equal(
+  appDataHash,
+  '0x8a7a18683b7624389c907a4991332ea36654e62db606f042864fd0e8ade8bc4c'
+)
+const typedOrderMetadata = { appData: appDataHash }
+const httpMetadata = { appData: fullAppData, appDataHash }
+
+const abi = new Interface([
+  'function verifyAndBuildWrapperData((address target, bytes data)[] wrapperCalls)' +
+    ' view returns (bytes)',
+])
+const calls = document.metadata.wrappers.map(({ address, data }) => ({
+  target: address,
+  data
+}))
+const helperCalldata = abi.encodeFunctionData('verifyAndBuildWrapperData', [calls])
+console.log({ typedOrderMetadata, httpMetadata, helperCalldata })
+JS
+```
+
+## Recover or correct a submission
+
+For `InvalidAppData`, check the nested wrapper keys, required data and deployment authorization. For `AppDataHashMismatch`, compare the submitted string with the bytes you reviewed. If the POST outcome is unclear, [recover by the saved UID](/reference/errors#uncertain-submission) before retrying. A changed document changes the signed digest and needs fresh authorization. If an earlier order could still fill, [reconcile or cancel its remainder](/build/guides/cancel-or-replace#reconcile-partial-fills-before-replacing) before submitting a new UID.

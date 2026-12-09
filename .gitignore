@@ -3,6 +3,7 @@
 
 # Production
 /build
+/build-neutral
 
 # Generated files
 .docusaurus
@@ -21,3 +22,4 @@ yarn-error.log*
 
 # IDE
 .idea
+.vercel

@@ -1,0 +1,50 @@
+---
+title: Troubleshooting and support
+description: Recover a sponsored submission, diagnose missing Order Book indexing, and check why a Solana order remains open.
+---
+
+<span id="this-page-will-cover" />
+
+Start from the saved order attempt. Use the **UID** for Order Book reads, the **order PDA** for on-chain account and history reads, and the **creation signature** for the RPC transaction lookup. A settlement has its own signature, supplied by the trade record. [Solana tracking identifiers](/cow-protocol/integrate/solana#three-identifiers-three-jobs)
+
+Match the attempt's API base, SDK environment, settlement program and program version. Staging and production are separate CoW deployments on Solana **mainnet-beta**, both with real assets. Confirm the RPC cluster and use the original Order Book base for every UID lookup below. With the SDK, `OrderBookApi.getOrder(uid)` reads the order and `getOrderCompetitionStatus(uid)` reads auction progress. [Solana deployment directory](/reference/networks-and-deployments#solana-mainnet-beta) · [Pinned SDK reads](https://github.com/cowprotocol/cow-sdk/blob/f1ccd36b9cfe00c332a23f79ba0ec10ac3c197ad/packages/order-book/src/api.ts#L297-L314)
+
+## Sponsored POST timed out {#sponsored-post-timed-out}
+
+1. Look up the saved UID with `GET /api/v1/orders/{uid}` on the same base that received the POST. A `DuplicatedOrder` error also leads to this lookup. A matching order can be `open` while the service holds the signed bundle for a winning auction. If the response contains `lastValidBlockHeight`, compare it and the saved transaction window with RPC `getBlockHeight`. A pending creation can expire before the intent's Unix-seconds `validTo`. A 404 from this GET leaves acceptance unresolved. A structured `404 NoLiquidity` from the original POST describes a quoting failure during placement. [Sponsored submission and error types](./quickstart-api.mdx#sponsored-submission) · [Order Book schema](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L270-L408) · [Solana block height](https://solana.com/docs/rpc/http/getblockheight)
+2. Read `getAccountInfo(orderPda)`. Use the indexed order’s `creationTxSignature` when available. While a sponsored creation is pending, this field is absent. Search `getSignaturesForAddress(orderPda)` if you need to recover the transaction from RPC. The owner's partial signature cannot identify the eventual transaction in RPC. Check candidate transactions for successful `CreateOrder` under the saved program, with the saved PDA, intent, blockhash and sponsor. Save the fee-payer signature when identified. Also check indexed trades by UID. A missing account or a block height past the window can coexist with an earlier creation or fill. [Solana address history](https://solana.com/docs/rpc/http/getsignaturesforaddress) · [Verify Solana settlement](/cow-protocol/integrate/solana#verify-executions-and-settlement)
+
+**Pause or resume.** Poll those reads within a bounded budget. While the original bundle can still land or its outcome remains unclear, keep the journal and resume by UID/PDA. If the window ends and results still conflict or history is missing, pause and reconcile with a history-capable RPC or support.
+
+**Further submission.** A definitive rejection of the original request, such as `SponsoringDisabled`, ends that sponsored attempt. After a lost response, the blockhash deadline only tells you when the creation transaction stops being eligible to land. If creation already succeeded, keep tracking the order while it can still fill. Before signing a replacement, establish that the original order can no longer execute and reconcile its fills to calculate the remainder. Review a fresh quote and obtain wallet consent for any new transaction. Owner funding is a separate choice with a different fee and rent payer.
+
+## RPC creation confirmed but the Order Book returns 404 {#confirmed-creation-but-order-book-returns-404}
+
+1. On the saved mainnet-beta RPC, query `getSignatureStatuses([creationSignature], { searchTransactionHistory: true })` and inspect the transaction with `getTransaction`. Confirm that `meta.err` is null and the transaction contains `CreateOrder` for the saved program and PDA. A confirmed transaction can still have an execution error. [Inspect the on-chain order account](/cow-protocol/integrate/solana#inspect-the-order-account) to check its program and stored intent. If the account is closed or the transaction was pruned, reconcile the saved attempt against its history. [Solana signature status](https://solana.com/docs/rpc/http/getsignaturestatuses) · [Solana transaction lookup](https://solana.com/docs/rpc/http/gettransaction)
+2. Read `GET /api/v1/orders/{uid}` and look for trades with `GET /api/v2/trades?orderUid={uid}`. Use the `0x`-prefixed 32-byte intent hash as the UID. Use the matching API base even when both deployments share your RPC cluster. A correct, successful creation can precede indexing. [Owner-funded quickstart](./quickstart-api.mdx#owner-funded-submission) · [SDK order status](./quickstart-sdk.mdx#6-resume-and-verify) · [Tracking the order](/cow-protocol/integrate/solana#track-an-order)
+
+**Pause or resume.** Retry the same reads with backoff within your tracking budget. If the 404 persists, preserve the signature, slot, PDA and UID. Check for deployment or identifier mismatch, and give support those values if verified creation still fails to index.
+
+**Further submission.** A successful creation plus a 404 calls for read-side reconciliation. If the transaction actually failed and you have ruled out another live attempt for the intent and reconciled any fills, correct the cause and obtain fresh authorization.
+
+## Order is open and the expected fill is missing {#open-order-with-no-observed-fill}
+
+1. Read `GET /api/v1/orders/{uid}` on the saved deployment. Compare `validTo`, executed sell and buy amounts, and any pending `lastValidBlockHeight`. If a sponsored creation is pending, check its blockhash window first. Nonzero executions can coexist with an open remainder on a partially fillable order. [Order lifecycle](/reference/order-model/order-statuses#order-lifecycle)
+2. Read `GET /api/v1/orders/{uid}/status` for auction progress. An indexed order can be `scheduled` before there are auction events. `solved` or `executing` describes progress, and the amounts in `value` describe solver proposals. Check all pages of `GET /api/v2/trades?orderUid={uid}&offset=0&limit=100` for executed amounts, then verify each settlement `txSignature` at your chosen commitment with the expected program, PDA, instruction and token balance evidence. Reconcile totals against the Order Book's cumulative amounts. [Auction and trade schema](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L88-L174) · [Fill verification](/cow-protocol/integrate/solana#verify-executions-and-settlement)
+3. If the order remains unfilled, compare the signed price limit with a fresh indicative quote and check the [accounts and fee payer](#check-accounts-and-fees). Even with correct accounts, execution depends on liquidity and a solver meeting the signed terms.
+
+**Pause or resume.** Retry delayed order/trade indexing or a null finalized transaction lookup within your budget. Keep verification pending if RPC history or metadata is missing. If a transaction failed or its evidence disagrees with the trade record, pause verification and inspect the mismatch.
+
+**Further submission.** An open order can still execute. To replace it, first confirm expiry or on-chain cancellation and reconcile every fill, including fills that raced cancellation. Review and authorize a fresh order for the intended remainder. [Solana expiry and cancellation](/cow-protocol/integrate/solana#expiration-and-cancellation)
+
+## Check accounts and fees {#check-accounts-and-fees}
+
+- **Sell balance and delegate.** Read the order's exact sell token account using the mint's token program. Check owner, mint, freeze state and available balance. Its delegate and remaining allowance must permit the intended settlement debit. The delegate is the deployment's versioned settlement **state PDA**. Review other open orders using that account before replacing its single allowance. A pending sponsored bundle can carry an approval that takes effect with creation.
+- **Buy account and buffer.** For the quickstarts' classic SPL WSOL/USDC case, check the existing buy ATA and the deployment's USDC buffer. The buffer must have the buy mint and settlement state authority. Resolve a missing protocol buffer with the deployment operator. Sponsored bundles in the quickstart contain no buy ATA creation instruction.
+- **Creation fees and rent.** For owner funding, check native SOL for both the transaction fee and the order account's rent. Use `getFeeForMessage` for the compiled message and `getMinimumBalanceForRentExemption` for the deployment's order account size. For sponsorship, check that the quoted funder matches both fee and rent payer. Review quoted settlement costs separately. [SDK approval and funding](./quickstart-sdk.mdx#4-prepare-the-wallet-and-settlement-accounts) · [Raw account preparation](./quickstart-api.mdx#prepare-accounts)
+
+## Ask for help {#ask-for-help}
+
+Include the symptom, timing in UTC, funding path, cluster, API base, settlement program and SDK version if used. Share the UID, PDA, available creation and settlement signatures, slot, blockhash validity information, sanitized HTTP status and `errorType`, and the last results from each read. Include mint and token account addresses if they matter and are appropriate to share.
+
+Keep keys, credentials, full provider URLs and signed or partially signed transaction bytes private. [Support channels](/build/ship/troubleshooting#ask-for-help)

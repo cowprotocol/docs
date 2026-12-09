@@ -6,4 +6,6 @@ import {SwaggerDoc} from '../../../../src/components/swagger-doc/SwaggerDoc';
 
 # Driver API
 
-<SwaggerDoc url="https://raw.githubusercontent.com/cowprotocol/services/main/crates/driver/openapi.yml" />
+For `GET /quote`, supply the required `priceQuality` and `quoteId` query parameters. Native-price requests use `fast`. The EVM driver receives `POST /solve` from Autopilot and returns scored candidates. Autopilot uses `POST /settle` to request a winning candidate by its solution ID and absolute inclusion deadline. The engine behind the driver implements the separate [Solver API](/cow-protocol/reference/apis/solver). The reference below uses the [upstream driver specification at `68421fd`](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/driver/openapi.yml).
+
+<SwaggerDoc url="/schemas/services/68421fd67eed073ad361b874fcfb9a6173021574/driver.yml" validatorUrl={null} />

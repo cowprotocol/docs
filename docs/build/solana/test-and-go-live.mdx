@@ -1,0 +1,59 @@
+---
+title: Test and go live
+description: Validate the Solana SDK integration offline and prepare explicit small-amount testing on mainnet-beta staging.
+---
+
+Start with the [Solana SDK quickstart](./quickstart-sdk.mdx) or [raw-API quickstart](./quickstart-api.mdx), then verify [tracking and settlement](/cow-protocol/integrate/solana). Connect your own wallet signer for either path. Staging uses real mainnet-beta assets.
+
+## Establish the environment first
+
+Use the staging Order Book and settlement program with a mainnet-beta RPC. With the SDK, set `env: 'staging'` in both clients. With the raw API, check the builder's pinned program, version and API base. Verify mint programs, state/delegate and buffer addresses for the deployment. [Solana API bases and settlement programs](/reference/networks-and-deployments#solana-mainnet-beta)
+
+A staging endpoint is not a faucet testnet. No supported CoW devnet configuration was established here. Unit/local-validator tests can help with account and instruction logic, but a private devnet/local program also needs compatible state, buffers, quotes, indexer and solvers; merely changing `RPC_URL` does not provide those components.
+
+## Check your integration {#run-the-pinned-offline-checks}
+
+Test the unsigned logic with fixed quote and RPC responses. Assert the exact amounts, intent bytes, UID and PDA before signing. Check that the application stores the creation signature and blockhash lifetime before submission and resumes with those identifiers after a lost response. Exercise the [browser wallet and durable journal](./quickstart-sdk.mdx#user-funded-orders) in your application.
+
+Verify live acceptance and solver execution separately. Keep keys and credential-bearing RPC URLs out of source and logs.
+
+## Minimum live acceptance path
+
+Have the wallet owner deliberately select a small amount. The WSOL/USDC excerpt needs existing classic SPL WSOL and USDC ATAs, the initialized USDC protocol buffer, WSOL input and separate SOL for transaction fees and order rent. Prepare wrapping, missing accounts/buffers and any delegate changes deliberately; they are not supplied by the excerpt.
+
+1. Inspect a quote in your app without signing. Record the environment, account checks, costs, minimum, receiver, validity and appData.
+2. Review existing delegation and all open orders using the sell account before changing allowance.
+3. Upload appData and obtain explicit wallet-owner consent to the approval/creation transaction. Save UID, PDA and blockhash validity information before sending. For owner funding, save the creation signature before RPC submission. For sponsorship, add the fee-payer signature to the journal once independently identified on-chain.
+4. Reconcile RPC confirmation and API indexing separately, then verify all fills and finalized settlement evidence.
+5. Restart your app without a signer to prove read-only recovery. Record expiry/cancellation handling and any rent left to reclaim.
+
+An expired or cancelled order without fills does not satisfy a settled-trade happy path. Do not promote the integration until someone has recorded that live happy path and its configuration.
+
+| Case | Expected result |
+| --- | --- |
+| Quote/inspection without a key | No signing, appData upload, approval or submission. |
+| Devnet RPC, wrong program/state, mint program or decimals | Stop before signing. |
+| Missing signer or declined wallet consent | No execution. |
+| Insufficient WSOL/SOL, missing ATA or buy buffer, frozen account | Explain and prepare the resource explicitly. |
+| Another delegate or open orders relying on allowance | Review separately; no silent replacement/fallback. |
+| Quote/fee expiry before signing | Re-quote and review before any send; never widen the minimum silently. |
+| Lost RPC response or blockheight confirmation error | Retain the exact signature/PDA/UID and reconcile; never rebuild automatically. |
+| Temporary API 404/429/5xx or read outage | Bounded retries or resumable unknown state. |
+| Partial execution then expiry/cancellation | Retain both executed and unfilled amounts; verify every settlement. |
+| API trades visible before RPC finalized lookup | Retry null lookups within the bounded budget, keeping the same identifiers and sending nothing. |
+| Finalized lookup still null after timeout | Leave settlement unverified; resume, then investigate persistent missing history with a suitable archival RPC. |
+| Settlement RPC reports unsupported transaction version | Save the signature and follow the [version-aware receipt checks](/cow-protocol/integrate/solana#unsupported-settlement-version). Keep verification pending until the program instructions and balance movements match. |
+| Failed/mismatched settlement or missing balance metadata | Stop verification for inspection; do not classify definitive evidence errors as finality delay. |
+| Advertised funder but sponsor POST rejected | Reconcile that UID; stop. Owner funding requires a separate deliberate choice. |
+
+Sponsored live acceptance is a separate test. Confirm the quoted funder is distinct from the owner, the allowed bundle shape, owner-only signature boundary, appData registration, pending-creation expiry and environment policy before testing. [Conditional sponsored submission](./quickstart-api.mdx#sponsored-submission)
+
+## Prepare a production configuration
+
+Build a separately reviewed production configuration. Verify the selected API, actual program/state and buffer deployment, upgrade authority/version assumptions, token programs, RPC commitment/history support and access before using them.
+
+Keep the SDK, config, order-book client, web3.js and SPL Token versions pinned together. Rerun construction and recovery checks on upgrades; changing program version can change PDAs and delegations. Recheck account rent, transaction fees, solver liquidity and sponsorship policy with the intended tokens. Native SOL, Token-2022 extensions and multisig wallets require their own test matrices.
+
+Choose a finality policy, persist pending attempts and deduplicated fills, and monitor creation/confirmation errors, indexing lag, aging open orders and missing settlement evidence. Reclaiming order rent is separate from trade completion and does not undo fills or revoke token delegation. Production funding and the first small trade require the wallet owner’s explicit consent; no such trade was made in preparing this batch.
+
+If creation, indexing or settlement evidence disagrees, follow [Solana troubleshooting](./troubleshooting.mdx) using the saved environment and identifiers.

@@ -1,0 +1,29 @@
+---
+title: Overview
+description: Build an EVM solver engine, test it against auctions and prepare for on-chain settlement.
+---
+
+<span id="this-page-will-cover" />
+
+An EVM solver finds orders that can settle together in one transaction. It can match orders directly, use on-chain liquidity or combine both. The **engine** chooses the fills, prices and interactions. The **driver** gives the engine an auction, checks its proposed solution and prepares the settlement transaction. A competitive bid earns the opportunity to settle. Users receive their assets when the transaction succeeds. [Solver engine and driver](/cow-protocol/tutorials/arbitrate/solver/driver) · [How the competition selects solutions](/cow-protocol/concepts/introduction/fair-combinatorial-auction)
+
+## Start with one auction
+
+Implement the engine’s `POST /solve` handler. Read the order amounts and limits, tokens, available liquidity and deadline. Return candidate solutions with the trades, clearing prices and interactions needed to execute them. Return `{"solutions":[]}` when the engine finds no feasible trade. Test whether the driver can encode and simulate the result before the deadline. [Solver API](/cow-protocol/reference/apis/solver) · [Pinned engine interface](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/solvers/openapi.yml)
+
+## Choose where to run
+
+| Stage | What to demonstrate |
+| --- | --- |
+| Local | Run the engine with a fixture, then connect a local driver and autopilot to exercise the auction handoff. [Local setup](/cow-protocol/tutorials/solvers/local_test) |
+| Shadow | Arrange a hosted connection to your engine. Use production order flow to compare bids and inspect simulations. Shadow wins do not submit settlement transactions. |
+| Staging (barn) | Test the full submission path on the selected network. Winning staging settlements use real transactions and gas. Check the submission address, funding and receipts. |
+| Production | Arrange admission for the specific network. Maintain the endpoint and submission account, monitor failed or late settlements and reconcile the accounting. |
+
+The onboarding process for the CoW DAO bonding pool includes a team review and KYC. An independent pool has its own admission arrangements. Confirm the environment and network with the operator before exposing your endpoint or funding a submission account. [Joining the solver competition](/cow-protocol/tutorials/solvers/onboard) · [Onboarding source](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/tutorials/solvers/onboard.md)
+
+## Understand the economics
+
+Production performance rewards depend on the competition’s scoring and accounting rules. A solver bears execution costs and can face penalties for failing to execute a winning bid or violating the rules. The bonding pool vouches for the solver’s submission and rewards addresses and puts collateral at risk if the solver breaks competition rules. Model gas and settlement risk in the bid and reconcile the actual payout for the accounting period. [Bidding strategy](/cow-protocol/tutorials/solvers/optimal-bidding) · [Rewards](/cow-protocol/reference/core/auctions/rewards) · [Bonding pools](/cow-protocol/reference/core/auctions/bonding-pools)
+
+For environment access, moving to a new network and tracking payments, see the [solver FAQ](/solvers/faq).

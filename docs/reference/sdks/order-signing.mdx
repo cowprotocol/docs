@@ -1,0 +1,48 @@
+---
+title: "Order signing"
+description: "Look up the EVM order-signing SDK helpers, outputs and contract-wallet boundaries."
+---
+
+<span id="this-page-will-cover" />
+
+This reference covers `OrderSigningUtils` in **`@cowprotocol/sdk-order-signing@1.1.25`**. Use it with an initialized SDK adapter. For the wallet flow, see [Signing and wallet types](/build/concepts/signing). For the signed fields, see [Order schema and UID](/reference/order-model/order-schema).
+
+Sources: [Published declarations](https://cdn.jsdelivr.net/npm/@cowprotocol/sdk-order-signing@1.1.25/dist/index.d.ts) · [Published implementation](https://cdn.jsdelivr.net/npm/@cowprotocol/sdk-order-signing@1.1.25/dist/index.mjs)
+
+## EOA signatures
+
+In these signatures, `chainId` is a `SupportedChainId`, `signer` is the SDK adapter’s `Signer` and `options?` is `ProtocolOptions`. `UnsignedOrder` requires a `receiver` string and omits the quote-only fields `gasAmount`, `gasPrice` and `sellTokenPrice`. Pass the final typed order with the **appData digest** and reviewed amounts.
+
+| Static method | Return type | Signs |
+| --- | --- | --- |
+| `signOrder(order: UnsignedOrder, chainId, signer, options?)` | `Promise<SigningResult>` | The final `Order`. |
+| `signOrderCancellation(orderUid: string, chainId, signer, options?)` | `Promise<SigningResult>` | `OrderCancellations` with one UID. |
+| `signOrderCancellations(orderUids: string[], chainId, signer, options?)` | `Promise<SigningResult>` | `OrderCancellations` with an array of UIDs. |
+
+`SigningResult` is `{ signature: string, signingScheme: EcdsaSigningScheme }`. These methods try EIP-712 and can fall back to `ethsign` for certain provider errors. Use the returned scheme when submitting. EIP-712 signs the typed-data digest. The `ethsign` path applies the Ethereum signed-message prefix to the 32 digest bytes. Submit the order or cancellation in a separate request to the matching Order Book. [ECDSA recovery on settlement](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/mixins/GPv2Signing.sol#L211-L260)
+
+Both cancellation helpers sign **`OrderCancellations(bytes[] orderUids)`**. Send their output to `DELETE /api/v1/orders` with the same UID array, including for one order. The deprecated `DELETE /api/v1/orders/{UID}` expects `OrderCancellation(bytes orderUid)`, a different message. Use the [cancellation guide](/build/guides/cancel-or-replace) for recovery and on-chain invalidation. [Batch endpoint](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L101-L116) · [Deprecated endpoint](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L207-L230)
+
+## Domain and payload helpers
+
+Use the same `chainId` and `options` to compute the UID and sign, then submit to the corresponding Order Book. The signing helpers and domain functions resolve the settlement address from the per-chain `settlementContractOverride` if set. Otherwise `env: 'staging'` selects staging and omitting `env` selects production. Compare the resolved domain with the intended deployment. [EVM deployment directory](/reference/networks-and-deployments#evm-settlement-and-vault-relayer)
+
+| Static method | Return type | Use |
+| --- | --- | --- |
+| `getDomain(chainId, options?)` | `Promise<TypedDataDomain>` | Read the name, version, chain ID and settlement verifier. |
+| `getDomainSeparator(chainId, options?)` | `Promise<string>` | Hash the EIP-712 domain. |
+| `generateOrderId(chainId, order: ContractsOrder, params: Pick<OrderUidParams, 'owner'>, options?)` | `Promise<{ orderId: string, orderDigest: string }>` | Pass `{ owner }` to compute the UID and digest without signing. Use the actual order owner for every scheme. |
+| `getEIP712Types()` | `typeof COW_EIP712_TYPES` | Read the `Order` type map. The package also exports `COW_EIP712_TYPES` and `ORDER_PRIMARY_TYPE` (`"Order"`). |
+| `encodeUnsignedOrder(orderToSign: UnsignedOrder)` | Declared `Record<string, string>` | Prepare ordered fields for the Solidity tuple. It defaults the two balance modes to `erc20` and hashes the three string fields. Other values keep their input types at runtime, including the boolean and numeric expiry. |
+| `getEip1271Signature(orderToSign: UnsignedOrder, ecdsaSignature: string)` | `string` | ABI-encode the order tuple and supplied ECDSA bytes for a verifier that expects this payload. |
+
+`generateOrderId` uses the contracts SDK’s order normalization. For the default receiver, omit the field from its `ContractsOrder` input to encode the zero address. The contracts SDK rejects an explicit zero receiver. Use equivalent receiver encoding when preparing the final typed data and API body. [Published contracts SDK 4.0.1](https://cdn.jsdelivr.net/npm/@cowprotocol/sdk-contracts-ts@4.0.1/dist/index.mjs) · [Offline digest and UID vector](/reference/order-model/order-schema#verify-the-offline-vector)
+
+## ERC-1271 and pre-sign
+
+| Scheme | How to authorize | HTTP order fields |
+| --- | --- | --- |
+| `eip1271` | Use the wallet's own authorization procedure. The order-owning wallet must return `0x1626ba7e` for `isValidSignature(orderDigest, signature)`. | Set `from` to the wallet and `signature` to the wallet-specific bytes. The service prefixes the owner when encoding for settlement. |
+| `presign` | Compute the UID with `generateOrderId`. The account encoded as owner calls `setPreSignature(orderUid, true)` on the selected settlement. | Set `from` to the owner and `signature` to `"0x"`. Settlement uses the owner address with the UID to check pre-sign state. |
+
+The ECDSA helpers above cover EOAs. `getEip1271Signature` performs ABI encoding only. Use its result as the wallet signature bytes only if your verifier expects that exact tuple-plus-bytes layout. Verify the wallet’s actual proof in the settlement caller context before submitting. For pre-sign calldata and recovery, use the [contract-wallet guide](/build/guides/trade-from-a-contract#prepare-the-uid-and-api-payload). [Contract owner check](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/mixins/GPv2Signing.sol#L83-L97) · [Settlement verification](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/mixins/GPv2Signing.sol#L262-L335) · [API-to-settlement encoding](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/model/src/signature.rs#L115-L159)

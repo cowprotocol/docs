@@ -1,0 +1,7 @@
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; color: #20202a; background: #fafafa; font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 720px; margin: auto; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; }
+button { min-height: 44px; padding: 8px 12px; font: inherit; cursor: pointer; }
+section { width: 100%; min-width: 0; }
+[role=status] { overflow-wrap: anywhere; }
