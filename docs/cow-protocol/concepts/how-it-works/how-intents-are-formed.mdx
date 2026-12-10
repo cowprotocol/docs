@@ -155,6 +155,12 @@ The quote response and order construction use a shared vocabulary of amount stag
 The `/quote` response maps directly to `afterNetworkCosts`. `beforeAllFees` is reconstructed from it for partner fee calculations:
 
 ```ts
+const quote = {
+  sellAmount: BigInt(response.quote.sellAmount),
+  buyAmount:  BigInt(response.quote.buyAmount),
+  feeAmount:  BigInt(response.quote.feeAmount),
+}
+
 // /quote response maps to afterNetworkCosts
 const afterNetworkCosts = {
   sellAmount: quote.sellAmount,
@@ -173,16 +179,17 @@ const afterPartnerFees = {
   sellAmount: afterNetworkCosts.sellAmount,
   buyAmount:  afterNetworkCosts.buyAmount - partnerFeeAmount,
 }
-// partnerFeeAmount = beforeAllFees.buyAmount * partnerFeeBps / 10000
+// partnerFeeAmount = beforeAllFees.buyAmount * BigInt(partnerFeeBps) / 10000n
 
 // slippage reduces buy amount (user accepts receiving less)
 const afterSlippage = {
   sellAmount: afterPartnerFees.sellAmount,
   buyAmount:  afterPartnerFees.buyAmount - slippageAmount,
 }
-// slippageAmount = afterPartnerFees.buyAmount * slippageBps / 10000
+// slippageAmount = afterPartnerFees.buyAmount * BigInt(slippageBps) / 10000n
 
 // sign the gross sell budget, including the estimated network cost
+// convert final bigint values with .toString() when building the JSON order
 const amountsToSign = {
   sellAmount: beforeAllFees.sellAmount,  // = quote.sellAmount + quote.feeAmount
   buyAmount:  afterSlippage.buyAmount,   // minimum to receive
@@ -198,6 +205,12 @@ const amountsToSign = {
 The `/quote` sell amount maps to `afterProtocolFees`. The buy amount is fixed and maps to `beforeAllFees`:
 
 ```ts
+const quote = {
+  sellAmount: BigInt(response.quote.sellAmount),
+  buyAmount:  BigInt(response.quote.buyAmount),
+  feeAmount:  BigInt(response.quote.feeAmount),
+}
+
 // /quote response: sell maps to afterProtocolFees, buy is fixed (= beforeAllFees)
 const afterProtocolFees = {
   sellAmount: quote.sellAmount,
@@ -220,17 +233,18 @@ const afterNetworkCosts = {
 const afterPartnerFees = {
   sellAmount: afterNetworkCosts.sellAmount + partnerFeeAmount,
   buyAmount:  afterNetworkCosts.buyAmount,
-  // partnerFeeAmount = beforeAllFees.sellAmount * partnerFeeBps / 10000
+  // partnerFeeAmount = beforeAllFees.sellAmount * BigInt(partnerFeeBps) / 10000n
 }
 
 // slippage increases sell amount (user accepts paying more)
 const afterSlippage = {
   sellAmount: afterPartnerFees.sellAmount + slippageAmount,
   buyAmount:  afterPartnerFees.buyAmount,
-  // slippageAmount = afterPartnerFees.sellAmount * slippageBps / 10000
+  // slippageAmount = afterPartnerFees.sellAmount * BigInt(slippageBps) / 10000n
 }
 
 // buy is fixed (exact amount to receive), sell includes all fees and slippage
+// convert final bigint values with .toString() when building the JSON order
 const amountsToSign = {
   sellAmount: afterSlippage.sellAmount,  // maximum to pay
   buyAmount:  beforeAllFees.buyAmount,   // = quote.buyAmount
@@ -246,7 +260,7 @@ Several layers of fees transform the raw spot price into the final amounts signe
 | Fee | Description | Token |
 |---|---|---|
 | **Network costs** | Gas fees for on-chain execution, estimated by the protocol | Sell token |
-| **Protocol fee** | CoW Protocol's fee, expressed in basis points (`protocolFeeBps`) | Buy token (sell orders) / Sell token (buy orders) |
+| **Protocol volume fee** | Quoted volume fee rate in basis points (`protocolFeeBps`), when configured | Buy token (sell orders) / Sell token (buy orders) |
 | **Partner fee** | Optional fee added by integrators (e.g. widget providers) | Buy token (sell orders) / Sell token (buy orders) |
 | **Slippage** | Tolerance buffer to account for price movements | Buy token (sell orders) / Sell token (buy orders) |
 

@@ -83,7 +83,7 @@ Set one amount on a market swap link. Use `sellAmount` to fix the input or `buyA
 
 :::note Wrapped native token
 
-Each chain has a native token and it's wrapped version. Native tokens are needed to pay any applicable transaction fees.
+Each chain has a native token and its wrapped version. Native tokens are needed to pay any applicable transaction fees.
 
 Examples of native and wrapped tokens on EVM networks. Check current trading support in [Networks and deployments](/reference/networks-and-deployments).
 

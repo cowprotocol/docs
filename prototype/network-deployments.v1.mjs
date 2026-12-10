@@ -1,5 +1,6 @@
 // Verified sources are linked from the generated Networks and deployments page.
 export const verifiedOn = 'November 18, 2026'
+export const robinhoodVerifiedOn = 'December 10, 2026'
 
 export const production = {
   id: 'prod',
@@ -49,16 +50,11 @@ export const evmOrderBooks = [
   { name: 'BNB Chain', chainId: 56, apiPath: '/bnb', explorerPath: '/bnb' },
   { name: 'Plasma', chainId: 9745, apiPath: '/plasma', explorerPath: '/plasma' },
   { name: 'Ink', chainId: 57073, apiPath: '/ink', explorerPath: '/ink' },
+  { name: 'Robinhood Chain', chainId: 4663, apiPath: '/robinhood', explorerPath: '/robinhood' },
   sepolia,
 ]
 
-export const linea = { name: 'Linea', chainId: 59144, apiPath: '/linea', status: 'deprecated' }
-export const robinhood = {
-  name: 'Robinhood Chain',
-  chainId: 4663,
-  apiPath: '/robinhood',
-  status: 'under development',
-}
+export const linea = { name: 'Linea', chainId: 59144, apiPath: '/linea', status: 'removed' }
 
 export const solana = {
   path: '/solana',

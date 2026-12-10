@@ -6,7 +6,7 @@ title_break_before: Authentication
 description: "See how the authenticator manages the solver allowlist and look up its roles, functions and events."
 ---
 
-# GPv2AllowlistAuthentication
+# GPv2AllowListAuthentication
 
 ## Architecture
 

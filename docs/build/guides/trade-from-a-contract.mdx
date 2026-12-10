@@ -23,7 +23,7 @@ For a quoted order, send the selected `signingScheme` and contract address in `f
 This unsigned example uses the shared ethers adapter and Order Signing SDK 1.1.25. Initialize the adapter with your provider as shown in the [adapter setup](/reference/sdks/adapters). Pass the final contract-format order, where `order.appData` is the signed digest. Save the returned UID and digest with the chain, environment and wallet address before a POST or wallet call. Carry forward the quote ID when it belongs to the reviewed terms.
 
 ```js
-import { Interface, keccak256, toUtf8Bytes } from 'ethers'
+import { Interface, ZeroAddress, keccak256, toUtf8Bytes } from 'ethers'
 import { OrderSigningUtils } from '@cowprotocol/sdk-order-signing'
 
 const settlementAbi = new Interface([
@@ -39,8 +39,11 @@ export async function prepareContractOrder({
   const appDataHash = keccak256(toUtf8Bytes(fullAppData))
   if (appDataHash !== order.appData.toLowerCase()) throw new Error('appData digest mismatch')
   const { verifyingContract } = await OrderSigningUtils.getDomain(chainId, { env })
+  const orderToHash = order.receiver === ZeroAddress
+    ? { ...order, receiver: undefined }
+    : order
   const { orderId, orderDigest } = await OrderSigningUtils.generateOrderId(
-    chainId, order, { owner }, { env }
+    chainId, orderToHash, { owner }, { env }
   )
   return {
     uid: orderId,

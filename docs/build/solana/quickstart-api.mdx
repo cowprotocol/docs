@@ -217,6 +217,7 @@ const tx = new Transaction({ feePayer, ...recent }).add(approve, create)
 const key = await readFile(process.env.SOLANA_SECRET_KEY_FILE, 'utf8')
 const wallet = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(key)))
 if (!wallet.publicKey.equals(owner)) throw Error('Wallet owner mismatch.')
+if (!(Date.now() < end)) throw Error('Quote or intent expired.')
 tx.partialSign(wallet)
 const signature = tx.signature ? bs58.encode(tx.signature) : null
 console.log('Save before submitting:', { uid, orderPda, signature, ...recent })

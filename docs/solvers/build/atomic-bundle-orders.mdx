@@ -17,7 +17,7 @@ An atomic bundle wraps the entire EVM settlement. A wrapper can do work before s
 
 The CoW driver encodes the chain from the ordered solution list. A custom driver must keep the complete inner `settle` calldata, including its selector and the auction ID suffix used by the pinned driver. It targets A with `wrappedSettle(settleData, wrapperData)`. The first address is the transaction target. Pack each data length as a two-byte big-endian unsigned integer. After the first wrapper, prefix each entry with its 20-byte address. Each data field must fit in 65,535 bytes. [Driver target selection](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/domain/competition/solution/encoding.rs#L217-L246) · [Packed encoding](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/simulator/src/encoding.rs#L284-L344)
 
-For the two orders above, this offline Node.js example checks the inner wrapper data. It uses illustrative addresses. The driver adds the outer ABI encoding. A local contract test ran these bytes through two wrappers and a mock settlement. It checked the return order and that an inner revert rolled back the outer wrapper’s state.
+For the two orders above, this offline Node.js example checks the inner wrapper data. It uses illustrative addresses. The driver adds the outer ABI encoding. In a contract test with two wrappers and a mock settlement, verify the return order and check that an inner revert rolls back the outer wrapper’s state.
 
 ```js
 const assert = require('node:assert/strict')

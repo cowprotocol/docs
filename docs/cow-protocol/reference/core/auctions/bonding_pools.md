@@ -19,7 +19,7 @@ We stress that the reduced bonding pool setup is just an arrangement within the 
 
 ## How to join a bonding pool
 
-This is done by vouching for a solver's submission address and rewards address with the bonding pool address. This is done by calling the `Vouch` method on the VouchRegister contract using the address that created the bonding pool.
+This is done by vouching for a solver's submission address and rewards address with the bonding pool address. For the vouch to be officially indexed, call `vouch([solver], [bondingPool], [cowRewardTarget])` on VouchRegister from the address that sent the pool's full initial funding.
 
 Vouching contracts:
 
@@ -35,11 +35,11 @@ Vouching contracts:
 - [Ink](https://explorer.inkonchain.com/address/0xAAA4De096D02AE21729aA31D967E148D4e3Ae501)
 - [Robinhood](https://robin.etherscan.io/address/0xAAA4De096D02AE21729aA31D967E148D4e3Ae501)
 
-The `Vouch` method receives a list as an argument and can vouch for multiple submission addresses in a single transaction. The transaction must contain: the submission address for the solver, the bonding pool that is vouching for the solver, and the rewards address that the solver would like to use to receive their [rewards](/cow-protocol/reference/core/auctions/rewards).
+`vouch` takes three parallel address arrays. Entries at the same index describe one solver, and the contract emits one `Vouch` event per solver. The transaction must contain: the submission address for the solver, the bonding pool that is vouching for the solver, and the rewards address that the solver would like to use to receive their [rewards](/cow-protocol/reference/core/auctions/rewards).
 
 ## How to leave a bonding pool
 
-Leaving a bonding pool involves the same process as joining a bonding pool, except that the owner of the bonding pool will call the `invalidateVouching` method instead with the solver's submission address and the bonding pool that vouched for the solver as arguments.
+To leave, the bonding pool owner calls `invalidateVouching([solver], [bondingPool])`. For multiple solvers, pass parallel arrays. The contract emits one `InvalidateVouch` event per solver.
 
 ## How to dissolve a bonding pool
 

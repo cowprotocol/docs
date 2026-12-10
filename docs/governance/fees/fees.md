@@ -58,8 +58,6 @@ All protocol fees are charged in the surplus token, i.e. in the buy token for se
 
 :::
 
-[Published fee schedule](https://github.com/cowprotocol/docs/blob/cb225edb9ef2f28d476d446c1bff8517a4a2eabd/docs/governance/fees/fees.md#protocol-volume-fee)
-
 ### Partner fees
 
 Partners may charge a fee when integrating CoW Protocol.

@@ -83,7 +83,7 @@ The reference driver can merge compatible solutions when merging is configured. 
 ### Submitting settlements
 
 Autopilot asks the driver to submit each selected candidate by its solution ID.
-This is not as straight forward as it sounds when the blockchain is congested and liquidity sources are volatile.
+This is not as straightforward as it sounds when the blockchain is congested and liquidity sources are volatile.
 The reference driver can use public or private submission endpoints according to its configuration. A private endpoint and resimulation can reduce exposure to changing chain state. A transaction can still revert and cost gas. [Submission configuration](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/example.toml)
 
 Production solvers using the reference driver should configure [Solver7702Delegate](../../solvers/solver-7702-delegate.md) during initial driver setup. A single pending solver EOA transaction can delay later settlements; auxiliary accounts provide additional nonce lanes while `GPv2Settlement` still sees the solver EOA as the settlement caller.

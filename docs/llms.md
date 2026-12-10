@@ -19,4 +19,4 @@ title: "Build with AI"
 <span id="windsurf"></span>
 <span id="other-tools"></span>
 
-Give your assistant the URL of the relevant page or attach the text export. For a question about one guide, use **Use with LLM → Copy page** to copy its Markdown or MDX source. Open the rendered guide to read examples imported from other files.
+Give your assistant the URL of the relevant page or attach the text export. For a question about one guide, use **Use with LLM → Copy page** to copy its Markdown export when available. If the export is unavailable, the action tries the raw Markdown or MDX source, then the rendered article text. Open the rendered guide to read examples imported from other files.

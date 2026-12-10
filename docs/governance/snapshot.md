@@ -17,9 +17,9 @@ For a proposal to pass, it must have a _simple majority_ of **YES** votes **and*
 
 | **Parameter** | **Value** |
 | --- | --- |
-| `vote.type` | Basic |
-| `vote.quorum` | 35,000,000 |
-| `vote.period` | 7 days |
+| `voting.type` | Basic |
+| `voting.quorum` | 35,000,000 |
+| `voting.period` | 7 days |
 
 :::tip
 

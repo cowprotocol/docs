@@ -59,7 +59,7 @@ The allow-list is upgradeable to facilitate future decentralization of the proto
 
 The current manager adds and removes individual solvers without upgrading the implementation.
 
-The security considerations of upgradeability are discussed in the [GPv2AllowlistAuthentication](core/allowlist#guarantees-and-invariants) section.
+The security considerations of upgradeability are discussed in the [GPv2AllowListAuthentication](core/allowlist#guarantees-and-invariants) section.
 
 </details>
 
@@ -84,7 +84,7 @@ If developing smart contracts that create orders, make sure at a contract level 
 
 ### `ERC-1271` replayability
 
-The security of [`ERC-1271`](../core/signing-schemes#erc-1271) signatures depend on the developers' implementation of the _signing smart contract_.
+The security of [`ERC-1271`](../core/signing-schemes#erc-1271) signatures depends on the developers' implementation of the _signing smart contract_.
 Different smart contract wallets sign and verify messages very differently from each other.
 
 There's a known issue in some smart-contract wallet implementations that should be known before using `ERC-1271` signatures on CoW Protocol.
@@ -96,7 +96,7 @@ On some popular smart-contract wallets, the signature of an owner is replayable:
 CoW Protocol only checks if the signature is valid; it doesn't know which wallet the signature was intended for.
 This means that an order signed by a wallet with replayable signatures could be executed by another wallet owned by the same owner.
 
-As a general recommendation, you should never sign any message with `ERC-1271` on wallets whose signature are replayable.
+As a general recommendation, you should never sign any message with `ERC-1271` on wallets whose signatures are replayable.
 CoW Protocol can't protect your order from this attack at a protocol level.
 
 #### Mitigation
@@ -130,5 +130,5 @@ The mechanism that allows surplus extraction from arbitrary app data possible is
 Partner fees are encoded in the app data struct and are accounted for once the order is included in the settlement.
 
 From the perspective of the API, two orders with the same parameters and the same owner but different app data are two different valid orders.
-It can happen that the order that is part of the final settlement is the one controlled by the adversary, especially if other order parameters can be changed to create the appearence of an inflated surplus.
+It can happen that the order that is part of the final settlement is the one controlled by the adversary, especially if other order parameters can be changed to create the appearance of an inflated surplus.
 In this case, the order surplus decreases as partner fees are taken from the surplus.

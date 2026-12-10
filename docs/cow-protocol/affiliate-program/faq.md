@@ -264,7 +264,7 @@ This allows us to locate your referral data and investigate efficiently. Request
 
 ### What materials are available to me as an affiliate?
 
-Affiliates can access to a dedicated Discord channel (`#affiliate-program`) where they'll be able to find:
+Affiliates can access a dedicated Discord channel (`#affiliate-program`) where they'll be able to find:
 
 - Brand kit (logos, approved assets)
 - Launch assets

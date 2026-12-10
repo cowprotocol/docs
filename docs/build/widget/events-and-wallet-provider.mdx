@@ -37,7 +37,7 @@ interface EthereumProvider {
 }
 ```
 
-It no longer requires the old guide’s `enable()` method. Ordinary EIP-1193 providers commonly accept optional `id`/`params`; the bridge uses this published request shape. Select and authorize the provider in your host’s wallet flow **after a user action**, then pass that same instance as `provider` with `standaloneMode: false`. The host owns account selection and connection consent. Do not automatically pick a random `window.ethereum` provider or request accounts on page load.
+The widget provider interface does not require `enable()`. Ordinary EIP-1193 providers commonly accept optional `id`/`params`; the bridge uses this published request shape. Select and authorize the provider in your host’s wallet flow **after a user action**, then pass that same instance as `provider` with `standaloneMode: false`. The host owns account selection and connection consent. Do not automatically pick a random `window.ethereum` provider or request accounts on page load.
 
 Save the [lifecycle helper](#lifecycle-and-cleanup) as `src/dom.ts` alongside `config.ts` and `events.ts`. Its `ManagedProvider` requires `removeListener(event, handler)` so the host can detach wallet event handlers. Call this function from your host wallet flow after the user selects a provider. Keep the returned handle for changes and cleanup.
 

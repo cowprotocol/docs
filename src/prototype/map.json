@@ -2313,7 +2313,7 @@
     "cow-protocol/reference/apis/orderbook": "Order book API",
     "cow-protocol/reference/apis/solver": "Solver API",
     "cow-protocol/reference/contracts/core/README": "Core",
-    "cow-protocol/reference/contracts/core/allowlist": "GPv2AllowlistAuthentication",
+    "cow-protocol/reference/contracts/core/allowlist": "GPv2AllowListAuthentication",
     "cow-protocol/reference/contracts/core/settlement": "GPv2Settlement",
     "cow-protocol/reference/contracts/core/vault-relayer": "GPv2VaultRelayer",
     "cow-protocol/reference/contracts/periphery/README": "Periphery",

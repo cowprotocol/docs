@@ -25,7 +25,7 @@ Use the chain ID and environment saved for this UID. Use `prod` for a CoW Swap E
 
 ### 1. Load the terminal order
 
-The indexed settlement must match the configured deployment. Read a terminal order to reconcile its final totals.
+The indexed settlement must match the configured deployment. Read the raw terminal order (so EthFlow native-sell orders keep their wrapped token address for trade comparisons) to reconcile its final totals. If you use authenticated API reads, carry the configured headers and bounded read policy into the raw request.
 
 ```javascript
 import { Interface, JsonRpcProvider } from 'ethers'
@@ -45,10 +45,18 @@ const settlement = settlements[env]?.[chainId]
 if (!settlement || (await provider.getNetwork()).chainId !== BigInt(chainId)) {
   throw Error('Use the saved deployment and chain')
 }
+if (!/^0x[0-9a-f]{112}$/i.test(uid)) {
+  throw Error('Expected a 56-byte order UID')
+}
 const api = new OrderBookApi({ chainId, env })
-const order = await api.getOrder(uid)
+const response = await fetch(api.getOrderLink(uid), {
+  method: 'GET',
+  signal: AbortSignal.timeout(30_000),
+})
+if (!response.ok) throw Error(`Order lookup failed: HTTP ${response.status}`)
+const order = await response.json()
 const same = (a, b) => a.toLowerCase() === b.toLowerCase()
-if (!/^0x[0-9a-f]{112}$/i.test(uid) || !same(order.uid, uid) ||
+if (!same(order.uid, uid) ||
     !['fulfilled', 'expired', 'cancelled'].includes(order.status) ||
     !same(order.settlementContract, settlement)) {
   throw Error('Read the matching terminal order first')

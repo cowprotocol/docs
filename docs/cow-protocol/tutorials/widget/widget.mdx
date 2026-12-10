@@ -12,7 +12,7 @@ Start with [Embed the widget](/cow-protocol/integrate/widget). This guide reuses
 
 ## App key
 
-Set a nonempty `appCode` identifying your integration. It is an application identifier included in order metadata, not a secret API credential. The library rejects an empty/whitespace-only value. The historical guide mentioned a 50-character metadata limit; the host function itself checks nonempty input, so also validate your identifier against the current [appData schema](/cow-protocol/reference/core/intents/app-data). Keep it stable across mounts and use a different value for intentional attribution changes.
+Set a nonempty `appCode` identifying your integration. It is an application identifier included in order metadata, not a secret API credential. The library rejects an empty/whitespace-only value. Also validate your identifier against the current [appData schema](/cow-protocol/reference/core/intents/app-data). Keep it stable across mounts and use a different value for intentional attribution changes.
 
 ## Appearance {#custom-theme}
 
@@ -24,7 +24,7 @@ The minimal embed enables only `params`. Apply an optional export deliberately; 
 
 For mobile layouts, use `rootStyle.width: '100%'` with an explicit height and a sensible maximum width. Numeric CSS values are stringified by the DOM library, so use unit-bearing strings such as `'700px'` for dimensional values. Keep scrolling when height is bounded. For content-driven sizing, use `height: 'var(--dynamicHeight)'` and only hide scrollbars when the frame can grow without a constraining max-height. The library updates that CSS variable from iframe height messages.
 
-The old guide’s hard-coded 400px/600px defaults do not match the installed runtime. Deprecated width/height declarations mention 450px/640px, but this release does not assign those dimensions when omitted. Set the box explicitly.
+Deprecated width/height declarations mention 450px/640px, but this release does not assign those dimensions when omitted. Set the box explicitly.
 
 ## Tokens and pairs {#custom-tokens}
 
@@ -34,7 +34,7 @@ Use `tokenLists` for lists available to both selectors, or `sellTokenLists`/`buy
 
 ### Token metadata {#customtokens}
 
-`customTokens` supplies `{ chainId, address, name, symbol, decimals, logoURI? }` metadata. The compiled example uses canonical Ethereum WETH rather than promoting the earlier guide’s unrelated custom assets. Verify contract address, chain and decimals. Metadata cannot make an unsupported token tradeable.
+`customTokens` supplies `{ chainId, address, name, symbol, decimals, logoURI? }` metadata. The example uses canonical Ethereum WETH. Verify contract address, chain and decimals. Metadata cannot make an unsupported token tradeable.
 
 ### Prioritized tokens {#prioritizedtokens}
 
@@ -47,14 +47,16 @@ The list is ordered as follows:
 3. Prioritized tokens without a balance, in the configured order
 4. All other tokens
 
-Only the order changes: prioritized tokens get no badge or separate section, and search results, "Favorite tokens" and "Recent tokens" are unchanged. Addresses missing from the active token lists are skipped; add them with [`customTokens`](#customtokens).
+Only the order changes: prioritized tokens get no badge or separate section, and search results, "Favorite tokens" and "Recent tokens" are unchanged. Addresses missing from the active token lists are skipped; add them with [`customTokens`](#customtokens). Requires `@cowprotocol/widget-lib` 4.17.0 or later.
 
 ```typescript
-import { createCowSwapWidget, CowSwapWidgetParams } from '@cowprotocol/widget-lib'
+import { createCowSwapWidget, type CowSwapWidgetParams } from '@cowprotocol/widget-lib'
 
-const container = document.getElementById('cowswap-widget')
+const container = document.getElementById('cow-swap')
+if (!container) throw new Error('Missing CoW Swap container')
 
 const params: CowSwapWidgetParams = {
+  appCode: 'your-app',
   prioritizedTokens: {
     1: [
       '0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0', // wstETH
@@ -88,7 +90,7 @@ Values are basis points: 50 bps = 0.5%. `slippage` accepts a `SlippageConfig` di
 <span id="behaviour--validation" />
 <span id="example-json-configurator-ready" />
 
-Use `min >= 0`, `max <= 5000`, `min < max` when both are set, and a `defaultValue` within the bounds. The official frontend validates these settings. Auto-slippage and native-token flows can impose additional behavior; the old fixed ETH-flow floor table is not reproduced as a promise for every deployed release. Inspect effective limits for your actual pair and flow. See [the exact types](/reference/sdks/widget-parameters#supporting-types).
+Use `min >= 0`, `max <= 5000`, `min < max` when both are set, and a `defaultValue` within the bounds. The official frontend validates these settings. Effective slippage limits can vary with auto-slippage, native-token flows and the deployed release. Inspect effective limits for your actual pair and flow. See [the exact types](/reference/sdks/widget-parameters#supporting-types).
 
 ## Update configuration {#widget-updating}
 
@@ -109,7 +111,7 @@ Fee calculation, payment terms and limits belong to [Partner fees](/governance/f
 <span id="fee-bps" />
 <span id="recipient" />
 
-The type supports `FlexibleConfig<T>` for `bps` and recipient, including per-chain and per-trade-type values; [the reference](/reference/sdks/widget-parameters#supporting-types) gives the exact shape. An event-driven fee update must handle missing tokens in partial trade-parameter events, retain complete params and avoid update loops. The old snippets’ zero recipients and incomplete params are not ready-to-use fee configurations.
+The type supports `FlexibleConfig<T>` for `bps` and recipient, including per-chain and per-trade-type values; [the reference](/reference/sdks/widget-parameters#supporting-types) gives the exact shape. An event-driven fee update must handle missing tokens in partial trade-parameter events, retain complete params and avoid update loops. Use a nonzero fee recipient and pass the complete widget params when updating fees.
 
 ## Other customization {#customization}
 
@@ -119,7 +121,7 @@ The type supports `FlexibleConfig<T>` for `bps` and recipient, including per-cha
 
 ### Images
 
-`images.emptyOrders` accepts a URL or `null`; omission leaves the hosted app’s image. The reference does not promise replacements for arbitrary image keys. Custom logos/images and token lists must be reachable under the deployed app’s network policies. Existing historical screenshots remain assets in this repository; use a live preview to assess the current UI.
+`images.emptyOrders` accepts a URL or `null`; omission leaves the hosted app’s image. The reference does not promise replacements for arbitrary image keys. Custom logos/images and token lists must be reachable under the deployed app’s network policies. Use a live preview to assess the current UI.
 
 <span id="earlier-entry-points" />
 

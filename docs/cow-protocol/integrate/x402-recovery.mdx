@@ -108,13 +108,15 @@ channel and receipts. Use the new channel’s own file for its withdrawals.
 ### Preview the offer {#inspect-current-terms}
 
 Install the [quickstart dependencies](./x402.mdx#2-set-up-the-example) with
-Node.js 22.13+ or 24, then copy the preview and purchase blocks below, in order, into `quote.mjs`. Run
-`node --env-file=.env quote.mjs` to preview without a key. The Base USDC
-payment buys an Ethereum quote. A 1 USDC deposit covers 1,000 quotes at
-0.001 USDC each while that price holds.
+Node.js 22.13+ or 24, save [inspect.mjs](./x402.mdx#inspection-script) in the
+same directory, then copy the preview and purchase blocks below, in order, into
+`quote.mjs`. Run `node --env-file=.env quote.mjs` to preview without a key. The
+Base USDC payment buys an Ethereum quote. A 1 USDC deposit covers 1,000 quotes
+at 0.001 USDC each while that price holds.
 
 ```javascript
 import { x402Client, x402HTTPClient } from '@x402/fetch'
+import { selectOffer, maxDeposit } from './inspect.mjs'
 const endpoint = 'https://x402.cow.fi/mainnet/api/v1/quote'
 const zero = '0x0000000000000000000000000000000000000000'
 const body = JSON.stringify({
@@ -135,10 +137,7 @@ if (response.status !== 402) {
 const transport = new x402HTTPClient(new x402Client())
 const terms = transport.getPaymentRequiredResponse(n => response.headers.get(n))
 const network = 'eip155:8453'
-const asset = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'
-const offer = terms.accepts.find(o => o.scheme === 'batch-settlement' &&
-  o.network === network && o.asset.toLowerCase() === asset.toLowerCase())
-if (!offer) throw Error('No Base USDC offer.')
+const offer = selectOffer(terms)
 console.log(offer)
 ```
 
@@ -161,6 +160,7 @@ directory per payer. Coordinate use of the same channel across clients and
 keep its terms, SDK storage and any earlier signed attempts together.
 
 ```javascript
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import readline from 'node:readline/promises'
 import { toClientEvmSigner } from '@x402/evm'
@@ -183,6 +183,10 @@ if (process.env.BUY_QUOTE === '1') {
   const storage = new FileClientChannelStorage({ directory: './x402-state' })
   const scheme = new BatchSettlementEvmScheme(toClientEvmSigner(account, rpc), {
     storage, salt: process.env.CHANNEL_SALT ?? zeroHash,
+    depositStrategy: ({ depositAmount }) => {
+      if (BigInt(depositAmount) > maxDeposit) throw Error('Deposit exceeds limit.')
+      return depositAmount
+    },
   })
   const client = new x402Client().register(network, scheme)
   const paidClient = new x402HTTPClient(client)
@@ -194,7 +198,10 @@ if (process.env.BUY_QUOTE === '1') {
   const file = `./x402-channels/${channelId}.json`
   if (!existsSync(file)) writeFileSync(file,
     JSON.stringify({ network, channelConfig, channelId }), { mode: 0o600 })
-  console.log({ channelId, file })
+  mkdirSync('./x402-attempts', { recursive: true, mode: 0o700 })
+  const savedAttempt = `./x402-attempts/${randomUUID()}.json`
+  writeFileSync(savedAttempt, JSON.stringify(payload), { flag: 'wx', mode: 0o600 })
+  console.log({ channelId, file, savedAttempt })
   const headers = paidClient.encodePaymentSignatureHeader(payload)
   const paid = await fetch(endpoint, { ...request,
     headers: { ...request.headers, ...headers },

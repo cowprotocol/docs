@@ -15,8 +15,6 @@ First, [exercise the engine locally](#2-locally-developing-your-solver). Then [c
 
 With the **CoW DAO bonding pool**, coordinate onboarding, KYC, driver operation, submission keys and applicable service fees with the onboarding team. With an **independent bonding pool**, arrange vouching with that pool and agree with the competition operator who runs the driver, manages the submission keys and coordinates allowlisting. The pool vouches for a submission address and its rewards address. Follow the [bonding pool procedure](/cow-protocol/reference/core/auctions/bonding-pools) and confirm the pool’s current fees, financial obligations and supported networks before committing funds.
 
-Sources: [Onboarding arrangements](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/tutorials/solvers/onboard.md#1-essential-information-for-joining-the-solver-competition)
-
 ## Run the engine locally {#2-locally-developing-your-solver}
 
 Implement `POST /solve`. Start with a recorded or synthetic auction. Check the response against the solver API, then [connect a local driver](/cow-protocol/tutorials/solvers/local_test) and confirm that it can encode and simulate your solution. Record the auction ID, deadline, your response time and any validation error. For an auction with no viable route, return `{"solutions":[]}`.
@@ -49,8 +47,6 @@ Sources: [Solver interface](https://github.com/cowprotocol/services/blob/5d1c273
 
 Ask an admin in the [CoW Swap Solvers group](https://t.me/+2Z_-DW57meA1MDlh) which shadow network is available. Give the operator the solver name, team contact, network, engine base URL and any connection restrictions. Use shadow to measure response times, inspect simulated settlements and compare bids on production order flow. Shadow does not send the settlements on-chain.
 
-Sources: [Shadow onboarding](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/tutorials/solvers/onboard.md#3-joining-the-shadow-test-competition)
-
 ### Base URL and deadlines {#exposed-endpoint}
 
 For example, give the operator `https://solver.example/shadow/mainnet` **if those are your agreed environment and network**. The pinned driver appends `solve` and posts the auction to `/shadow/mainnet/solve`. Including `/solve` in that configured base would append it twice. Size the reverse proxy for the incoming auction request. Return the solution before the **solver deadline** in the auction. The driver reserves time for post-processing. Its HTTP client can wait until the later **driver deadline**, so a connection that is still open does not mean the engine is on time.
@@ -69,8 +65,6 @@ Sources: [Driver configuration](https://github.com/cowprotocol/services/blob/5d1
 
 Bring the team’s contacts, intended network, pool choice, solver strategy and examples of shadow results to the onboarding call. For the CoW DAO pool, wait for the team to identify the authorized recipient, required KYC materials and submission channel before sending personal documents. Agree who will monitor the engine, fund the submission account and reconcile payouts.
 
-Sources: [Onboarding call](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/tutorials/solvers/onboard.md#4-kyc-checks-and-onboarding-call)
-
 ## Exercise on-chain settlement in staging {#5-joining-the-staging-barn-competition}
 
 | Handoff | What to check |
@@ -81,13 +75,9 @@ Sources: [Onboarding call](https://github.com/cowprotocol/docs/blob/3fa74609ad38
 
 For a winning staging bid, record the auction ID, transaction hash, receipt status and executed orders. [Check that the fills match the bid](/build/guides/track-an-order#find-executions-and-confirm-settlement). Resolve timeouts, unexpected reverts or insufficient gas before requesting production. Confirm the treatment of staging costs and incentives with the operator.
 
-Sources: [Staging procedure](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/tutorials/solvers/onboard.md#5-joining-the-staging-barn-competition)
-
 ## Coordinate production activation {#6-moving-to-production}
 
 Share the staging evidence with the operator. Confirm the production endpoint, network, submission address, vouch, rewards address and go-live window. Watch the first production auctions through submission and receipt. Use the current onboarding agreement for eligibility and timing.
-
-Sources: [Production handoff](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/tutorials/solvers/onboard.md#6-moving-to-production)
 
 ### Reconcile rewards {#7-weekly-rewards-and-accounting}
 
@@ -100,8 +90,6 @@ Sources: [Rewards FAQ](/solvers/faq#rewards)
 <span id="9-joining-the-mainnet-competition" /><span id="10-joining-the-quoting-competition" />
 
 Agree each additional network with the operator, including Ethereum mainnet. Repeat endpoint configuration, vouching, submission authorization and gas funding for the new chain, and verify the rewards address. The separate quoting competition evaluates price estimates. Coordinate its integration and consult its [reward rules](/cow-protocol/reference/core/auctions/rewards#price-estimation-competition-rewards-cip-88) if you intend to participate.
-
-Sources: [Network onboarding](https://github.com/cowprotocol/docs/blob/3fa74609ad3891f4257ad3a6dca0aeda9caf272d/docs/cow-protocol/tutorials/solvers/onboard.md#8-moving-to-other-networks)
 
 ## Solver FAQ {#11-faq}
 

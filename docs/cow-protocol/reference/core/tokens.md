@@ -24,9 +24,9 @@ The Solana Order Book accepts classic SPL Token and compatible Token-2022 mints.
 
 ## New `ERC-20` tokens
 
-Have you created a new `ERC-20` and want to make it seemlessly tradeable on CoW Protocol?
+Have you created a new `ERC-20` and want to make it seamlessly tradeable on CoW Protocol?
 
-- Bootstrap a Uni v2 (or some other well-known AMM) pool with the token (and it's minimum viable liquidity)
+- Bootstrap a Uni v2 (or some other well-known AMM) pool with the token (and its minimum viable liquidity)
 - Reach out to solvers to let them know about the best liquidity source and how they can integrate it
 - Fill out the [Add Token](https://github.com/cowprotocol/token-lists/issues/new?assignees=&labels=addToken&projects=&template=addTokenForm.yml&title=%5BAddToken%5D+%60SYMBOL%60+on+%60NETWORK%60) form if you want to express your desire to have the token added to CoW Swap's token list
 

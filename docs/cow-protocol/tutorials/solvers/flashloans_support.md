@@ -36,7 +36,7 @@ Estimate gas for the router call, including all callbacks, hooks and repayment. 
 
 ### Adjusting the order filtering logic
 
-Many solvers implement some order filtering logic that, for example, discards orders with missing balances early so the matching engine does not have to process them. Orders may be placed if taking out a flashloan and executing the pre-hooks will lead to sufficient balance and allowance for the order. In Aave’s case, for example, the order will only pass the signature verification check if the pre-hook executed successfully. And that can only be executed if the `receiver` in the flashloan hint got enough tokens before hand.
+Many solvers implement some order filtering logic that, for example, discards orders with missing balances early so the matching engine does not have to process them. Orders may be placed if taking out a flashloan and executing the pre-hooks will lead to sufficient balance and allowance for the order. In Aave’s case, for example, the order will only pass the signature verification check if the pre-hook executed successfully. And that can only be executed if the `receiver` in the flashloan hint got enough tokens beforehand.
 
 A zero starting balance can be valid if the loan and hooks supply the required assets. Keep the order as a candidate, then simulate the complete transaction before bidding. A state override can help estimate a route during search, but it cannot verify the lending or repayment calls it replaces.
 

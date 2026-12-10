@@ -290,11 +290,13 @@ test('api: quote errors are reported before submission', async t => {
   assert.deepEqual(flow.events, ['quote'])
 })
 
-test('api: a changed budget prevents submission', async t => {
-  const flow = await arrange(t, 'api', { quoteFields: { feeAmount: '0' } })
-  await assert.rejects(flow.run, /Check amounts/)
-  assert.deepEqual(flow.events, ['quote'])
-})
+for (const page of ['api', 'sdk']) {
+  test(`${page}: a changed budget prevents submission`, async t => {
+    const flow = await arrange(t, page, { quoteFields: { feeAmount: '0' } })
+    await assert.rejects(flow.run, /Check amounts/)
+    assert.deepEqual(flow.events, ['quote'])
+  })
+}
 
 for (const [reason, response] of [
   ['DuplicatedOrder', () => Response.json({ errorType: 'DuplicatedOrder' }, { status: 400 })],

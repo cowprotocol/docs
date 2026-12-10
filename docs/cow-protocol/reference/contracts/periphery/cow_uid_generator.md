@@ -56,7 +56,7 @@ public view returns (bytes32 hash,  bytes memory encoded)
 | **Parameter** | **Description** |
 | --- | --- |
 | `sellToken` | The token address being sold if the order is a sell order, or the token that the user owes if the order is a buy order |
-| `buyToken` | The token the user will receive if the order is a sell order, or the token the user wants to buy if if the order is a buy order |
+| `buyToken` | The token the user will receive if the order is a sell order, or the token the user wants to buy if the order is a buy order |
 | `receiver` | The address to receive the bought tokens |
 | `sellAmount` | Signed sell amount in base units. Use a positive amount for a valid Order Book order. |
 | `buyAmount` | Signed buy amount in base units. Use a positive amount for a valid Order Book order. |

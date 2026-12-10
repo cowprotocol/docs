@@ -23,7 +23,7 @@ Quote streaming is not available through the x402 endpoint.
 
 ### 1. Check the terms
 
-Save the [inspection script](#inspection-script) as `inspect.mjs` and run `node inspect.mjs` to read an offer that meets the client’s limits. The payment example selects the scheme, network and asset, then shows the fresh offer for you to review against your limits.
+Save the [inspection script](#inspection-script) as `inspect.mjs` and run `node inspect.mjs` to read an offer that meets the client’s limits. The payment example reuses `selectOffer` and `maxDeposit` from `inspect.mjs`, caps each deposit or top-up before signing, and shows the fresh offer for you to review against your limits.
 
 It shows the selected price, receiver, receiver authorizer, minimum deposit and withdrawal delay without a key, signature or payment.
 Fund your wallet with enough Base USDC if you accept the terms.

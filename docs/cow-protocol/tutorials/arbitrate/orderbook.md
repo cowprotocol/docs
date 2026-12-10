@@ -64,7 +64,7 @@ sequenceDiagram
     deactivate Order book
 ```
 
-After selecting the parameters of their trade, most traders want to see an estimate of how much tokens they will receive in order to pick a reasonable limit price.
+After selecting the parameters of their trade, most traders want to see an estimate of how many tokens they will receive in order to pick a reasonable limit price.
 For that they send a `/quote` request to the orderbook. 
 The orderbook is connected to a subset of solvers that are participating in the competitions (technically their [**drivers**](./solver/driver)) and creates price estimates by sending these solvers a request to solve a batch auction containing just a single order.
 
@@ -86,7 +86,7 @@ However, there are some more involved operations, which are worth explaining in 
 ### Getting quotes
 
 The quoting process piggy-backs on the solver competition.
-Solver are tasked in finding a matching for an auction instance including only one order (the order to be quoted).
+Solvers are tasked with finding a matching for an auction instance including only one order (the order to be quoted).
 These quote auctions have a _significantly_ shorter deadline to solve "quote" auctions as they are fundamentally simpler to solve.
 
 The EVM quote API offers three `priceQuality` modes. For sell orders the trader seeks a larger buy amount. For buy orders the trader seeks a smaller sell amount.

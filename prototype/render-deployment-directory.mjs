@@ -1,4 +1,4 @@
-import { environments, evmOrderBooks, linea, production, robinhood, sepolia, solana, staging, verifiedOn } from './network-deployments.v1.mjs'
+import { environments, evmOrderBooks, linea, production, robinhoodVerifiedOn, sepolia, solana, staging, verifiedOn } from './network-deployments.v1.mjs'
 
 const code = (value) => `\`${value}\``
 const link = (label, url) => `[${label}](${url})`
@@ -53,13 +53,13 @@ Choose the chain and the CoW service environment together. The environment selec
 
 ## EVM order books {#evm-order-books}
 
-Append API paths such as ${code('/api/v1/quote')} to the base URL. For CoW Explorer, use the listed chain view and append ${code('/orders/{uid}')}.
+Append API paths such as ${code('/api/v1/quote')} to the base URL. For CoW Explorer, open the listed chain view and append ${code('/orders/{uid}')} to the chain path (dropping any trailing slash on Ethereum).
 
 ${evmOrderBookTable}
 
-### Deprecated and development entries {#deprecated-and-development-entries}
+### Deprecated and removed networks {#deprecated-and-development-entries}
 
-The pinned SDK lists ${linea.name} (${code(linea.chainId)}, API suffix ${code(linea.apiPath)}) as ${linea.status} and ${robinhood.name} (${code(robinhood.chainId)}, ${code(robinhood.apiPath)}) as ${robinhood.status}. A configured URL or responding version endpoint confirms routing only. Check current support for the intended trading product before using either. [EVM OpenAPI server list](https://github.com/cowprotocol/services/blob/2fef9505bf60df6950d4cdbc244f999facdd6de9/crates/orderbook/openapi.yml#L5-L54), [sdk-config 2.11.2](https://www.npmjs.com/package/@cowprotocol/sdk-config/v/2.11.2), [sdk-order-book 4.6.1](https://www.npmjs.com/package/@cowprotocol/sdk-order-book/v/4.6.1), [CoW Explorer routes](https://github.com/cowprotocol/cowswap/blob/2140cd9bf2c9fbdb088557e56cf0a1bdc26eaded/libs/common-utils/src/explorer.ts)
+${linea.name} (${code(linea.chainId)}) was removed from the SDK’s supported chains on December 2, 2026. The CoW Swap, Explorer and widget removal merged on December 3, 2026. The pinned Order Book specification still lists ${code(linea.apiPath)} for production and staging; current backend availability is unverified. A configured URL or responding version endpoint confirms routing only. Check current support for the intended trading product before using a chain. [EVM OpenAPI server list](https://github.com/cowprotocol/services/blob/2fef9505bf60df6950d4cdbc244f999facdd6de9/crates/orderbook/openapi.yml#L5-L54), [sdk-config 2.11.2](https://www.npmjs.com/package/@cowprotocol/sdk-config/v/2.11.2), [sdk-order-book 4.6.1](https://www.npmjs.com/package/@cowprotocol/sdk-order-book/v/4.6.1), [CoW Explorer routes](https://github.com/cowprotocol/cowswap/blob/2140cd9bf2c9fbdb088557e56cf0a1bdc26eaded/libs/common-utils/src/explorer.ts)
 
 ## EVM settlement and Vault Relayer {#evm-settlement-and-vault-relayer}
 
@@ -87,6 +87,6 @@ ${solanaDeploymentTable}
 
 The mainnet-beta RPC reported executable accounts at both program addresses on ${verifiedOn}. The documented configuration covers mainnet-beta. Follow [Solana’s test setup](/build/solana/test-and-go-live#establish-the-environment-first) for the matching account checks. [Solana API and environment guide](https://docs.cow.fi/cow-protocol/integrate/solana#choose-an-environment), [program IDs](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/lib.rs)
 
-Every listed API base returned ${code(200)} from ${code('GET /api/v1/version')} on ${verifiedOn}. These are reachability and configuration checks. Feature availability, liquidity and execution depend on the chain, environment and trading flow.
+Every listed API base returned ${code(200)} from ${code('GET /api/v1/version')} on ${verifiedOn} (Robinhood Chain verified on ${robinhoodVerifiedOn}). These are reachability and configuration checks. Feature availability, liquidity and execution depend on the chain, environment and trading flow.
 `
 }

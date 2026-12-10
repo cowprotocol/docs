@@ -9,7 +9,7 @@ Start with the [Solana SDK quickstart](./quickstart-sdk.mdx) or [raw-API quickst
 
 Use the staging Order Book and settlement program with a mainnet-beta RPC. With the SDK, set `env: 'staging'` in both clients. With the raw API, check the builder's pinned program, version and API base. Verify mint programs, state/delegate and buffer addresses for the deployment. [Solana API bases and settlement programs](/reference/networks-and-deployments#solana-mainnet-beta)
 
-A staging endpoint is not a faucet testnet. No supported CoW devnet configuration was established here. Unit/local-validator tests can help with account and instruction logic, but a private devnet/local program also needs compatible state, buffers, quotes, indexer and solvers; merely changing `RPC_URL` does not provide those components.
+A staging endpoint is not a faucet testnet. The quickstarts use mainnet-beta and provide no devnet configuration. Unit/local-validator tests can help with account and instruction logic, but a private devnet/local program also needs compatible state, buffers, quotes, indexer and solvers; merely changing `RPC_URL` does not provide those components.
 
 ## Check your integration {#run-the-pinned-offline-checks}
 
@@ -54,6 +54,6 @@ Build a separately reviewed production configuration. Verify the selected API, a
 
 Keep the SDK, config, order-book client, web3.js and SPL Token versions pinned together. Rerun construction and recovery checks on upgrades; changing program version can change PDAs and delegations. Recheck account rent, transaction fees, solver liquidity and sponsorship policy with the intended tokens. Native SOL, Token-2022 extensions and multisig wallets require their own test matrices.
 
-Choose a finality policy, persist pending attempts and deduplicated fills, and monitor creation/confirmation errors, indexing lag, aging open orders and missing settlement evidence. Reclaiming order rent is separate from trade completion and does not undo fills or revoke token delegation. Production funding and the first small trade require the wallet owner’s explicit consent; no such trade was made in preparing this batch.
+Choose a finality policy, persist pending attempts and deduplicated fills, and monitor creation/confirmation errors, indexing lag, aging open orders and missing settlement evidence. Reclaiming order rent is separate from trade completion and does not undo fills or revoke token delegation. Production funding and the first small trade require the wallet owner’s explicit consent. Record finalized settlement evidence for that trade.
 
 If creation, indexing or settlement evidence disagrees, follow [Solana troubleshooting](./troubleshooting.mdx) using the saved environment and identifiers.

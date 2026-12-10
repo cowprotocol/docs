@@ -19,7 +19,7 @@ Its role can be broadly summarized into these main purposes.
 
 1. [Cutting auctions](#cutting-auctions)
    - Data availability consensus around which orders are valid for a given batch
-   - The initial exchange rates for each traded tokens which are used to normalize surplus across different orders
+   - The initial exchange rates for each traded token which are used to normalize surplus across different orders
 2. [Solver competition](#solver-competition)
    - Data availability consensus around the available solution candidates and their score
    - Asking each winning driver to settle its selected solution
