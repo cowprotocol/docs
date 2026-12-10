@@ -2,6 +2,17 @@
     "cleanUrls": true,
     "buildCommand": "npm install -g pnpm && yarn build",
     "outputDirectory": "build",
+    "headers": [
+        {
+            "source": "/:path(.*)\\.md",
+            "headers": [
+                {
+                    "key": "Content-Type",
+                    "value": "text/plain; charset=utf-8"
+                }
+            ]
+        }
+    ],
     "redirects": [
         {
             "source": "/mevblocker/(.+)",
@@ -590,6 +601,11 @@
         },
         {
             "source": "/off-chain-services/in-depth-solver-specification/appendix-token-conservation-per-order-aka-local-token-conservation",
+            "destination": "/cow-protocol/reference/core/auctions/competition-rules",
+            "statusCode": 301
+        },
+        {
+            "source": "/cow-protocol/reference/core/auctions/ebbo-rules",
             "destination": "/cow-protocol/reference/core/auctions/competition-rules",
             "statusCode": 301
         },

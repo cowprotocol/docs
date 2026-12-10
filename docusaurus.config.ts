@@ -148,6 +148,10 @@ const config: Config = {
       {
         generateLLMsTxt: false,
         generateLLMsFullTxt: true,
+        // vercel.json serves .md as text/plain because some AI readers reject text/markdown.
+        generateMarkdownFiles: true,
+        preserveDirectoryStructure: false,
+        useRelativeUrls: true,
         excludeImports: true,
         removeDuplicateHeadings: true,
         ignoreFiles: ['mevblocker/**'],

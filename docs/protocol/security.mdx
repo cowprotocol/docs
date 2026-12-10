@@ -18,7 +18,7 @@ The EVM rows below describe the ordinary `GPv2Settlement.settle()` path with val
 | Fill policy | Per-UID accounting caps sell quantity for sell orders or buy quantity for buy orders. Fill-or-kill requires the full quantity; owner invalidation blocks later fills. |
 | Spending | The relayer accepts calls only from its creator settlement contract, which forbids relayer-targeting interactions. Balance and approval are required; allowance is not escrow. |
 | Atomicity | One settlement transaction reverts on failure. Separate transactions are not atomic together; reverted transactions still cost gas. |
-| Fairness | Scoring, filtering, service validation and governance enforce competition policy. Auction rank, UDCP, EBBO and arbitrary metadata are not core contract checks. |
+| Fairness | Scoring, filtering, service validation and governance enforce competition policy. Auction rank, UDCP and arbitrary metadata are not core contract checks. |
 | Solver access | On-chain authentication restricts submission. It does not prove a bond balance or auction win; bonds/penalties are not insurance. |
 
 A zero EVM receiver resolves to the owner. A nonzero signed `feeAmount` adds sell-token spending, pro rata for partial fills. Fill accounting is local to the deployment and UID; distinct orders can compete for one balance. Cancellation does not undo earlier fills. Verify the intended spender, supported token behavior and total debit, and reject zero amounts.
@@ -33,7 +33,7 @@ An API response accepting a sponsored partially signed transaction is not proof 
 
 ## Competition, governance and MEV
 
-The [auction mechanism](/cow-protocol/concepts/introduction/fair-combinatorial-auction) compares received bids, not every possible route across all liquidity. Its direction-level fairness filter and bounded greedy winner selection are off-chain; they are not a proof of globally optimal routing. UDCP is scoped to a solution’s directed pairs, with policy exceptions for hook costs. EBBO is a specified baseline-liquidity policy enforced through competition governance, rather than a contract oracle for every available venue.
+The [auction mechanism](/cow-protocol/concepts/introduction/fair-combinatorial-auction) compares received bids, not every possible route across all liquidity. Its direction-level fairness filter and bounded greedy winner selection are off-chain; they are not a proof of globally optimal routing. UDCP is scoped to a solution’s directed pairs, with policy exceptions for hook costs.
 
 Solver access and the behavior of protocol services depend on administrative and governance controls. The EVM settlement and relayer are separate from the upgradeable authentication mechanism; adding/removing a solver changes who may submit, not the signed order limit. Bonds and penalties discourage misconduct but do not make malicious behavior or losses impossible. Follow the canonical [participation/bonding rules](/cow-protocol/reference/core/auctions/bonding-pools) and [allowlist reference](/cow-protocol/reference/contracts/core/allowlist) for those controls.
 

@@ -45,7 +45,7 @@ The performance reward is capped from above and below using the function $$\text
 The upper cap $$c_u$$ is equal to a chain-specific fraction $$\beta$$ of the protocol fee (excluding partner fees) that the protocol earned from the trades in all solutions successfully executed on-chain by the solver in that auction. $$\beta$$ is determined by the following values:
 
 - Ethereum mainnet, Arbitrum, Base chain, and BNB: $$\beta = 50\%$$
-- Gnosis Chain, Avalanche, Polygon, Linea, Ink, and Plasma: $$\beta = 100\%$$
+- Gnosis Chain, Avalanche, Polygon, Linea, Ink, Plasma, and Robinhood: $$\beta = 100\%$$
 
 The parameter $$\beta$$, which naturally corresponds to a revenue-sharing parameter between protocol and solvers, is set to 50% by default. The core team has a mandate to change this parameter for individual networks, if needed, to a value in the interval [50%, 100%], given that the network has a total revenue less than 5% of the total protocol revenue.
 
@@ -79,6 +79,7 @@ The fraction $$\phi_o$$ depends on the chain and on whether the two tokens trade
 - Linea: $$2 \;\textrm{bps}$$
 - Ink: $$1 \;\textrm{bps}$$
 - Plasma: $$1 \;\textrm{bps}$$
+- Robinhood: $$1 \;\textrm{bps}$$
 
 These caps are chosen such that solvers settle their winning solutions with a high probability, given estimates of price movements during the window of exclusivity, i.e., the time between the moment a solver is notified that it won and the deadline by which the auction has to be settled. The core team has a mandate to change the penalty cap per order within the interval [0 bps, 10 bps], if needed, to tune the trade-off between competitive prices and fast execution. Any change to the penalty cap is announced to solvers in advance and reflected in this documentation.
 
@@ -108,47 +109,83 @@ $$
 
 where $$B$$ is the consistency budget and $$m_j$$ is solver $$j$$’s consistency metric. The sum runs over all solvers. The core team has a mandate to adapt this metric when they see fit; every change will be announced in advance on the [CoW Protocol forum](https://forum.cow.fi).
 
-**Current metric: bid quality and settlement success on fill-or-kill market orders.**
-Since June 30, 2026, each solver's share of the consistency budget is proportional to a metric that combines the quality of the solver's bids with its settlement success rate, as announced in [this forum post](https://forum.cow.fi/t/consistency-metric-v2/3474).
-It replaces an earlier metric that simply counted the executed orders a solver had bid on.
-Executions of out-of-market limit orders do not earn consistency rewards, as announced in [this forum post](https://forum.cow.fi/t/consistency-metric-v2-1-in-market-orders-only/3577).
-Executions of partially fillable orders do not earn consistency rewards either, as announced in [this forum post](https://forum.cow.fi/t/consistency-metric-v2-1-in-market-orders-only/3577/7).
+**Current metric: local payments from the consistency budget of each executed order.**
+Since the accounting period starting on November 24, 2026, each solver's share of the consistency budget is proportional to its local payments, which are paid from the consistency budgets that the executed orders themselves contributed, as proposed in [this forum post](https://forum.cow.fi/t/proposal-for-consistency-rewards-v2-2/3809).
+This replaces an earlier metric that gave every executed fill-or-kill market order the same weight, independent of the protocol fee the order paid.
 
-The metric has two components:
+The metric is computed in three steps.
 
-**1. Bid quality.** A solver bids on an order if it submits a solution containing that order. For each executed fill-or-kill market order, the solvers that bid on the order in the auction in which it was executed share a total weight of one, in proportion to the surplus they proposed. The share of solver $$i$$ for order $$o$$ is
-
-$$
-\textrm{orderShare}_i(o) = \frac{\textrm{surplus}_i(o)}{\sum_{j} \textrm{surplus}_j(o)},
-$$
-
-where $$\textrm{surplus}_i(o)$$ is the largest surplus that any of solver $$i$$'s solutions proposed for order $$o$$ in that auction (the difference between the proposed execution amounts and the order's limit amounts), and the sum runs over all solvers that bid on the order. If all bids on an order propose zero surplus, the share of every solver for that order is set to zero. We stress that only solutions that pass the fairness filtering are considered in the above computations. Since each executed order distributes a total weight of one, orders with few competitive bids yield a larger share for the solvers submitting them, an incentive for solvers to join such competitions with competitive bids.
-
-Only executions of **fill-or-kill market orders** distribute a weight. An order is a market order if its limit price is no better than the price implied by the quote that led to the creation of the order, net of all fees. This is the same classification used for [quote rewards](#price-estimation-competition-rewards-cip-88).
-
-**2. Settlement success rate.** The success rate of solver $$i$$ in an accounting period is
+**1. Local consistency budget per auction and solver.**
+In each auction, solver $$i$$ has a local consistency budget
 
 $$
-p_i = \frac{N_{\mathrm{settled},i}}{N_{\mathrm{won},i}}.
+\begin{aligned}
+\textrm{localConsistencyBudget}_i = \max(&\beta \cdot \textrm{protocolFee}^{\textrm{in time}}_i \\
+&- \max(\textrm{totalScore} - \textrm{referenceScore}_i, 0), 0),
+\end{aligned}
 $$
 
-Here $$N_{\mathrm{won},i}$$ counts auction-order pairs the solver won, and $$N_{\mathrm{settled},i}$$ counts those it settled in time. Solver $$i$$ wins an order in an auction if the order is part of one of solver $$i$$'s winning solutions in that auction. Each such pair counts once towards the denominator, and towards the numerator only if solver $$i$$ then settled the order onchain within that auction's deadline. In particular, winning the same order repeatedly without settling it lowers the success rate: a solver that wins an order in $$n$$ auctions but only settles it after the $$n$$-th win has a success rate of $$1/n$$ (all else being equal). A solver that does not win any order in the period has a success rate of zero.
+where $$\textrm{protocolFee}^{\textrm{in time}}_i$$ is the protocol fee (excluding partner fees) earned from the solutions that solver $$i$$ settled onchain within the auction deadline.
+The term that is subtracted is the performance reward solver $$i$$ would have received, before capping, had all of its winning solutions settled in time.
 
-The consistency metric of solver $$i$$ for an accounting period is the product
+If all winning solutions of solver $$i$$ settle in time, the local consistency budget is equal to solver $$i$$'s contribution to the consistency budget in that auction.
+If some of them do not, neither the performance reward that is not paid nor the penalty is added to the local consistency budget.
+A failed settlement therefore does not increase the consistency budget of the solver's other orders in the same auction, on which the solver is itself a bidder.
+
+**2. Consistency budget per order.**
+The local consistency budget is split among the orders that solver $$i$$ settled in time in that auction, in proportion to their protocol fees:
 
 $$
-m_i = p_i \cdot \sum_{o} \textrm{orderShare}_i(o),
+\textrm{orderConsistencyBudget}(o) = \textrm{localConsistencyBudget}_i \cdot \frac{\textrm{protocolFee}(o)}{\sum_{o'} \textrm{protocolFee}(o')},
 $$
 
-where the sum runs over all executions of fill-or-kill market orders in the period. The settlement success rate is computed over all orders the solver won, including out-of-market limit orders and partially fillable orders.
+where $$\textrm{protocolFee}(o)$$ is the protocol fee (excluding partner fees) earned from order $$o$$ and the sum runs over all orders settled in time by solver $$i$$ in that auction.
+An order that does not pay a protocol fee has no consistency budget.
 
-For example, suppose four solvers bid on a fill-or-kill market order with proposed surplus of 0.1, 0.08, 0.019, and 0.001 ETH. The total proposed surplus is 0.2 ETH, so the order shares are 0.5, 0.4, 0.095, and 0.005, respectively. If the solvers have success rates of 0.8, 0.9, 1.0, and 0.5 in the accounting period, this order contributes 0.4, 0.36, 0.095, and 0.0025, respectively, to their consistency metrics.
+**3. Local payments per order.**
+A solver bids on an order if it submits a solution containing that order.
+The consistency budget of an executed order is split among all solvers that bid on the order in the auction in which it was executed, including the winner, in proportion to their settlement success rate multiplied by the surplus they proposed.
+The local payment to solver $$j$$ for order $$o$$ is
 
-:::note
+$$
+\textrm{localPayment}_j(o) = \textrm{orderConsistencyBudget}(o) \cdot \frac{\textrm{successRate}_j \cdot \textrm{surplus}_j(o)}{\sum_{k} \textrm{successRate}_k \cdot \textrm{surplus}_k(o)},
+$$
 
-The [forum post](https://forum.cow.fi/t/consistency-metric-v2/3474) defines bid quality in terms of surplus relative to the winning bid. Since the winning bid's surplus cancels out in the normalization, that definition is equivalent to the one given here.
+where $$\textrm{surplus}_j(o)$$ is the largest surplus that any of solver $$j$$'s solutions proposed for order $$o$$ in that auction (the difference between the proposed execution amounts and the order's limit amounts), and the sum runs over all solvers that bid on the order.
+If the denominator is zero, no local payment is made for that order.
+We stress that only solutions that pass the fairness filtering are considered in the above computations.
 
-:::
+The success rate of solver $$j$$ in an accounting period is
+
+$$
+\textrm{successRate}_j = \frac{\textrm{count}(\textrm{auction-order pairs won and settled in time by } j)}{\textrm{count}(\textrm{auction-order pairs won by } j)}.
+$$
+
+Both counts are at the level of auction-order pairs: solver $$j$$ wins an order in an auction if the order is part of one of solver $$j$$'s winning solutions in that auction.
+Each such pair counts once towards the denominator, and towards the numerator only if solver $$j$$ then settled the order onchain within that auction's deadline.
+In particular, winning the same order repeatedly without settling it lowers the success rate: a solver that wins an order in $$n$$ auctions but only settles it after the $$n$$-th win has a success rate of $$1/n$$ (all else being equal).
+A solver that does not win any order in the period has a success rate of zero.
+
+The consistency metric of solver $$i$$ for an accounting period is the sum of its local payments,
+
+$$
+\textrm{consistencyMetric}_i = \sum_{o} \textrm{localPayment}_i(o),
+$$
+
+where the sum runs over all executions of orders in the period.
+All executed orders are in scope, including out-of-market limit orders and partially fillable orders.
+
+The local payments of all solvers in an accounting period can add up to less than the consistency budget of that period.
+The remainder comes from penalties, from performance rewards that were not paid because a solution did not settle in time, from $$\beta$$ times the protocol fee of solutions that settled onchain only after the auction deadline, and from orders for which no local payment is made.
+It is distributed by scaling the local payments of an accounting period with a common factor such that the consistency rewards add up to the consistency budget of that period.
+
+For example, suppose solver 1 wins an auction on Ethereum mainnet with a single order and settles it in time.
+The order pays a protocol fee of 0.01 ETH, so the upper cap is 0.005 ETH.
+The difference between the total score and the reference score is 0.002 ETH, which is paid as performance reward.
+The local consistency budget is the remaining 0.003 ETH, and it is the consistency budget of that order.
+Solvers 1 and 2 bid on the order with proposed surplus of 0.006 ETH and 0.004 ETH, and have success rates of 0.8 and 0.6 in the accounting period.
+Their weights are 0.0048 and 0.0024, so they receive 2/3 and 1/3 of the order's consistency budget: local payments of 0.002 ETH and 0.001 ETH, respectively.
+Had the difference between the total score and the reference score been 0.005 ETH or more, the performance reward would have been at its cap and the order would have had no consistency budget.
 
 ### Buffer accounting
 

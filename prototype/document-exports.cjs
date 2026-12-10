@@ -21,7 +21,7 @@ module.exports = function documentExports({siteConfig}) {
     async postBuild({outDir}) {
       const links = documents.map(doc => {
         const title = doc.title.replace(/([\\\[\]])/g, '\\$1')
-        const route = doc.permalink.replace(/\/$/, '') || '/'
+        const route = (doc.permalink.replace(/\/$/, '') || '/index') + '.md'
         const description = doc.description ? ' — ' + doc.description.replace(/\s+/g, ' ').trim() : ''
         return '- [' + title + '](' + route + ')' + description
       })

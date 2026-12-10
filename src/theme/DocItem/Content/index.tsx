@@ -47,6 +47,7 @@ export default function DocItemContent({children}: {children: React.ReactNode}) 
           <a className="cow-home-bookmark" id="how-to-use-cow-daos-documentation" href="#what-do-you-want-to-do">Choose a documentation guide ↓</a>
           <Link className="cow-home-bookmark" id="what-is-cow-protocol" to="/cow-protocol">Read the introduction to CoW Protocol →</Link>
           <Link className="cow-home-bookmark" id="governance" to="/governance">Open CoW DAO governance →</Link>
+          <Link className="cow-home-bookmark" id="documentation-for-ai-agents" to="/llms">Open documentation for AI agents →</Link>
         </>
       )}
       {!landing && (

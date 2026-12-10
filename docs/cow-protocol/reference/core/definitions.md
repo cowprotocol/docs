@@ -34,10 +34,6 @@ The difference between the quote the user received and the price at which their 
 
 An order flow where the trader can authorize the trade without submitting the settlement transaction or paying its gas directly. Network fees can still affect the trade amounts. Token approval or other setup can require a transaction. [Approvals](/build/concepts/approvals)
 
-## EBBO
-
-Ethereum Best Bid and Offer. The solver competition’s reference execution from the defined baseline protocols, tokens and routes for an order. [Baseline rules](auctions/competition-rules#base-protocols-and-tokens)
-
 ## Internal buffers {#buffers}
 
 A portfolio of tokens that is owned by the CoW Protocol in the settlement contract. They accumulate as the protocol collects fees during its standard operations. The buffers are used by solvers to facilitate trading and their total value is kept low by regular withdrawals.

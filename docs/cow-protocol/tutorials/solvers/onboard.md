@@ -61,7 +61,7 @@ Sources: [Request construction and deadlines](https://github.com/cowprotocol/ser
 
 <span id="--wrapping--unwrapping-native-tokens" /><span id="--liquidity-fetching" /><span id="--fairness-checks-for-ebbo" /><span id="--merging-disjoint-solutions" />
 
-Confirm how the driver represents native assets and who inserts any unwrap, which liquidity the engine will receive, and whether the driver can merge compatible solutions. Check that the resulting settlements meet the competition’s fairness and execution requirements, including [EBBO rules](/cow-protocol/reference/core/auctions/ebbo-rules) where applicable.
+Confirm how the driver represents native assets and who inserts any unwrap, which liquidity the engine will receive, and whether the driver can merge compatible solutions. Check that the resulting settlements meet the competition’s fairness and execution requirements in the [competition rules](/cow-protocol/reference/core/auctions/competition-rules).
 
 Sources: [Driver configuration](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/example.toml)
 

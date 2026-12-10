@@ -66,6 +66,7 @@ Only `appCode` is required. **Unset** below means the host library leaves the va
 | `sellTokensFilter` | `TokenSelectorFilter` | Unset; narrows sell selection/search on top of lists. |
 | `buyTokensFilter` | `TokenSelectorFilter` | Unset; narrows buy selection/search. |
 | `customTokens` | `TokenInfo[]` | Unset; explicit token metadata does not create protocol support/liquidity. |
+| `prioritizedTokens` | `Partial<Record<TargetChainId, string[]>>` | Unset; token addresses per network moved up in the "All tokens" list right after the native token and held balances. See [Prioritized tokens](/cow-protocol/tutorials/widget#prioritizedtokens). |
 | `tokenPairConstraints` | `TokenPairConstraint[]` | Unset; **blocks** listed directional pairs. Not an allowlist. |
 | `partnerFee` | `PartnerFee` | Unset; no partner fee is configured by the example. [Canonical fee explanation](/governance/fees/partner-fee). |
 | `slippage` | `FlexibleSlippageConfig` | Unset; hosted app’s effective slippage policy applies. Explicit values are bps. |

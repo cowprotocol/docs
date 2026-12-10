@@ -14,6 +14,20 @@ Right after the order is created, Autopilot calls the [`/settle_fast_path` endpo
 
 The exclusivity window is configured in blocks for each deployment. Autopilot adds that window to the latest observed block number to get the inclusion deadline. Use the absolute block deadline sent to the driver for this attempt.
 
+Configured fast-path windows by network:
+
+- Mainnet: 1 block
+- Gnosis chain: 1 block
+- Arbitrum: 8 blocks
+- Base: 10 blocks
+- Avalanche: 2 blocks
+- Polygon: 2 blocks
+- BNB: 5 blocks
+- Linea: 1 block
+- Plasma: 2 blocks
+- Ink: 2 blocks
+- Robinhood: 20 blocks
+
 Sources: [Deadline calculation](https://github.com/cowprotocol/services/blob/a43632e1551cd53767703e62285b6ca9f235fdae/crates/autopilot/src/fast_path.rs#L504-L523)
 
 ## Fallback to a regular auction

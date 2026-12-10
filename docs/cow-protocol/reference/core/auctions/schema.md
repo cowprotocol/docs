@@ -22,7 +22,7 @@ The keys are token contract addresses. Each entry describes the token’s decima
 
 ### `orders`
 
-Each order identifies its UID, owner, token pair, side, fill policy, validity, token source and destination, pre- and post-interactions, appData hash and signature. Route against the driver’s `sellAmount` and `buyAmount`. The `fullSellAmount` and `fullBuyAmount` fields give the original signed amounts. The balance fields on this interface are `sellTokenSource` and `buyTokenDestination`. The pinned driver retains `class` for compatibility and emits limit orders on this interface. Some orders also carry a [penalty cap](/cow-protocol/reference/core/auctions/rewards#penalty-caps) or [wrapper requirements](/solvers/build/atomic-bundle-orders).
+Each order identifies its UID, owner, token pair, side, fill policy, validity, token source and destination, pre- and post-interactions, appData hash and signature. Route against the driver’s `sellAmount` and `buyAmount`, which are already adjusted for prior partial fills and any volume-based protocol or partner fee. The `fullSellAmount` and `fullBuyAmount` fields give the original signed amounts; they coincide with `sellAmount` and `buyAmount` when there is no partial fill and no volume-based fee (for example, an order between correlated tokens without a partner fee). The balance fields on this interface are `sellTokenSource` and `buyTokenDestination`. The pinned driver retains `class` for compatibility and emits limit orders on this interface. Some orders also carry a [penalty cap](/cow-protocol/reference/core/auctions/rewards#penalty-caps) or [wrapper requirements](/solvers/build/atomic-bundle-orders).
 
 ### `deadline`
 

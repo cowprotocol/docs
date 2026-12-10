@@ -36,6 +36,39 @@ Use `tokenLists` for lists available to both selectors, or `sellTokenLists`/`buy
 
 `customTokens` supplies `{ chainId, address, name, symbol, decimals, logoURI? }` metadata. The compiled example uses canonical Ethereum WETH rather than promoting the earlier guide’s unrelated custom assets. Verify contract address, chain and decimals. Metadata cannot make an unsupported token tradeable.
 
+### Prioritized tokens {#prioritizedtokens}
+
+Use `prioritizedTokens` to move your own tokens up the "All tokens" list in the token selector without hiding the others. The map is keyed by chain ID, and the selector applies the list for the network it displays, including a bridge destination network.
+
+The list is ordered as follows:
+
+1. The native token
+2. Tokens the wallet holds (a prioritized token with a balance stays in this group)
+3. Prioritized tokens without a balance, in the configured order
+4. All other tokens
+
+Only the order changes: prioritized tokens get no badge or separate section, and search results, "Favorite tokens" and "Recent tokens" are unchanged. Addresses missing from the active token lists are skipped; add them with [`customTokens`](#customtokens).
+
+```typescript
+import { createCowSwapWidget, CowSwapWidgetParams } from '@cowprotocol/widget-lib'
+
+const container = document.getElementById('cowswap-widget')
+
+const params: CowSwapWidgetParams = {
+  prioritizedTokens: {
+    1: [
+      '0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0', // wstETH
+      '0x5A98FcBEA516Cf06857215779Fd812CA3beF1B32', // LDO
+    ],
+    42161: ['0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f'], // WBTC
+  },
+}
+
+createCowSwapWidget(container, { params })
+```
+
+In the [widget configurator](https://widget.cow.fi), set it under Tokens → "Prioritized tokens", one address per line.
+
 ### Selector filters
 
 `sellTokensFilter` and `buyTokensFilter` narrow selector/search results, with optional `tokens`, `excludedTokens`, `onlyWithBalance` and explanatory `notice`. `onlyWithBalance` is ignored without a wallet and for bridge target tokens. These are selection UX controls; they do not grant wallet permissions or prove backend trade eligibility. `disableTokenImport` separately controls user imports.

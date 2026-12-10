@@ -518,7 +518,6 @@ export const tabs = {
       E('Rules', `${cp}/reference/core/auctions/competition-rules`),
       E('Rewards', `${cp}/reference/core/auctions/rewards`),
       E('Accounting and payouts', `${cp}/reference/core/auctions/accounting`),
-      E('EBBO violations', `${cp}/reference/core/auctions/ebbo-rules`),
       E('Bonding pools', `${cp}/reference/core/auctions/bonding-pools`),
     ]),
     G('Reference', [

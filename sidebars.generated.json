@@ -893,11 +893,6 @@
         },
         {
           "type": "doc",
-          "id": "cow-protocol/reference/core/auctions/ebbo-rules",
-          "label": "EBBO violations"
-        },
-        {
-          "type": "doc",
           "id": "cow-protocol/reference/core/auctions/bonding-pools",
           "label": "Bonding pools"
         }

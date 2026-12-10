@@ -1190,16 +1190,6 @@
         "Accounting and payouts"
       ]
     },
-    "cow-protocol/reference/core/auctions/ebbo-rules": {
-      "kind": "existing",
-      "status": "as-is",
-      "tab": "solvers",
-      "trail": [
-        "Solvers",
-        "Competition",
-        "EBBO violations"
-      ]
-    },
     "cow-protocol/reference/core/auctions/bonding-pools": {
       "kind": "existing",
       "status": "as-is",
@@ -2337,7 +2327,6 @@
     "cow-protocol/reference/core/auctions/accounting": "Accounting and payouts",
     "cow-protocol/reference/core/auctions/bonding-pools": "Bonding pools",
     "cow-protocol/reference/core/auctions/competition-rules": "Solver competition rules",
-    "cow-protocol/reference/core/auctions/ebbo-rules": "EBBO violations",
     "cow-protocol/reference/core/auctions/fast-path": "Fast-path flow",
     "cow-protocol/reference/core/auctions/rewards": "Solver rewards",
     "cow-protocol/reference/core/auctions/schema": "Auction instance and solution schema",
@@ -2363,7 +2352,7 @@
     "cow-protocol/tutorials/cow-explorer/batch-auction": "By batch auction",
     "cow-protocol/tutorials/cow-explorer/order": "By order",
     "cow-protocol/tutorials/cow-swap/README": "Overview and supported wallets",
-    "cow-protocol/tutorials/cow-swap/custom-links": "Deep links to CoW Swap",
+    "cow-protocol/tutorials/cow-swap/custom-links": "CoW Swap deeplinks: swaps and limit orders",
     "cow-protocol/tutorials/cow-swap/flash-loans": "Repay Aave debt with collateral",
     "cow-protocol/tutorials/cow-swap/limit": "Limit orders",
     "cow-protocol/tutorials/cow-swap/native": "Native tokens",

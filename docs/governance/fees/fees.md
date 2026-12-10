@@ -17,11 +17,11 @@ The rates below come from the published EVM schedule. Under CIP-90, the core tea
 
 ### Surplus fee on out-of-market limit orders
 
-> **Definition:** 50% of surplus on out-of-market limit orders, capped at 0.98% of the total volume of the order
+> **Definition:** 50% of surplus on out-of-market limit orders, capped at 99% of the total volume of the order
 >
 > **Eligible orders:** the fee only applies to out-of-market limit orders and discrete TWAP orders where the order is not executable at the time it is generated
 >
-> **Fee calculation:** surplus \* 0.5 **OR** volume \* 0.0098 [whichever number is lower]
+> **Fee calculation:** surplus \* 0.5 **OR** volume \* 0.99 [whichever number is lower]
 
 ### Quote improvement fee on market orders
 
@@ -37,12 +37,12 @@ The rates below come from the published EVM schedule. Under CIP-90, the core tea
 
 > **Definition:** A tiered fee based on the total volume of the order, adjusted by asset type
 >
-> **Eligible orders:** orders between uncorrelated assets. Orders between correlated assets currently incur zero protocol volume fee.
+> **Eligible orders:** all orders, except orders between correlated assets (e.g. stablecoin to stablecoin), which are currently not charged a volume fee
 >
 > **Fee structure:**
 > - **Standard Assets:** 2 basis points (bps)
 > - **Correlated Assets (Stables/RWAs):** 0 basis points (bps)
-> 
+>
 > **Fee calculation:**
 > - **Standard**: Volume * 0.0002
 > - **Correlated:** no protocol volume fee

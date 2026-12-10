@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useId } from 'react'
 import sources from '@generated/document-exports/default/sources.js'
 import styles from './styles.module.css'
+import { useLocation } from '@docusaurus/router'
 
 // Simple inline SVG icons
 const ChatGPTIcon = () => (
@@ -39,6 +40,7 @@ interface Props {
 }
 
 export default function AiActionsDropdown({ docId }: Props) {
+  const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
   const ref = useRef<HTMLDivElement>(null)
@@ -97,32 +99,42 @@ export default function AiActionsDropdown({ docId }: Props) {
 
   const pageUrl = typeof window !== 'undefined' ? window.location.href : ''
 
+  // MEV Blocker pages are excluded from Markdown exports.
+  const markdownUrl =
+    pathname === '/mevblocker' || pathname.startsWith('/mevblocker/')
+      ? undefined
+      : (pathname.replace(/\/$/, '') || '/index') + '.md'
   const rawUrl = sources[docId]
+  const viewTargetUrl = markdownUrl ?? rawUrl
+  const sourceUrl = markdownUrl && pageUrl ? new URL(markdownUrl, pageUrl).href : pageUrl
 
   const openInChatGPT = () => {
-    const q = encodeURIComponent(`Read from ${pageUrl} so I can ask questions about it`)
+    const q = encodeURIComponent(`Read from ${sourceUrl} so I can ask questions about it`)
     window.open(`https://chatgpt.com/?q=${q}`, '_blank', 'noopener,noreferrer')
     closeMenu(true)
   }
 
   const openInClaude = () => {
-    const q = encodeURIComponent(`Read from ${pageUrl} so I can ask questions about it`)
+    const q = encodeURIComponent(`Read from ${sourceUrl} so I can ask questions about it`)
     window.open(`https://claude.ai/new?q=${q}`, '_blank', 'noopener,noreferrer')
     closeMenu(true)
   }
 
   const copyPage = async () => {
     const loadMarkdown = async () => {
-      try {
-        if (!rawUrl) throw new Error('Missing raw source')
-        const res = await fetch(rawUrl)
-        if (!res.ok) throw new Error('Failed to fetch markdown')
-        return await res.text()
-      } catch {
-        const article = document.querySelector('article')
-        if (!article) throw new Error('No article to copy')
-        return article.innerText
+      for (const candidate of [markdownUrl, rawUrl]) {
+        if (!candidate) continue
+        try {
+          const res = await fetch(candidate)
+          if (!res.ok || res.headers.get('content-type')?.includes('text/html')) continue
+          return await res.text()
+        } catch {
+          // Try next fallback source.
+        }
       }
+      const article = document.querySelector('article')
+      if (!article) throw new Error('No article to copy')
+      return article.innerText
     }
 
     try {
@@ -145,8 +157,8 @@ export default function AiActionsDropdown({ docId }: Props) {
   }
 
   const viewMarkdown = () => {
-    if (rawUrl) {
-      window.open(rawUrl, '_blank', 'noopener,noreferrer')
+    if (viewTargetUrl) {
+      window.open(viewTargetUrl, '_blank', 'noopener,noreferrer')
     }
     closeMenu(true)
   }
@@ -214,7 +226,7 @@ export default function AiActionsDropdown({ docId }: Props) {
             </span>
           </button>
 
-          {rawUrl && (
+          {viewTargetUrl && (
             <button type="button" className={styles.item} onClick={viewMarkdown}>
               <MarkdownIcon />
               <span className={styles.itemText}>

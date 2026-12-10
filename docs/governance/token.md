@@ -25,6 +25,7 @@ The Ethereum contract issues COW. The other addresses below are bridged versions
 | Linea        | N/A                                                                                                                                       |
 | Plasma       | N/A                                                                                                                                       |
 | Ink          | N/A                                                                                                                                       |
+| Robinhood    | N/A                                                                                                                                       |
 
 [^bridgedTokens]:
     These contracts were not developed nor deployed by CoW DAO, however, they are the bridged versions of the canonical token from Ethereum, using the official bridges.
@@ -47,6 +48,7 @@ The Ethereum contract issues COW. The other addresses below are bridged versions
 | Linea        | N/A                                                                                                                    |
 | Plasma       | N/A                                                                                                                    |
 | Ink          | N/A                                                                                                                    |
+| Robinhood    | N/A                                                                                                                    |
 
 ## Supply & inflation schedule
 
