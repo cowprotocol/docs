@@ -10,7 +10,7 @@ pagination_prev: null
 ---
 
 import CodeBlock from '@theme/CodeBlock'
-import {Hero, Action, Flow, FlowStep, Cards, Card, DocLink} from '@site/src/components/prototype/Cards'
+import {Hero, Action, Flow, FlowStep, Cards, Card, TrackBanner, DocLink} from '@site/src/components/prototype/Cards'
 import {swap} from '@site/src/components/prototype/snippets'
 
 <Hero
@@ -84,9 +84,13 @@ import {swap} from '@site/src/components/prototype/snippets'
   />
 </Cards>
 
-<div className="cow-footnote">
-  Building on Solana? The same journey has its own track: <DocLink doc="build/solana/README">Build on Solana</DocLink>.
-</div>
+<TrackBanner
+  icon="solana"
+  title="Building on Solana?"
+  desc="The same journey has its own track with dedicated quickstarts, guides, and API reference."
+  label="Build on Solana"
+  doc="build/solana/README"
+/>
 
 <div className="cow-split">
   <div>

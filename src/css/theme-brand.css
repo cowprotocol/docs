@@ -132,6 +132,7 @@ html[data-theme='dark']:root {
 .cow-card__title,
 .cow-flow__title,
 .cow-hero__eyebrow,
+.cow-track-banner__title,
 .theme-admonition > div:first-child {
   font-feature-settings: normal;
 }
@@ -576,4 +577,32 @@ html[data-theme='dark'] .cow-card:hover .cow-card__arrow {
 html[data-theme='dark'] .cow-card__icon[class*='cow-card__icon--'] {
   background: rgba(249, 150, 238, 0.16);
   color: #fccaf2;
+}
+
+.cow-track-banner {
+  border-color: rgba(102, 1, 142, 0.16);
+  border-radius: 20px;
+  background: linear-gradient(90deg, rgba(252, 202, 242, 0.32) 0%, #f0dede 100%);
+}
+
+html[data-theme='dark'] .cow-track-banner {
+  border-color: rgba(252, 202, 242, 0.22);
+  background: linear-gradient(90deg, rgba(249, 150, 238, 0.13) 0%, #1e1617 100%);
+}
+
+.cow-track-banner__icon {
+  border-radius: 12px;
+  background: #fccaf2;
+  color: #490072;
+}
+
+html[data-theme='dark'] .cow-track-banner__icon {
+  background: rgba(249, 150, 238, 0.18);
+  color: #fccaf2;
+}
+
+.cow-track-banner__title {
+  font-family: var(--cow-font-display);
+  font-weight: 700;
+  letter-spacing: 0;
 }

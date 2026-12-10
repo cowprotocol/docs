@@ -64,7 +64,16 @@ const tones: Record<string, 'purple' | 'blue' | 'orange' | 'lime' | 'yellow'> = 
   widget: 'purple',
 }
 
+function SolanaMark({size = 20}: {size?: number}): React.ReactNode {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M5.6 15.8a.9.9 0 0 1 .64-.26h13.55a.45.45 0 0 1 .32.77l-2.71 2.71a.9.9 0 0 1-.64.26H3.21a.45.45 0 0 1-.32-.77l2.71-2.71Zm0-10.82a.9.9 0 0 1 .64-.26h13.55a.45.45 0 0 1 .32.77L17.4 8.2a.9.9 0 0 1-.64.26H3.21a.45.45 0 0 1-.32-.77L5.6 4.98Zm11.8 5.38a.9.9 0 0 0-.64-.26H3.21a.45.45 0 0 0-.32.77l2.71 2.71a.9.9 0 0 0 .64.26h13.55a.45.45 0 0 0 .32-.77l-2.71-2.71Z" />
+    </svg>
+  )
+}
+
 function Icon({name, size = 20}: {name: string; size?: number}): React.ReactNode {
+  if (name === 'solana') return <SolanaMark size={size} />
   const Component = icons[name]
   if (!Component) throw new Error(`Unknown card icon "${name}"`)
   return <Component size={size} strokeWidth={1.75} aria-hidden="true" />
@@ -187,6 +196,42 @@ export function Step({title, children}: {title: string; children: React.ReactNod
       <span className="cow-step__title">{title}</span>
       <span className="cow-step__body">{children}</span>
     </li>
+  )
+}
+
+export function TrackBanner({
+  icon,
+  title,
+  desc,
+  label,
+  doc,
+  to,
+}: {
+  icon?: string
+  title: string
+  desc: string
+  label: string
+  doc?: string
+  to?: string
+}): React.ReactNode {
+  return (
+    <aside className="cow-track-banner" aria-label={title}>
+      <div className="cow-track-banner__lead">
+        {icon && (
+          <span className="cow-track-banner__icon">
+            <Icon name={icon} />
+          </span>
+        )}
+        <div className="cow-track-banner__copy">
+          <span className="cow-track-banner__title">{title}</span>
+          <span className="cow-track-banner__desc">{desc}</span>
+        </div>
+      </div>
+      <Link className="cow-btn cow-btn--solid cow-track-banner__cta" to={useTarget(doc, to)}>
+        {label}
+        <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
+      </Link>
+    </aside>
   )
 }
 
