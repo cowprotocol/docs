@@ -1,34 +1,22 @@
 ---
+description: "Use the documentation index or full-text export to give an AI assistant context from the CoW Protocol docs."
 sidebar_position: 5
-sidebar_label: "🤖 LLMs.txt"
-title: "LLMs.txt"
+title: "Build with AI"
 ---
 
-# LLMs.txt
-
-CoW DAO documentation follows the [llmstxt.org](https://llmstxt.org/) standard, making it easy for AI tools and large language models to understand our documentation.
+# Build with AI
 
 ## Available files
 
-| File | Description |
-|------|-------------|
-| [llms.txt](https://docs.cow.fi/llms.txt) | Structured overview with links to all documentation pages |
-| [llms-full.txt](https://docs.cow.fi/llms-full.txt) | Complete documentation content in a single file |
+| File | Contents |
+| --- | --- |
+| [llms.txt](pathname:///llms.txt) | An index of documentation pages. Links resolve against the site that served the index. |
+| [llms-full.txt](pathname:///llms-full.txt) | Documentation text collected into one file. Pages with imported code samples, diagrams or interactive elements are easiest to read on the site. |
 
 ## Usage
 
-### Cursor
+<span id="cursor"></span>
+<span id="windsurf"></span>
+<span id="other-tools"></span>
 
-Use the `@Docs` feature to add the llms.txt URL as a documentation source. This gives Cursor accurate context about CoW Protocol and Governance when generating code suggestions.
-
-See [Cursor docs](https://docs.cursor.com/context/@-symbols/@-docs) for more details.
-
-### Windsurf
-
-Reference the llms.txt file using `@` mentions or add it to your `.windsurfrules` configuration to enhance Windsurf's understanding of CoW DAO products.
-
-See [Windsurf docs](https://docs.windsurf.com/windsurf/memories) for more details.
-
-### Other tools
-
-Any AI tool that supports the llms.txt standard can use these files. Point it to `https://docs.cow.fi/llms.txt` or `https://docs.cow.fi/llms-full.txt` depending on whether you need an overview or full content.
+Give your assistant the URL of the relevant page or attach the text export. For a question about one guide, use **Use with LLM → Copy page** to copy its Markdown export when available. If the export is unavailable, the action tries the raw Markdown or MDX source, then the rendered article text. Open the rendered guide to read examples imported from other files.

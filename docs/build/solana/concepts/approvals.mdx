@@ -1,0 +1,109 @@
+---
+title: "Approvals and settlement buffers"
+description: "Check the exact Solana sell account, shared delegate allowance and buy-side settlement buffer before creating an order."
+---
+
+<span id="this-page-will-cover" />
+
+Match the order's API environment, RPC cluster, settlement program and version before reading accounts. Staging and production both run on mainnet-beta and derive different addresses. The quickstarts use existing classic SPL WSOL and USDC associated token accounts (ATAs) and an existing USDC settlement buffer. [Solana deployments](/reference/networks-and-deployments#solana-mainnet-beta)
+
+## Check the sell account and delegate
+
+1. Read the exact sell account in the intent. Use `quote.solanaQuote.intent.sellTokenAccount` in the SDK quickstart or `sellAta` in the raw-API quickstart. Check the account's mint, token authority (the intent owner), initialization and freeze state. Use the mint account's RPC `owner` to identify the token program. The sell account must belong to that program too. The program accepts the token account named in the intent, while `approveCowProtocol` builds an approval for the owner's ATA derived with the supplied sell token program. [Settlement checks](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/src/processor/begin_settle.rs#L316-L362) · [SDK approval](https://www.npmjs.com/package/@cowprotocol/sdk-trading-solana/v/2.0.0)
+2. Derive the settlement **state PDA** from `[settlementSeed]` under the intended program ID. Verify the program is executable and owns that state account. Compare the token account's `delegate` with the derived state address. Check both `amount` (balance) and `delegatedAmount` (remaining allowance) in integer base units. Both must cover the intended debit, which is the full signed sell amount for the quickstarts' fill-or-kill sell. [State PDA](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/pda/state.rs#L1-L23)
+
+### Account for open orders and fills
+
+One token account has one delegate and one allowance shared by all orders using it. Each delegated transfer consumes allowance, and another approval replaces the total even when the delegate is the same. Reconcile open orders and pending submissions against your saved intents by exact sell account. Use the order PDA's cumulative `withdrawn` and `received` amounts and [verify indexed fills](/cow-protocol/integrate/solana#verify-executions-and-settlement). For example, a partially fillable sell for 1,000,000 atoms with 400,000 withdrawn has 600,000 left. For a partially fillable buy, budget up to `floor((buyAmount - received) * sellAmount / buyAmount)` sell atoms at the signed limit. Compare the combined remaining sell budget of the orders you intend to keep executable with the current balance and allowance. Re-read before authorizing any change. [Cumulative fill checks](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/src/processor/begin_settle.rs#L377-L443)
+
+If a different delegate is present or an earlier submission is unresolved, pause and identify what relies on that permission. If the correct delegate already has enough allowance, keep it. If a new allowance is needed, review the replacement total and secure the owner's consent, or use a dedicated account in a new intent. Both demos build an approval for exactly one order, so use an account with no conflicting delegate or other open or pending orders. For an unsigned attempt with an account, mint, token program or deployment mismatch, correct the inputs and rebuild. For an existing attempt, [reconcile it first](/cow-protocol/integrate/solana#track-an-order).
+
+## Check the buy-side buffer
+
+For an SPL buy, derive the buffer PDA from `[settlementSeed, buyMintBytes, "buffer"]` under the same program ID. At that address expect an initialized, unfrozen token account owned by the buy mint's token program, with the expected buy mint and the **settlement state PDA as its token authority**. The receiver's account is separate. `FinalizeSettle` pays it from this buffer using the state PDA. Native SOL payouts use a separate lamport buffer. For Token-2022, use the mint's token program and check deployment support for its extensions. [Buffer derivation](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/pda/buffer.rs#L1-L67) · [Payout](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/src/processor/finalize_settle.rs#L46-L98)
+
+If the buffer is missing, confirm the deployment and mint, then coordinate with the deployment operator before proceeding with either demo. In the pinned v0.5 program, any caller can invoke `CreateBuffer` with a signing payer that funds the new buffer's rent. The settlement program allocates the canonical PDA and initializes it under the mint's token program. The instruction leaves an existing buffer in place. The quickstarts' owner or sponsor funds the creation transaction fee and order-account rent. Buffer rent has its own payer. If an existing buffer has the wrong mint, authority or program owner, stop and share the derived address and account reads with the operator. [Buffer instruction and payer](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/instruction/create_buffer.rs#L17-L47) · [Buffer initialization](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/src/processor/create_buffer.rs#L20-L64)
+
+## Read-only staging example
+
+Save as `inspect-accounts.mjs` beside the quickstart's installed `@solana/web3.js@1.98.4` and `@solana/spl-token@0.4.14`. Set `RPC_URL` to mainnet-beta and `OWNER_ADDRESS` to the public order owner. Optionally set `RECEIVER_ADDRESS` for a different recipient. With only these public keys the example derives both classic ATAs, including for an off-curve vault. If an existing intent names a different sell account, pass it as `SELL_TOKEN_ACCOUNT`. Run `node inspect-accounts.mjs`. Here `ready` means the account passed the structural checks (initialized, unfrozen, expected mint, owner, and token program); before signing, also compare the reported sell `balance` against the full intended debit and review the current `delegate` and `allowance` (accounting for the exact approval the quickstarts build). For `InvalidBuyTokenAccount`, start with the receiver row. For `SellAmountDoesNotCoverFee`, review the budget and request a new quote only if you choose a new amount.
+
+```js
+import { Connection, PublicKey } from '@solana/web3.js'
+import {
+  getAssociatedTokenAddressSync,
+  TOKEN_PROGRAM_ID,
+  unpackAccount,
+  unpackMint,
+} from '@solana/spl-token'
+
+const rpc = new Connection(process.env.RPC_URL, 'confirmed')
+const owner = new PublicKey(process.env.OWNER_ADDRESS)
+const receiver = new PublicKey(process.env.RECEIVER_ADDRESS || owner)
+const program = new PublicKey('EzHqcdJssenE2R8xogJ8wpL66PRQet9M6ubpsX4QxpPb')
+const sellMint = new PublicKey('So11111111111111111111111111111111111111112')
+const buyMint = new PublicKey('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
+const sellAccount = process.env.SELL_TOKEN_ACCOUNT
+  ? new PublicKey(process.env.SELL_TOKEN_ACCOUNT)
+  : getAssociatedTokenAddressSync(sellMint, owner, true, TOKEN_PROGRAM_ID)
+const receiverAccount = getAssociatedTokenAddressSync(
+  buyMint, receiver, true, TOKEN_PROGRAM_ID
+)
+const seed = Buffer.from('settlement v' + '0.5'.padEnd(7, ' '))
+const [state] = PublicKey.findProgramAddressSync([seed], program)
+const [buffer] = PublicKey.findProgramAddressSync(
+  [seed, buyMint.toBuffer(), Buffer.from('buffer')], program
+)
+
+if (await rpc.getGenesisHash() !== '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d') {
+  throw new Error('Expected mainnet-beta')
+}
+const { context, value } = await rpc.getMultipleAccountsInfoAndContext([
+  program, state, sellMint, buyMint, sellAccount, receiverAccount, buffer
+])
+const [
+  programInfo, stateInfo, sellMintInfo, buyMintInfo, sellInfo, receiverInfo, bufferInfo
+] = value
+if (!programInfo?.executable || !stateInfo?.owner.equals(program)) {
+  throw new Error('Deployment mismatch')
+}
+for (const [mint, info] of [[sellMint, sellMintInfo], [buyMint, buyMintInfo]]) {
+  if (!unpackMint(mint, info, TOKEN_PROGRAM_ID).isInitialized) {
+    throw new Error(`Uninitialized mint ${mint}`)
+  }
+}
+function inspectToken(role, address, info, mint, authority) {
+  const row = {
+    role,
+    address: address.toBase58(),
+    exists: Boolean(info),
+    program: info?.owner.toBase58() ?? null,
+    expectedMint: mint.toBase58(),
+    expectedAuthority: authority.toBase58(),
+  }
+  if (!info || !info.owner.equals(TOKEN_PROGRAM_ID)) return { ...row, ready: false }
+  try {
+    const token = unpackAccount(address, info, TOKEN_PROGRAM_ID)
+    return {
+      ...row,
+      mint: token.mint.toBase58(), authority: token.owner.toBase58(),
+      initialized: token.isInitialized, frozen: token.isFrozen,
+      balance: token.amount.toString(), delegate: token.delegate?.toBase58() ?? null,
+      allowance: token.delegatedAmount.toString(),
+      ready: token.isInitialized && !token.isFrozen &&
+        token.mint.equals(mint) && token.owner.equals(authority),
+    }
+  } catch {
+    return { ...row, ready: false, error: 'Invalid classic SPL account data' }
+  }
+}
+const accounts = [
+  inspectToken('receiver', receiverAccount, receiverInfo, buyMint, receiver),
+  inspectToken('sell', sellAccount, sellInfo, sellMint, owner),
+  inspectToken('buffer', buffer, bufferInfo, buyMint, state),
+]
+console.log({ slot: context.slot, expectedDelegate: state.toBase58(), accounts })
+if (accounts.some(account => !account.ready)) {
+  throw new Error('Resolve account mismatches before proceeding.')
+}
+```

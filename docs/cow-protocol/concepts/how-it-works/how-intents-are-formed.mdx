@@ -1,10 +1,11 @@
 ---
 sidebar_position: 4
+toc_max_heading_level: 2
+description: "Follow an EVM quote through amount calculations, fees and slippage to the order you sign."
+title: "Quotes, fees and slippage"
 ---
 
-# How Intents Are Formed
-
-An [_intent_](https://docs.cow.fi/cow-protocol/concepts/introduction/intents) in CoW Protocol is a signed message that represents a user's wish to trade. It doesn't execute a trade directly — instead, it delegates execution to [solvers](../introduction/solvers) who find the optimal path.
+A quote estimates the terms of [an EVM trading intent](../introduction/intents). Signing the order authorizes [solvers](../introduction/solvers) to execute within those terms. For transaction-based creation on Solana, see the [Solana order guide](/build/solana/guides/place-orders).
 
 :::caution
 
@@ -21,24 +22,26 @@ Intention → Quote → Intent
 
 ## 1. Intention
 
-An intention is the user's raw desire to trade. To obtain a quote, you send this intention to the `/quote` API endpoint:
+An intention is the user's raw desire to trade. To obtain an EVM quote, append `/api/v1/quote` to the [Order Book base for your chain and environment](/reference/networks-and-deployments#evm-order-books). This request uses Sepolia staging with test WETH and test COW. Replace the illustrative owner and receiver with the intended addresses.
 
 ```
-POST https://api.cow.fi/mainnet/api/v1/quote
+POST https://barn.api.cow.fi/sepolia/api/v1/quote
+Content-Type: application/json
 ```
 
-The request body describes what the user wants. Basic fields of the request:
+The request fixes the gross input budget at 0.12 WETH, in base units (18 decimals).
 
 ```json
 {
   "kind": "sell",
   "sellToken": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",
-  "buyToken": "0xbe72E441BF55620febc26715db68d3494213D8Cb",
-  "sellAmountBeforeFee": "1000000000000000000",
-  "from": "0xfb3c7eb936cAA12B5A884d612393969A557d4307",
-  "receiver": "0xfb3c7eb936cAA12B5A884d612393969A557d4307",
-  "validFor": 1800,
-  ...
+  "buyToken": "0x0625afb445c3b6b7b929342a04a22599fd5dbb59",
+  "sellAmountBeforeFee": "120000000000000000",
+  "from": "0x0000000000000000000000000000000000000001",
+  "receiver": "0x0000000000000000000000000000000000000001",
+  "validFor": 1200,
+  "priceQuality": "verified",
+  "signingScheme": "eip712"
 }
 ```
 
@@ -47,10 +50,13 @@ The request body describes what the user wants. Basic fields of the request:
 | `kind` | `"sell"` or `"buy"` — whether you're fixing the sell or buy amount |
 | `sellToken` | Token address you're selling |
 | `buyToken` | Token address you're buying |
-| `sellAmountBeforeFee` | How much you want to sell (for `sell` orders) |
+| `sellAmountBeforeFee` | Total sell budget in base units for a `sell` order |
+| `buyAmountAfterFee` | Exact buy amount in base units for a `buy` order. Use this field with `kind: "buy"` and omit `sellAmountBeforeFee`. |
 | `from` | Address of the trader |
 | `receiver` | Address that receives the bought tokens (often same as `from`) |
-| `validFor` | Order validity period in seconds |
+| `validFor` or `validTo` | Choose a duration in seconds or an absolute Unix timestamp in seconds. |
+
+Use the intended [signing scheme](/build/concepts/signing). Include the exact [appData document and digest](/build/concepts/app-data) if the quote should include settings such as a partner fee or hooks. [Pinned quote request schema](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L1957-L2109)
 
 :::note
 
@@ -61,11 +67,31 @@ More details see the [Order Book API](../../reference/apis/orderbook.mdx)
 
 ## 2. Quote
 
-The `/quote` response provides the price information needed to build the order, including fee breakdowns.
+The `/quote` response includes amounts and estimated costs used to build the order. The sell and buy responses below are separate offline WETH-to-USDC fixtures, independent of the Sepolia request above.
+
+### Choose a quote quality
+
+| `priceQuality` | When to use it |
+| --- | --- |
+| `fast` | Show an indicative price from the fastest estimators. It skips simulation and expires immediately. |
+| `optimal` | Compare the promised prices returned within the quote timeout, with no simulation. |
+| `verified` | Ask the service to simulate when possible. It prefers verified estimates even if another estimate promises a better price. Check the returned `verified` flag. |
+
+Build orders from `verified` or `optimal` quotes. Treat the returned amounts as estimates and review the final signed limits. [Quality schema](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L969-L989) · [Quote handler](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/src/quoter.rs#L143-L177)
+
+### Check the two deadlines
+
+The response envelope’s `expiration` is an ISO 8601 UTC timestamp for the quote. Refresh an expired estimate before asking for authorization. The order’s signed `validTo` is a Unix-seconds settlement deadline. Once accepted, the order keeps that deadline when the quote expires. In the SDK quote-and-post flow, choose an absolute `validTo` before quoting so that rebuilding the order preserves the deadline. Keep the quote response, its `id` when present and the final order together. [Response schema](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L2110-L2151) · [Review order validity](/build/guides/place-orders#review-receiver-expiry-and-partial-fills)
+
+### Stream quotes on a configured deployment
+
+Send the same JSON body to **`POST /api/v1/quote/stream`** using a client that reads Server-Sent Events (`text/event-stream`) from a POST response. The pinned implementation accepts `optimal` and `verified`. A `fast` request returns `UnsupportedPriceQuality`. Use the one-shot endpoint when streaming is unavailable. [Stream schema](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L493-L548) · [Streaming configuration and quality checks](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/src/quoter.rs#L187-L214)
+
+Each quote event’s `data` holds an `OrderQuoteResponse`. The service emits improvements in its ranking, so a newly verified quote can have a worse price than the previous estimate. The stream closes when all solvers respond or the quote timeout is reached. Handle HTTP errors before the stream opens and a terminal SSE `error` event if no usable quote arrives. Keep the selected event’s amounts, `expiration` and `id` if present together, and freeze those terms for wallet review. [SSE handler](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/src/api/post_quote_stream.rs#L17-L48) · [Quote persistence](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/shared/src/order_quoting.rs#L897-L906)
 
 ### Sell order response
 
-<img alt="Quote for Sell Order" src="/img/concepts/intents/sell-order-quote.png" width="540"/>
+<img alt="Quote for Sell Order" src="/img/concepts/intents/sell-order-quote.png" width="540" style={{maxWidth: '100%', height: 'auto'}} />
 
 ---
 
@@ -77,8 +103,7 @@ The `/quote` response provides the price information needed to build the order, 
     "feeAmount": "62483346430736",
     "sellAmount": "99937516653569264",
     "kind": "sell"
-  },
-  ...
+  }
 }
 ```
 
@@ -91,7 +116,7 @@ The `/quote` response provides the price information needed to build the order, 
 
 ### Buy order response
 
-<img alt="Quote for Buy Order" src="/img/concepts/intents/buy-order-quote.png" width="540"/>
+<img alt="Quote for Buy Order" src="/img/concepts/intents/buy-order-quote.png" width="540" style={{maxWidth: '100%', height: 'auto'}} />
 
 ---
 
@@ -103,24 +128,23 @@ The `/quote` response provides the price information needed to build the order, 
     "feeAmount": "42560776189182",
     "sellAmount": "104486220751250279",
     "kind": "buy"
-  },
-  ...
+  }
 }
 ```
 
 For buy orders, `sellAmount` is **after** the protocol fee, and the `feeAmount` (network costs) is **not yet included** in the sell amount — it must be added separately.
 
-## 3. Amount Stages
+## 3. Amount stages
 
 The quote response and order construction use a shared vocabulary of amount stages — each representing the token amount at a specific point in the fee pipeline. Understanding these terms is essential for interpreting quote values and building orders correctly.
 
 | Term | Description |
 |---|---|
-| **`beforeAllFees`** (= `spotPrice`) | The raw exchange rate with no fees applied. This is the theoretical "perfect world" price. It serves as the reference point for calculating partner fees and slippage. |
+| **`beforeAllFees`** (= `spotPrice`) | The quote-implied amounts before fees. This reconstruction is the reference for calculating partner fees. |
 | **`afterProtocolFees`** | Amount after CoW Protocol's own fee (`protocolFeeBps`) has been applied. |
 | **`afterNetworkCosts`** | Amount after gas costs (network costs) have been applied. Network costs are always denominated in the **sell token**, but may be converted to buy token units when applied to the buy side. |
 | **`afterPartnerFees`** | Amount after the integrator/partner fee has been deducted. |
-| **`afterSlippage`** | The final amount after the user's slippage tolerance has been applied. **This is the value signed into the order** — it is the minimum the user will receive (sell orders) or the maximum they will pay (buy orders). |
+| **`afterSlippage`** | Applies the user's slippage tolerance. The buy side supplies the signed minimum on a sell order, and the sell side supplies the signed maximum on a buy order. Use `amountsToSign` for the complete pair. |
 
 ### Flow for sell orders
 
@@ -131,6 +155,12 @@ The quote response and order construction use a shared vocabulary of amount stag
 The `/quote` response maps directly to `afterNetworkCosts`. `beforeAllFees` is reconstructed from it for partner fee calculations:
 
 ```ts
+const quote = {
+  sellAmount: BigInt(response.quote.sellAmount),
+  buyAmount:  BigInt(response.quote.buyAmount),
+  feeAmount:  BigInt(response.quote.feeAmount),
+}
+
 // /quote response maps to afterNetworkCosts
 const afterNetworkCosts = {
   sellAmount: quote.sellAmount,
@@ -149,16 +179,17 @@ const afterPartnerFees = {
   sellAmount: afterNetworkCosts.sellAmount,
   buyAmount:  afterNetworkCosts.buyAmount - partnerFeeAmount,
 }
-// partnerFeeAmount = beforeAllFees.buyAmount * partnerFeeBps / 10000
+// partnerFeeAmount = beforeAllFees.buyAmount * BigInt(partnerFeeBps) / 10000n
 
 // slippage reduces buy amount (user accepts receiving less)
 const afterSlippage = {
   sellAmount: afterPartnerFees.sellAmount,
   buyAmount:  afterPartnerFees.buyAmount - slippageAmount,
 }
-// slippageAmount = afterPartnerFees.buyAmount * slippageBps / 10000
+// slippageAmount = afterPartnerFees.buyAmount * BigInt(slippageBps) / 10000n
 
-// sell is set to spot price — settlement contract deducts network costs itself
+// sign the gross sell budget, including the estimated network cost
+// convert final bigint values with .toString() when building the JSON order
 const amountsToSign = {
   sellAmount: beforeAllFees.sellAmount,  // = quote.sellAmount + quote.feeAmount
   buyAmount:  afterSlippage.buyAmount,   // minimum to receive
@@ -174,6 +205,12 @@ const amountsToSign = {
 The `/quote` sell amount maps to `afterProtocolFees`. The buy amount is fixed and maps to `beforeAllFees`:
 
 ```ts
+const quote = {
+  sellAmount: BigInt(response.quote.sellAmount),
+  buyAmount:  BigInt(response.quote.buyAmount),
+  feeAmount:  BigInt(response.quote.feeAmount),
+}
+
 // /quote response: sell maps to afterProtocolFees, buy is fixed (= beforeAllFees)
 const afterProtocolFees = {
   sellAmount: quote.sellAmount,
@@ -196,24 +233,25 @@ const afterNetworkCosts = {
 const afterPartnerFees = {
   sellAmount: afterNetworkCosts.sellAmount + partnerFeeAmount,
   buyAmount:  afterNetworkCosts.buyAmount,
-  // partnerFeeAmount = beforeAllFees.sellAmount * partnerFeeBps / 10000
+  // partnerFeeAmount = beforeAllFees.sellAmount * BigInt(partnerFeeBps) / 10000n
 }
 
 // slippage increases sell amount (user accepts paying more)
 const afterSlippage = {
   sellAmount: afterPartnerFees.sellAmount + slippageAmount,
   buyAmount:  afterPartnerFees.buyAmount,
-  // slippageAmount = afterPartnerFees.sellAmount * slippageBps / 10000
+  // slippageAmount = afterPartnerFees.sellAmount * BigInt(slippageBps) / 10000n
 }
 
 // buy is fixed (exact amount to receive), sell includes all fees and slippage
+// convert final bigint values with .toString() when building the JSON order
 const amountsToSign = {
   sellAmount: afterSlippage.sellAmount,  // maximum to pay
   buyAmount:  beforeAllFees.buyAmount,   // = quote.buyAmount
 }
 ```
 
-## 4. Fees & Slippage
+## 4. Fees & slippage
 
 Several layers of fees transform the raw spot price into the final amounts signed in the order.
 
@@ -222,15 +260,43 @@ Several layers of fees transform the raw spot price into the final amounts signe
 | Fee | Description | Token |
 |---|---|---|
 | **Network costs** | Gas fees for on-chain execution, estimated by the protocol | Sell token |
-| **Protocol fee** | CoW Protocol's fee, expressed in basis points (`protocolFeeBps`) | Buy token (sell orders) / Sell token (buy orders) |
+| **Protocol volume fee** | Quoted volume fee rate in basis points (`protocolFeeBps`), when configured | Buy token (sell orders) / Sell token (buy orders) |
 | **Partner fee** | Optional fee added by integrators (e.g. widget providers) | Buy token (sell orders) / Sell token (buy orders) |
 | **Slippage** | Tolerance buffer to account for price movements | Buy token (sell orders) / Sell token (buy orders) |
 
-## Spot Price (beforeAllFees)
+### Display estimates and protected amounts
 
-The spot price is the exchange rate before any fees are applied. It serves as the reference for partner fee and slippage calculations.
+These offline fixtures use the two WETH-to-USDC response excerpts above. WETH has 18 decimals and USDC has six. Both use 50 bps of slippage (0.5%), the response’s 2 bps volume fee and no partner fee. The table uses the published [Order Book SDK 4.6.1](https://www.npmjs.com/package/@cowprotocol/sdk-order-book/v/4.6.1) calculation. The screenshots illustrate the interface.
 
-### Sell order
+| Show to the trader | Fixed sell | Fixed buy |
+| --- | --- | --- |
+| Expected trade including quoted costs | Spend **0.1 WETH** for an estimated **191.179999 USDC** | Buy **200 USDC** for an estimated **0.104528781527439461 WETH** |
+| Estimated network cost | 0.000062483346430736 WETH | 0.000042560776189182 WETH |
+| Estimated volume fee | 0.038243 USDC | 0.000020901575990289 WETH |
+| Protected amount for a full execution | Receive at least **190.224100 USDC** | Spend at most **0.105051425435076658 WETH** |
+
+For a sell, display the gross input from `amountsToSign.sellAmount` and estimated output from `afterPartnerFees.buyAmount`. For a buy, display `afterPartnerFees.sellAmount` as the estimated spend and `amountsToSign.buyAmount` as the fixed output. Fee rows describe costs already reflected in those estimates. Use `costs.networkFee.amountInSellCurrency` for network cost and `costs.protocolFee.amount` for the volume fee in the token shown above. The API supplies `protocolFeeBps` when a volume fee is configured. Without it, the helper computes zero for that component.
+
+```js
+import { getQuoteAmountsAndCosts } from '@cowprotocol/sdk-order-book'
+
+export function quoteAmounts(response, slippageBps, partnerFeeBps = 0) {
+  return getQuoteAmountsAndCosts({
+    orderParams: response.quote,
+    protocolFeeBps: Number(response.protocolFeeBps ?? 0),
+    partnerFeeBps,
+    slippagePercentBps: slippageBps,
+  })
+}
+```
+
+Keep amounts in integer base units until display. The helper truncates the slippage adjustment before applying it. For the sell, `191179999 − floor(191179999 × 50 / 10000) = 190224100` USDC atoms. For the buy, `104528781527439461 + floor(104528781527439461 × 50 / 10000) = 105051425435076658` WETH atoms.
+
+### Spot price (beforeAllFees)
+
+The quote-implied spot price is reconstructed before fees. It serves as the reference for the partner fee calculation.
+
+#### Sell order
 
 ```
 beforeAllFees.sellAmount = quote.sellAmount + quote.feeAmount
@@ -242,7 +308,7 @@ beforeAllFees.buyAmount = quote.buyAmount + protocolFeeAmount + Network Costs (b
 ```
 
 
-### Buy order
+#### Buy order
 
 ```
 beforeAllFees.sellAmount = quote.sellAmount - protocolFeeAmount
@@ -250,11 +316,11 @@ beforeAllFees.sellAmount = quote.sellAmount - protocolFeeAmount
 beforeAllFees.buyAmount = quote.buyAmount
 ```
 
-## Protocol Fee
+### Protocol fee
 
 The protocol fee is expressed as basis points (`protocolFeeBps`) in the quote response.
 
-### Sell orders (buy token units)
+#### Sell orders (buy token units)
 
 For sell orders, `quote.buyAmount` is already **after** the protocol fee has been deducted:
 
@@ -262,29 +328,33 @@ For sell orders, `quote.buyAmount` is already **after** the protocol fee has bee
 protocolFeeAmount = quote.buyAmount × (protocolFeeBps / 10000) / (1 − protocolFeeBps / 10000)
 ```
 
-### Buy orders (sell token units)
+#### Buy orders (sell token units)
 
 For buy orders, the protocol fee is applied to the sum of sell amount and network costs:
 
 ```
-protocolFeeAmount = (quote.sellAmount + quote.feeAmount) × (protocolFeeBps / 10000) / (1 + protocolFeeBps / 10000)
+protocolFeeAmount = (quote.sellAmount + quote.feeAmount)
+                  × (protocolFeeBps / 10000)
+                  / (1 + protocolFeeBps / 10000)
 ```
 
-## Partner Fee
+### Partner fee
+
+See [Partner fees](/governance/fees/partner-fee#request-display-and-sign) for the appData fields and a worked sell and buy with a volume fee.
 
 The partner (integrator) fee is calculated as a percentage of the **spot price** (`beforeAllFees`), not the post-fee amounts.
 
-### Sell orders (buy token units)
+#### Sell orders (buy token units)
 
 ```
 partnerFeeAmount = beforeAllFees × partnerFeePercent / 100
 ```
 
-### Buy orders (sell token units)
+#### Buy orders (sell token units)
 
 The same formula applies, but the result is in sell token units.
 
-## Slippage
+### Slippage
 
 Slippage tolerance uses the same calculation as the partner fee, but it is applied to the **`afterPartnerFees`** amount rather than the spot price:
 
@@ -292,7 +362,7 @@ Slippage tolerance uses the same calculation as the partner fee, but it is appli
 slippageAmount = afterPartnerFees × slippagePercent / 100
 ```
 
-## Forming the Final Order
+## Forming the final order
 
 The signed order combines the quote API response with UI/integrator settings:
 
@@ -301,7 +371,7 @@ The signed order combines the quote API response with UI/integrator settings:
 | `/quote` API response | `sellAmount`, `buyAmount`, `feeAmount`, `protocolFeeBps` |
 | UI / integrator settings | `partnerFee`, `slippage` |
 
-The resulting order contains the **`afterSlippage`** buy amount (for sell orders) or sell amount (for buy orders), which the protocol guarantees as the minimum the user will receive (or maximum they'll pay). Fixed amount (`sellAmount` for `SELL` order, `buyAmount` for `BUY` order), meanwhile, corresponds to the spot price amount.
+Review both fields of `amountsToSign` against the final `orderToSign`. On a full execution, the **`afterSlippage`** buy amount is the minimum for a sell, and the sell amount is the maximum for a buy. A partial fill follows the corresponding limit price. In the pinned SDK path, `feeAmount: "0"` is signed while execution fees are accounted for in the order economics. [Trading SDK 2.8.1](https://www.npmjs.com/package/@cowprotocol/sdk-trading/v/2.8.1) · [Review and place an order](/build/guides/place-orders)
 
 ### Sell order
 
@@ -320,3 +390,5 @@ const orderToSign = {
     buyAmount: beforeAllFees.buyAmount
 }
 ```
+
+If you need to change the terms on a submitted order, [cancel or replace it](/build/guides/cancel-or-replace) after reconciling any fills.

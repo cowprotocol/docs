@@ -1,5 +1,6 @@
 ---
 sidebar_position: 1
+description: "See how the driver prepares auctions, processes solver solutions and submits settlements."
 ---
 
 # Driver
@@ -36,7 +37,7 @@ sequenceDiagram
     driver->>solver engine: auction
     solver engine-->>driver: set of solutions
     driver->>driver: post-process solutions
-    driver-->>autopilot: participate with the best solution
+    driver-->>autopilot: return scored candidates and order executions
     autopilot->>driver: request to execute the settlement,<br>in case this solver won
     driver->>driver: execute the settlement
 ```
@@ -77,98 +78,25 @@ The driver encodes all matched orders' pre- and post-hooks for the solver, so th
 
 :::
 
-Since the solver engine is allowed to propose multiple solutions the driver also contains some logic to pick the best one.
-First it will try to merge disjoint solutions to create bigger and more gas efficient batches.
-Afterwards it will simulate the solutions to get an accurate gas usage for them which is used to compute a score for each one.
-Finally the driver will propose only the highest scoring solution to the autopilot to maximize the solver's chance of winning the auction.
+The reference driver can merge compatible solutions when merging is configured. It encodes, simulates and scores the candidates, then forwards up to `max-solutions-to-propose`. The default is one. A higher limit requires [parallel submission accounts](../../solvers/solver-7702-delegate.md). Autopilot applies the [fairness filter and winner selection](/cow-protocol/concepts/introduction/fair-combinatorial-auction#fairness-and-winner-selection) across the forwarded candidates. [Driver proposal limit](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/domain/competition/mod.rs#L517-L536) · [Configuration checks](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/infra/solver/mod.rs#L235-L265)
 
 ### Submitting settlements
 
-If a solver provided the best solution the autopilot will tell the driver to actually submit it on-chain.
-This is not as straight forward as it sounds when the blockchain is congested and liquidity sources are volatile.
-To protect the solver from losing ETH by submitting solutions that revert the driver continuously verifies that the solution still works while it submits it on-chain.
-As soon as it would revert the driver cancels the transaction to cut the losses to a minimum.
-
-The driver can be configured to use different submission strategies which it dynamically choses based on the potential of MEV for a settlement.
-If the settlement does not expose any MEV (e.g. it executes all trades without AMMs) it's safe and most efficient to directly submit to the public mempool.
-However, if a settlement exposes MEV the driver would submit to an MEV-protected RPC like [MEVBlocker](https://mevblocker.io).
+Autopilot asks the driver to submit each selected candidate by its solution ID.
+This is not as straightforward as it sounds when the blockchain is congested and liquidity sources are volatile.
+The reference driver can use public or private submission endpoints according to its configuration. A private endpoint and resimulation can reduce exposure to changing chain state. A transaction can still revert and cost gas. [Submission configuration](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/example.toml)
 
 Production solvers using the reference driver should configure [Solver7702Delegate](../../solvers/solver-7702-delegate.md) during initial driver setup. A single pending solver EOA transaction can delay later settlements; auxiliary accounts provide additional nonce lanes while `GPv2Settlement` still sees the solver EOA as the settlement caller.
 
-### Flash Loans
+### Flash loans
 
-The user is able to create a flash loan order's hint by attaching to the `appData` the specified metadata. The autopilot reads the order and cuts it into a [fair combinatorial batch auction](../../../concepts/introduction/fair-combinatorial-auction). Then the driver fetches the `appData` by calling the orderbook with `GET /v1/app_data/<app_data_hash>` for every order and caches them in memory. The driver should include the flash loan information into the batch auction's order before sending it to the solver(s).
+An order can describe a flash loan in its appData metadata. Autopilot sends the appData hash in its auction. The reference driver caches full documents by hash and can fetch missing documents with `GET /api/v1/app_data/{app_data_hash}` on the matching Order Book. When flash-loan support is enabled for the engine and the metadata is available, the engine receives a parsed `flashloanHint` along with the appData hash. [Driver appData lookup](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/domain/competition/order/app_data.rs) · [Hint construction](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/infra/solver/mod.rs#L537-L553)
 
-```mermaid
-sequenceDiagram
-    actor User
-    box protocol
-        participant Orderbook
-        participant Autopilot
-    end
-    box solver
-        participant Driver
-        participant Solver(s)
-    end
+#### Flash loans encoding
 
-    User->>+Orderbook: placeOrder
-    activate Orderbook
-    Orderbook-->>-User: orderPlaced
-    deactivate Orderbook
+The driver encodes the dedicated flash-loan path as `flashLoanAndSettle(loans, settlement)` on the configured router. Each loan carries the amount, token, lender and borrower adapter. The settlement argument includes the full `settle` calldata. Both the submitting solver and the router need authorization for their respective calls. The router requests the loans through their adapters, then calls settlement inside the nested callbacks. [Router interface](/cow-protocol/reference/contracts/periphery/flashloans#iflashloanrouter-contract) · [Driver encoding](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/domain/competition/solution/encoding.rs)
 
-    Autopilot->>+Orderbook: readOrder
-    activate Orderbook
-    Orderbook-->>-Autopilot: orderData
-    deactivate Orderbook
-
-    Autopilot->>+Driver: solve
-    activate Driver
-    Driver->>+Orderbook: getAppData
-    activate Orderbook
-    Orderbook-->>-Driver: appData
-    deactivate Orderbook
-
-    Driver->>+Solver(s): solve (order with flash loan's information)
-    activate Solver(s)
-    Solver(s)-->>-Driver: solution
-    deactivate Solver(s)
-    Driver->>+Autopilot: solution
-    deactivate Driver
-```
-
-#### Flash Loans Encoding
-
-If a solver decides to encode the transaction without the help of the reference driver, the solver must call the `IFlashLoanRouter` contract's [flashLoanAndSettle](../../../reference/contracts/periphery/flash-loans.md#flashloanandsettle) function instead of the settlement contract's [settle](../../../reference/contracts/core/settlement.md#settle) function. The solver must provide all necessary flash loan inputs for the settlement, as well as the settle calldata, which will be executed within the same context by the `IFlashLoanRouter` contract. The `IFlashLoanRouter` contract will then request the specified flash loans and, once received, execute the settlement as instructed.
-
-The entry point to the router contract ([IFlashLoanRouter](../../../reference/contracts/periphery/flash-loans.md#iflashloanrouter-contract)) is the function `flashLoanAndSettle`.
-It takes a list of loans with the following entries for each loan:
-
-- The loaned amount and ERC-20 token.
-- The flash-loan lender (e.g., Balancer, Aave, Maker, ...).
-- The _borrower_, which is an adapter contract that makes the specific lender implementation compatible with the router.
-
-Only CoW-Protocol solvers can call this function.
-It also takes the exact call data for a call to `settle`.
-The flash-loan router is a solver for CoW Protocol and calls `settle` directly once the flash loans have been obtained.
-
-The borrowers are the contracts that are called back by the lender once the flash loan is initiated; they are the contracts that receive the flash-loan proceeds and that are eventually responsible to repay the loan.
-
-The only way to move funds out of a borrower is through an ERC-20 approval transaction from the spender.
-Approvals can be set by calling the [approve](../../../reference/contracts/periphery/flash-loans.md#approve) function on the borrower contract ([IBorrower](../../../reference/contracts/periphery/flash-loans.md#iborrower-contract)) from the context of a settlement.
-For safe operations, like an approval for the settlement contract to spend the funds of the borrower, it's enough to set the approval once for an unlimited amount and reuse the same approval in future settlements.
-
-At the start of the settlement, it's expected that the loaned funds are transferred from the borrowers to where they are needed. For example, this can be the settlement contract itself, or the address of a user who wants to use the loan to retrieve the collateral needed to avoid liquidations.
-
-In general, solvers have full flexibility in deciding how loaned funds are allocated.
-
-The settlement is also responsible for repaying the flash loans.
-The specific repayment mechanism depends on the lender, but a common process is having the settlement contract send back the borrowed funds to the borrower and set an approval to the lender for spending the funds of the borrower: then the lender is going to pull back the funds with an ERC-20 `transferFrom` after the settlement is terminated.
-
-For each flash loan, the following encoding has to be added:
-
-- Allow settlement contract to pull borrowed tokens from flash loan wrapper.
-- Transfer tokens from flash loan wrapper to user (i.e. borrower).
-- Repayment: Repay the borrowed tokens. For example, the tokens can be transferred from the settlement contract to the flash loan wrapper. Then, the flash loan wrapper can approve the flash loan lender to withdraw the tokens directly from it.
+The adapter, settlement interactions and order hooks determine how principal reaches its intended use and how the lender receives principal and any premium. Include the complete route in simulation. See the [solver flash-loan guide](/cow-protocol/tutorials/solvers/flashloans_support) for the order-to-solution field mapping and a worked Aave integration.
 
 ## Considerations
 
@@ -184,6 +112,6 @@ When the next auction comes in and the driver actually needs that data it's alre
 
 ### Dependencies
 
-The driver only responds to incoming requests sent by the autopilot.
+Autopilot uses the driver’s solve and settle endpoints for the auction competition. The Order Book can also use configured drivers for quote requests.
 You can easily set this up locally yourself but for a driver to participate in the competition in CoW Protocol the accompanying solver has to be bonded and registered in the CoW Protocol off-chain infrastructure.
 For this, please reach out via the [CoW Discord](https://discord.gg/cowprotocol).

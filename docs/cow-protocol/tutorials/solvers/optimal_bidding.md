@@ -1,9 +1,9 @@
 ---
 id: optimal-bidding
 sidebar_position: 12
+description: "Calculate a bid for a solver solution and account for slippage, settlement risk and reward rules."
+title: "Bidding strategy"
 ---
-
-# Recommended Bidding Strategy for Solvers
 
 This guide describes a recommended bidding strategy for solvers in CoW Protocol’s combinatorial auction, that is, the bid each solver should submit by default for a given solution, optimal under the standard assumptions that a solver values its own solution truthfully and does not model competitor behaviour.
 It gives a per-solution formula, the inputs required to compute it, and the cases where deviating from this recommendation may be profitable but requires additional information or assumptions, which is what the later sections cover.
@@ -14,22 +14,22 @@ The intended reader is someone running or planning to run a CoW Protocol solver 
 **TL;DR: How to bid?**
 
 For each solution $x$ a solver can settle, estimate its value $S(x)$ net of execution costs, the probability $p(x)$ that the settlement lands on chain before the deadline, and the penalty cap $c_l$ of its orders.
-The recommended bid is then the score
+Writing $S = S(x)$ and $p = p(x)$ for this solution, the recommended bid is
 
 $$
-s_{\text{rec}}(x) = \max\!\left( p(x)\ S(x) ,\ \ S(x) - \tfrac{1 - p(x)}{p(x)} \big(c_l\big) \right)
+s_{\text{rec}}(x) = \max\!\left(pS,\ S - \frac{1-p}{p}\,c_l\right)
 $$
 
 that is, the value the solution is expected to deliver, adjusted downward for the probability that the settlement does not land on chain.
 The score should be neither inflated to win more auctions nor reduced to retain more value: under the standard mechanism, the reported score determines only whether the solution wins, not the solver's payoff conditional on winning.
-After winning, a solution is settled only as long as the loss from slippage does not exceed the unset penalty.
-The solver should submit every solution that creates positive value, i.e., $S(x) > 0$.
+After winning, compare the cost of adverse slippage with the value retained in the solution plus any penalty avoided by settling.
+Apply the formula to feasible solutions with $S(x) > 0$ and $0 < p(x) \leq 1$. A route with no chance of timely settlement should be excluded.
 :::
 
 ## Overview
 
 For each candidate solution $x$ the solver can submit, estimate the value it creates and the probability it settles successfully.
-Use the risk-adjusted score as the bid.
+Use the risk-adjusted score as a target when constructing trades and prices.
 This is a dominant strategy in a simplified mechanism explained below and a robust starting point in production.
 Deviations from it require data about competitor scores, reward-cap binding, or fairness-filter effects.
 
@@ -37,20 +37,19 @@ Deviations from it require data about competitor scores, reward-cap binding, or 
 
 The protocol runs a **combinatorial auction** (see [competition rules](/cow-protocol/reference/core/auctions/competition-rules#off-chain-protocol)).
 In each auction, a solver can submit candidate **solutions**.
-A solution is a commitment to settle a specified set of orders together with a reported **score** $s$.
+A solution commits to settling a specified set of orders. The engine returns trades, prices and interactions. The driver computes the **score** $s$ from the resulting executions and applicable fee policies, then reports it to Autopilot. Autopilot evaluates the proposed executions during winner selection. [Engine response](https://github.com/cowprotocol/services/blob/a43632e1551cd53767703e62285b6ca9f235fdae/crates/solvers-dto/src/solution.rs#L76-L99) · [Driver response](https://github.com/cowprotocol/services/blob/a43632e1551cd53767703e62285b6ca9f235fdae/crates/driver/src/infra/api/routes/solve/dto/solve_response.rs#L69-L105)
 A solution may cover:
 
-- A single directed token pair (handling all orders on that pair).
+- A single directed token pair (one or more orders).
 - Multiple directed token pairs (a batched solution, useful when coincidences of wants (CoWs) between pairs allow for peer-to-peer trading or when shared gas improves the routing).
 
-The protocol filters batched solutions for fairness, then picks the combination of solutions across pairs and solvers that maximises total reported score.
+Autopilot scores the directed pairs and filters unfair batches. It visits the survivors in descending score order and accepts each candidate whose scored directions are still available, up to the winner limit. This greedy rule can leave a higher-scoring combination unselected. [Fairness and winner selection](/cow-protocol/concepts/introduction/fair-combinatorial-auction#fairness-and-winner-selection)
 
-For each winning solver, the protocol computes a performance reward by comparing the selected outcome with the reference outcome, i.e., the best outcome the protocol could have achieved without that solver.
+For each winning solver, the protocol computes a performance reward by comparing the selected outcome with the reference outcome, computed by running winner selection again without that solver.
 This reward is bounded by the lower penalty cap ($c_l$) and the upper reward cap ($c_u$) (see [rewards](/cow-protocol/reference/core/auctions/rewards#performance-rewards)).
 
 After winning, the solver is responsible for settling on chain.
-If the settlement does not land before the deadline, the settlement is **unset** and the solver pays the protocol a penalty of at most $c_l$.
-This is why solvers should adjust reported scores for the risk of an unset.
+If the settlement misses the inclusion deadline, the settlement is **unset**. This reduces the performance reward and can result in a penalty of at most $c_l$. When $c_l = 0$, the penalty is zero. Account for this settlement risk when choosing how much value the proposed execution shares.
 
 For simplicity, the rest of this guide assumes the solver is the only winner of the auction.
 In that case, the penalty for an unset is $\min(\text{reference score}, c_l)$ (see the [performance reward formula](/cow-protocol/reference/core/auctions/rewards#performance-rewards) for the general case).
@@ -63,12 +62,16 @@ There are two main ways to assign value to a solution.
 Conflating them is the most common source of confusion.
 
 - $S(x)$: the solver’s estimate of total value created by solution $x$, net of execution costs (gas, AMM fees, slippage against liquidity sources used in the route).
-- $s(x)$: the score reported to the protocol for solution $x$.
+- $s(x)$: the score induced by the proposed executions and applicable fees for solution $x$.
 
-The reported score induced by the solution $x$ is the sum of three components:
+In the economic model below, the score induced by solution $x$ has three components:
 
 $$
-s(x) = (\text{user surplus}) + (\text{protocol fee}) + (\text{partner fee})
+\begin{aligned}
+s(x) &= \text{user surplus} \\
+     &+ \text{protocol fee} \\
+     &+ \text{partner fee}
+\end{aligned}
 $$
 
 The user receives only the user surplus component.
@@ -102,10 +105,10 @@ For each candidate solution $x$ the solver can submit, estimate:
 - $c_l$: lower penalty cap.
 
 The recommended bid should account for both settlement risk and the fact that the solver's downside on an unset is capped.
-Use this as the score:
+With $S = S(x)$ and $p = p(x)$, use this target score:
 
 $$
-s_{\text{rec}}(x) = \max\!\left( p(x)\ S(x) ,\ \ S(x) - \tfrac{1 - p(x)}{p(x)} \big(c_l\big) \right)
+s_{\text{rec}}(x) = \max\!\left(pS,\ S - \frac{1-p}{p}\,c_l\right)
 $$
 
 The two terms correspond to two regimes.
@@ -123,7 +126,7 @@ s_{\text{rec}}(x) = S(x) - \tfrac{1 - p(x)}{p(x)} \big(c_l\big)
 $$
 
 The recommended score is therefore the larger of the uncapped risk-adjusted score and the penalty-cap-adjusted score.
-Every solution with $S(x) > 0$ has a positive recommended score $s_{\text{rec}}(x) > 0$, so it is a valid solution and should be submitted.
+For $S(x)>0$ and $p(x)>0$, the model gives a positive recommended score. The proposed execution must also pass the driver’s checks and fit its configured proposal limit.
 
 A strategy is dominant if it is the best choice regardless of what other solvers submit.
 The recommendation above is a dominant strategy in a simplified mechanism where the reward cap does not bind and only one order is settled. A solver does not need to predict the reference score or model competitor behaviour to choose their score.
@@ -148,7 +151,7 @@ The penalty cap here is chosen large to make the effect visible; real penalty ca
 The solver bids 95: it promises the user 85 USDC of surplus (95 minus 10 in fees) and keeps 5.
 
 To see why 95 is right, compare it with bidding the full value (100) and with ignoring the penalty cap (90).
-The table looks at four cases of what competitors do, each summarised by the reference score $s_{\text{ref}}$, the best score the protocol could reach without this solver.
+The table looks at four cases of what competitors do, each summarised by the reference score $s_{\text{ref}}$, the score reached by rerunning winner selection without this solver.
 The value of a win is $0.9 \cdot (100 - s_{\text{ref}}) - 0.1 \cdot \min(s_{\text{ref}}, 45)$:
 
 | Competition $s_{\text{ref}}$ | Value of a win, without cap | Value of a win, with cap | Bid 100    | Bid 90   | Bid 95     |
@@ -199,9 +202,9 @@ Two operational implications:
 
 **Submit individual-pair fallbacks.** If a solver has a batched solution covering multiple pairs, also submit the underlying individual-pair solutions.
 A high-scoring batched solution that fails fairness is worth zero.
-The individual-pair fallbacks ensure the solver still wins the pairs it can.
+Individual-pair fallbacks let the solver compete for those directions if the driver can forward the candidates. They still need to pass winner selection.
 
-**Verify batched solutions pass the filter.** Compute the per-pair reference outcome from the best individual-pair solutions in the auction and check that the batched solution delivers at least that much on every directed pair it touches.
+**Verify batched solutions pass the filter.** Check the batched score on each direction against the single-direction bids available to you. Autopilot computes the actual reference from all submitted bids. Use recorded competition results to investigate filtering after the auction.
 
 ## Reward cap
 
@@ -234,10 +237,10 @@ The formula above ignores these effects.
 For each candidate solution $x$:
 
 1. Estimate $S(x)$ and $p(x)$, and compute $c_l$ as the sum of the [penalty caps](/cow-protocol/reference/core/auctions/rewards#penalty-caps) of all orders in the solution.
-2. Compute the recommended score $s_{\text{rec}}(x) = \max\!\left( p(x)\ S(x) ,\ \ S(x) - \tfrac{1 - p(x)}{p(x)} \big(c_l\big) \right)$
+2. Compute the [recommended score](#recommended-bid) using those inputs.
 3. Set the settlement slippage tolerance using $\gamma(x) = S(x)-s(x)+\min(c_l,s(x))$
-4. For batched solutions, verify the fairness filter passes against the per-pair reference outcome.
-5. Submit individual-pair fallbacks alongside batched solutions.
+4. For batched solutions, compare each directed score against the single-direction bids available to you.
+5. Include viable single-direction fallbacks within the driver’s proposal limit.
 
 The reward cap, consistency rewards and quote rewards can also affect how profitable a bid is.
 Solvers are free to experiment with moving away from the recommended bid to account for them.

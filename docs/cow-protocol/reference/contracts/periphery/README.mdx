@@ -1,3 +1,7 @@
+---
+description: "Find the contract references and deployment addresses for EthFlow, HooksTrampoline, ComposableCoW and CoWUidGenerator."
+---
+
 import { explorerLinks } from '/src/components/contract-addresses'
 
 # Periphery
@@ -14,13 +18,12 @@ Peripheral contracts are those that are not necessary for CoW Protocol to functi
 
 | Environment              | Address                                      | Networks                                                                                                                                                        |
 | ------------------------ | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Production (all chains) | `0xbA3cB449bD2B4ADddBc894D8697F5170800EAdeC` | {explorerLinks(["Ethereum","Gnosis","Arbitrum One","Base","Avalanche","Polygon","BNB","Linea","Plasma","Ink","Robinhood","Sepolia"], "0xbA3cB449bD2B4ADddBc894D8697F5170800EAdeC")} |
-| Staging (all chains)    | `0x04501b9b1D52e67f6862d157E00D13419D2D6E95` | {explorerLinks(["Ethereum","Gnosis","Arbitrum One","Base","Avalanche","Polygon","BNB","Linea","Plasma","Ink","Robinhood","Sepolia"], "0x04501b9b1D52e67f6862d157E00D13419D2D6E95")} |
+| Production | `0xbA3cB449bD2B4ADddBc894D8697F5170800EAdeC` | {explorerLinks(["Ethereum","Gnosis","Arbitrum One","Base","Avalanche","Polygon","BNB","Linea","Plasma","Ink","Robinhood","Sepolia"], "0xbA3cB449bD2B4ADddBc894D8697F5170800EAdeC")} |
+| Staging    | `0xb37aDD6AC288BD3825a901Cba6ec65A89f31B8CC` | {explorerLinks(["Ethereum","Gnosis","Arbitrum One","Base","Avalanche","Polygon","BNB","Linea","Plasma","Ink","Robinhood","Sepolia"], "0xb37aDD6AC288BD3825a901Cba6ec65A89f31B8CC")} |
 
 :::warning
 
-Sending native tokens to the EthFlow contract in the wrong chain leads to **irrecoverable loss of funds**!
-Be very careful to choose the right address in the chains you're currently using.
+Before calling payable `createOrder`, verify the contract and the order-indexing service for the selected EVM chain and environment. The table uses the production and staging EthFlow addresses from the SDK. An explorer link alone does not establish that a service is accepting orders. Earlier Barn deployments used `0x04501b9b1D52e67f6862d157E00D13419D2D6E95` on the networks listed in the [archived Barn manifest](https://github.com/cowprotocol/ethflowcontract/blob/797fd1fceca334743f82667185f8cfedf0569ea0/networks.barn.json). Linea links are retained for historical reference. [SDK configuration](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/config/src/chains/const/contracts.ts#L67-L78)
 
 :::
 

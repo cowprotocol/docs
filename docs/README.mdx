@@ -1,0 +1,116 @@
+---
+title: CoW Protocol documentation
+description: How CoW Protocol works, and how to build on it.
+hide_title: true
+custom_edit_url: null
+hide_table_of_contents: true
+landing: true
+pagination_next: null
+pagination_prev: null
+---
+
+import CodeBlock from '@theme/CodeBlock'
+import {Hero, Action, Flow, FlowStep, Cards, Card, TrackBanner, DocLink} from '@site/src/components/prototype/Cards'
+import {swap} from '@site/src/components/prototype/snippets'
+
+<Hero
+  eyebrow="CoW Protocol documentation"
+  title="Build on CoW Protocol"
+  lead="Intent-based trading with batch auctions. Users authorize acceptable trades, solvers compete over execution, and settlement checks the order conditions."
+  actions={
+    <>
+      <Action primary doc="build/README" label="Start building" />
+      <Action doc="cow-protocol/README" label="How it works" />
+    </>
+  }
+>
+  <Flow>
+    <FlowStep
+      icon="sign"
+      title="Authorize an intent"
+      desc="Choose assets, amounts and acceptable conditions. EVM message signing and Solana transaction creation differ."
+    />
+    <FlowStep
+      icon="gavel"
+      title="Solvers compete"
+      desc="In a regular batch auction, solvers propose ways to fill eligible orders and compete on execution value."
+    />
+    <FlowStep
+      icon="shield"
+      title="Settle on-chain"
+      desc="Selected solutions are submitted on-chain. Successful settlement must satisfy the authorized order conditions."
+    />
+  </Flow>
+</Hero>
+
+## What do you want to do?
+
+<Cards>
+  <Card
+    icon="widget"
+    title="Add swaps to my app"
+    desc="Embed the widget, or build your own interface with the SDK."
+    doc="build/README"
+  />
+  <Card
+    icon="api"
+    title="Trade from a backend or a bot"
+    desc="Start with the TypeScript SDK, or use the raw API from another language."
+    doc="build/README"
+  />
+  <Card
+    icon="safe"
+    title="Trade from a Safe, a DAO or a contract"
+    desc="Orders signed by a smart-contract wallet, or approved with a transaction."
+    doc="build/guides/trade-from-a-safe"
+  />
+  <Card
+    icon="coins"
+    title="Earn partner fees"
+    desc="Charge a fee on the orders your integration brings."
+    doc="governance/fees/partner-fee"
+  />
+  <Card
+    icon="solver"
+    title="Run a solver"
+    desc="Compete to settle auctions, from a local test to production."
+    doc="solvers/README"
+  />
+  <Card
+    icon="book"
+    title="Understand the protocol"
+    desc="Intents, batch auctions, solvers, and the life of an order."
+    doc="cow-protocol/README"
+  />
+</Cards>
+
+<TrackBanner
+  icon="solana"
+  title="Building on Solana?"
+  desc="The same journey has its own track with dedicated quickstarts, guides, and API reference."
+  label="Build on Solana"
+  doc="build/solana/README"
+/>
+
+<div className="cow-split">
+  <div>
+    <h2>Quote an EVM swap</h2>
+    <p>This example quotes 0.12 test WETH on Sepolia staging and shows the minimum buy amount after slippage. The quickstart continues with approval, signing and submission.</p>
+    <p><DocLink doc="cow-protocol/integrate/sdk">Open the SDK quickstart →</DocLink></p>
+  </div>
+  <CodeBlock language="ts" title="swap.ts">{swap}</CodeBlock>
+</div>
+
+## Look something up
+
+<Cards cols={4}>
+  <Card compact icon="braces" title="Order Book API" doc="cow-protocol/reference/apis/orderbook" />
+  <Card compact icon="network" title="Networks" doc="build/get-started/networks-and-environments" />
+  <Card compact icon="errors" title="Errors" doc="reference/errors" />
+  <Card compact icon="glossary" title="Glossary" doc="cow-protocol/reference/core/definitions" />
+</Cards>
+
+<div className="cow-footnote">
+  Using the CoW Swap app? See the <DocLink doc="cow-protocol/tutorials/cow-swap/README">CoW Swap guides</DocLink>.
+  Looking for CoW DAO? See <DocLink doc="governance/README">Governance</DocLink>.
+</div>

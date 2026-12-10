@@ -1,10 +1,11 @@
 ---
+description: "Learn CoW DAO’s mission and its vision for fair, efficient trading of digital assets."
 sidebar_position: 1
 ---
 
 # Mission statement
 
-CoW DAO is an open organization of developers, market makers, and community contributors on a mission to create a fairer, more-protective financial system. CoW DAO currently supports CoW Swap and CoW Protocol – decentralized trading products that leverage order flow auctions to shield users from MEV attacks and give them more than they ask for.
+CoW DAO is an open organization of developers, market makers, and community contributors on a mission to create a fairer, more-protective financial system. CoW DAO supports CoW Protocol and its trading interface, CoW Swap. Solver competition can improve execution prices and reduce traders’ exposure to MEV. [How the protocol protects an order](/protocol/security)
 
 ## Vision
 

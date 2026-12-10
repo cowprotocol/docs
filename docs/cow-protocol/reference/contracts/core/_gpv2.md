@@ -1,5 +1,1 @@
-:::tip Historical Fact
-
-CoW Protocol was previously known as Gnosis Protocol v2. It is for this reason that deployed contracts are prefixed GPv2.
-
-:::
+The deployed core contracts use the prefix `GPv2` because CoW Protocol was originally called Gnosis Protocol v2.

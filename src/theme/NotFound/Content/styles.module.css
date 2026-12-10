@@ -1,0 +1,43 @@
+.page {
+  width: min(100% - 2.5rem, 44rem);
+  margin-inline: auto;
+  padding-block: clamp(3rem, 9vw, 7rem);
+}
+
+.page h1 {
+  font-size: clamp(2rem, 4vw, 3rem);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.shortcut {
+  margin-block: 0.75rem 2rem;
+  color: var(--cow-text-muted);
+  font-size: 0.875rem;
+}
+
+.sections {
+  border-top: 1px solid var(--cow-border);
+  padding-block-start: 0.75rem;
+}
+
+.sections ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sections a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

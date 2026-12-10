@@ -1,201 +1,242 @@
 ---
 title: x402 recovery and withdrawals
-description: Complete x402 client example, payment recovery and withdrawal instructions.
+description: Reconcile an uncertain x402 charge and withdraw unused funds from the original payment channel.
 sidebar_position: 6
 ---
 
-import CodeBlock from '@theme/CodeBlock'
-import inspectSource from '!!raw-loader!@site/static/code-examples/x402/inspect.mjs'
-import quoteSource from '!!raw-loader!@site/static/code-examples/x402/quote.mts'
-import withdrawSource from '!!raw-loader!@site/static/code-examples/x402/withdraw.mts'
-
 # x402 recovery and withdrawals
 
-Start with the [x402 quickstart](./x402.mdx) to install the SDK and set up your payer.
-This page contains the full runnable example, optional limits, recovery guidance and withdrawal steps.
-Use the same project directory and preserve its saved files when moving between the examples.
+Use the original project directory and keep its saved files when checking a payment or withdrawing funds.
 
-## Complete quote example
+## Recover an uncertain payment {#recover-an-uncertain-payment}
 
-The SDK handles the payment protocol. The extra code here configures your limits,
-checks the RPC and receiver, saves signed attempts and original channel terms, and reports errors.
-These are application safeguards, not additional protocol steps you must implement yourself.
+1. Honor `Retry-After` or use bounded backoff before authorizing, and stop after any uncertain signed reply, 429, corrective 402 or inconsistent receipt. Never replay a signed request to check status.
+2. Retain the original channel, SDK state, receipt headers, any earlier signed attempt and the transaction hash. Use its voucher’s channel ID to inspect the locally recorded charge with `storage.get(channelId)` on the `FileClientChannelStorage` instance; the cap is authorization and the local total can be stale.
+3. Read the original channel’s balance, claimed total and withdrawal status using the [withdrawal status example](#withdraw-unused-funds). Check the original transaction by hash or sender and nonce, since a missing receipt is unresolved and a successful deposit proves funding alone.
+4. Ask [CoW Protocol Discord](https://discord.com/invite/cowprotocol) for the confirmed cumulative charged total in atomic units, including uncollected charges. Share the network, channel ID, request time, error and any hash. Keep keys, signed attempts and full state private. There is no public per-charge lookup.
+5. After resolving all authorizations and transactions, update the original SDK state with `storage.set(channelId, {balance, totalClaimed, chargedCumulativeAmount})`, using atomic strings and keeping the case reference. Recover missing legacy channel terms from the signed attempt, cross-check its derived ID and retain whether the channel is ready, withdrawing, or closed. Leave uncertain records pending.
 
-### Inspect current terms
+:::warning Corrective authorizations
 
-Save <a href="/code-examples/x402/inspect.mjs" download="inspect.mjs">inspect.mjs</a> and run `node inspect.mjs`.
-It shows the current price, minimum deposit and withdrawal delay without a key, signature or payment.
-Fund your wallet with enough Base USDC if you accept the terms.
-
-<details>
-<summary>Read-only terms preview</summary>
-
-<CodeBlock language="javascript" title="inspect.mjs">
-  {inspectSource}
-</CodeBlock>
-
-</details>
-
-For illustration, a 1 USDC deposit at 0.001 USDC per quote funds 1,000 quotes while that price is unchanged.
-Always read current terms from the service.
-
-### Client limits
-
-The example defaults to **0.001 USDC per quote**, **1 USDC per deposit or top-up**, and a **24-hour maximum accepted withdrawal delay**. These are client limits, not guaranteed server terms. If an offer exceeds them, the script stops before signing.
-
-<details>
-<summary>Optional limits</summary>
-
-```text
-# Optional overrides; these are the example's defaults.
-MAX_QUOTE_USDC=0.001
-MAX_DEPOSIT_USDC=1
-MAX_WITHDRAW_DELAY_HOURS=24
-```
-
-`MAX_WITHDRAW_DELAY_HOURS` only limits which offers your client accepts. It does not choose the waiting period: a new channel takes the delay advertised by the server, and keeps that delay for its lifetime. You can omit this setting; the example accepts delays up to 24 hours.
-
-Enter price and deposit limits in human USDC units.
-A per-deposit limit applies to each top-up; it is not a lifetime spending cap.
-
-</details>
-
-### Run the complete example
-
-Save <a href="/code-examples/x402/quote.mts" download="quote.mts">quote.mts</a> in the project directory.
-It checks payment terms, uses SDK receipt validation and saves channel state and recovery files.
-The example uses `@x402/*` **2.26.0**.
-
-<details>
-<summary>Complete quote example</summary>
-
-<CodeBlock language="typescript" title="quote.mts">
-  {quoteSource}
-</CodeBlock>
-
-</details>
-
-```bash
-node --env-file=.env --import tsx quote.mts
-```
-
-A successful run prints `status: 200`, `quoteReceived: true`, the charge, a saved channel-file path and the quote JSON.
-The first request funds the channel; later requests reuse it and top up when needed, within your limits.
-The CoW Protocol x402 payment service pays deposit and collection gas.
-
-Run one request at a time per channel and keep the saved files across restarts.
-
-## Recover an uncertain payment
-
-The SDK handles a corrective `402` inside `wrapFetchWithPayment`: it validates the returned channel/voucher state, updates local storage and retries once with a fresh payment. This can produce a new charged quote; it does not retrieve a lost quote response.
-If the script still fails or the connection drops, follow these steps before rerunning it or withdrawing.
-
-**1. Stop requests on this channel and keep the evidence.** Preserve `x402-state/`, `x402-channels/`, all `x402-attempts/` files from the run, the error output and any transaction hash. Use the `savedAttempt` path printed by the error in step 2. Do not delete state, manually lower its charged total or replay the signed attempt to check its status.
-
-**2. Inspect the saved attempt and local state.** Run this from the same project directory, replacing the attempt filename. It reads local files without signing or sending a request:
-
-```bash
-ATTEMPT=./x402-attempts/YOUR_ATTEMPT.json node --input-type=module <<'JS'
-import { readFileSync } from "node:fs";
-import { getChannel } from "@x402/evm/batch-settlement/client";
-import { FileClientChannelStorage } from "@x402/evm/batch-settlement/client/file-storage";
-
-const attempt = JSON.parse(readFileSync(process.env.ATTEMPT, "utf8"));
-const channelId = attempt.payload.voucher.channelId;
-const storage = new FileClientChannelStorage({ directory: "./x402-state" });
-const local = await getChannel(storage, channelId);
-console.log({
-  channelId,
-  paymentNetwork: attempt.accepted.network,
-  paymentType: attempt.payload.type,
-  signedLimitAtomic: attempt.payload.voucher.maxClaimableAmount,
-  recordedChargesAtomic: local?.chargedCumulativeAmount ?? null,
-});
-JS
-```
-
-The signed limit is a cumulative authorization cap, not proof of a charge. `recordedChargesAtomic` is the client's last recorded total; it may be stale after a lost response. A missing record does not mean the payment failed. Keep the signed attempt private.
-
-**3. Check the chain without changing it.** Save <a href="/code-examples/x402/withdraw.mts" download="withdraw.mts">withdraw.mts</a>. Set `CHANNEL=./x402-channels/YOUR_CHANNEL_ID.json` in `.env` using the channel ID above, and keep `RPC_URL` on the payment chain. Then run:
-
-```bash
-node --env-file=.env --import tsx withdraw.mts status
-```
-
-This reads the channel balance, claimed total and withdrawal status; it sends no transaction and needs no private key. If the original error included a transaction hash, also check its receipt in the payment chain's explorer. A pending or missing receipt remains unresolved. A successful deposit proves that funds reached the channel, not that the quote was charged. The on-chain claimed total omits charges awaiting collection.
-
-**4. Establish the payment outcome.** A completed example run prints `status: 200`, `quoteReceived: true` and `chargedUSDC` from the payment receipt. If you have that output, that request succeeded and another run is a new purchase. If the receipt was lost, failed validation, or the script reported an accounting/settlement error, the checks above cannot establish whether that request was charged.
-
-Contact [CoW Protocol Discord](https://discord.com/invite/cowprotocol) with the payment network, channel ID, approximate request time, error code and any transaction hash. Ask the team to confirm the request's charge and reconcile the channel state before another payment or withdrawal. Do not post your private key, signed attempt or full state files. There is no public read-only payment-status endpoint for this check.
-
-**5. Resume only after the uncertainty is resolved.** Keep using the reconciled state and original channel configuration. Each successful new quote can incur another charge. If you are finished with the channel, follow the withdrawal steps below.
-
-:::warning Do not reset state from on-chain claims
-
-SDK 2.26.0's `recoverChannel()` rebuilds the charged total from on-chain claims. It is not a general repair for a lost response while uncollected charges may exist. The normal corrective-`402` path uses `processCorrectivePaymentRequired()` through the SDK hooks; do not bypass those checks or manually edit the charged total.
+The x402 2.26.0 fetch wrapper can reconstruct state from a corrective response
+using a voucher proof or on-chain claims, then authorize another paid request.
+Claims can omit outstanding charges. For a new purchase, use the [one-shot paid request](#run-the-complete-example) and
+avoid reconstructing the charged total from claims alone.
 
 :::
 
-## Withdraw unused funds
+## Withdraw unused funds {#withdraw-unused-funds}
 
-You initiate a withdrawal, wait for the saved channel's deadline, then finalize it.
-These are **two transactions**, paid by your wallet in Base ETH for this example.
-Finalization returns tokens to the payer; it is not automatic.
+Use the [quickstart dependencies](./x402.mdx#2-set-up-the-example) in your original project directory.
+Copy this block into `withdraw.mjs`. Set `CHANNEL` to the original channel
+file and use an RPC for its payment chain. Start with `status`, which needs
+no key. Initiate and finalize are separate transactions, paid in native gas
+(Base ETH for this example). Finalization returns funds to the payer.
 
-Save <a href="/code-examples/x402/withdraw.mts" download="withdraw.mts">withdraw.mts</a> in the same project directory.
-In `.env`, set `CHANNEL` to the channel-file path printed by the quote example.
-Keep `RPC_URL` on that channel's payment chain.
-
-```text
-CHANNEL=./x402-channels/YOUR_CHANNEL_ID.json
+```javascript
+import { readFileSync } from 'node:fs'
+import readline from 'node:readline/promises'
+import { createPublicClient, createWalletClient, http, parseAbi } from 'viem'
+import { base, mainnet, bsc } from 'viem/chains'
+import { privateKeyToAccount } from 'viem/accounts'
+import { BATCH_SETTLEMENT_ADDRESS as address } from '@x402/evm'
+const { channelConfig: config, channelId, network } =
+  JSON.parse(readFileSync(process.env.CHANNEL, 'utf8'))
+const chain = [base, mainnet, bsc].find(c => network === `eip155:${c.id}`)
+const transport = http(process.env.RPC_URL)
+const rpc = createPublicClient({ chain, transport })
+if (!chain || await rpc.getChainId() !== chain.id) throw Error('Check RPC.')
+const abi = parseAbi([
+  'struct ChannelConfig { address payer; address payerAuthorizer;' +
+    ' address receiver; address receiverAuthorizer; address token;' +
+    ' uint40 withdrawDelay; bytes32 salt; }',
+  'function channels(bytes32) view returns (uint128, uint128)',
+  'function pendingWithdrawals(bytes32) view returns (uint128, uint40)',
+  'function initiateWithdraw(ChannelConfig, uint128)',
+  'function finalizeWithdraw(ChannelConfig)',
+])
+const call = { address, abi, args: [channelId] }
+const [balance, claimed] =
+  await rpc.readContract({ ...call, functionName: 'channels' })
+const [requested, initiated] = await rpc.readContract({
+  ...call, functionName: 'pendingWithdrawals',
+})
+const delay = BigInt(config.withdrawDelay)
+const finalizeAt = initiated ? BigInt(initiated) + delay : 0n
+console.log({ channelId, balance, claimed, requested, finalizeAt })
+const action = process.argv[2] ?? 'status'
+if (action !== 'status') {
+  if (!['initiate', 'finalize'].includes(action)) throw Error('Check action.')
+  const prompt = readline.createInterface({ input: process.stdin,
+    output: process.stdout })
+  const answer = await prompt.question(`${action} withdrawal? [y/N] `)
+    .finally(() => prompt.close())
+  if (answer.trim().toLowerCase() !== 'y') throw Error('Declined.')
+  const account = privateKeyToAccount(process.env.PRIVATE_KEY)
+  const wallet = createWalletClient({ account, chain, transport })
+  const params = { address, abi, account }
+  const { request } = await rpc.simulateContract(action === 'initiate'
+    ? { ...params, functionName: 'initiateWithdraw',
+      args: [config, balance - claimed] }
+    : { ...params, functionName: 'finalizeWithdraw', args: [config] })
+  const hash = await wallet.writeContract(request)
+  console.log({ hash })
+  console.log((await rpc.waitForTransactionReceipt({ hash })).status)
+}
 ```
 
-<details>
-<summary>Complete withdrawal example</summary>
-
-<CodeBlock language="typescript" title="withdraw.mts">
-  {withdrawSource}
-</CodeBlock>
-
-</details>
-
-**1. Check status** without spending gas:
-
-```bash
-node --env-file=.env --import tsx withdraw.mts status
+```sh
+node --env-file=.env withdraw.mjs status
+node --env-file=.env withdraw.mjs initiate
+node --env-file=.env withdraw.mjs finalize
 ```
 
-**2. Stop using the channel and initiate** the withdrawal:
+Stop paying from the channel, reconcile outstanding charges, and initiate
+from the payer or payer authorizer. Before finalizing, wait for `finalizeAt`,
+the Unix time of initiation plus the original delay, and check the original
+channel ID and receipt. A lost transaction response is unresolved until
+you reconcile it. Review returned tokens and any remaining balance afterwards.
 
-```bash
-node --env-file=.env --import tsx withdraw.mts initiate
-node --env-file=.env --import tsx withdraw.mts status
+The service can collect economic outstanding charges during the wait,
+reducing the return without extending the deadline. A pending withdrawal
+cannot be cancelled. After confirming the old channel is drained, save a
+fresh 32-byte `CHANNEL_SALT` once for new purchases and retain the original
+channel and receipts. Use the new channel’s own file for its withdrawals.
+
+## Optional purchase example {#complete-quote-example}
+
+### Preview the offer {#inspect-current-terms}
+
+Install the [quickstart dependencies](./x402.mdx#2-set-up-the-example) with
+Node.js 22.13+ or 24, save [inspect.mjs](./x402.mdx#inspection-script) in the
+same directory, then copy the preview and purchase blocks below, in order, into
+`quote.mjs`. Run `node --env-file=.env quote.mjs` to preview without a key. The
+Base USDC payment buys an Ethereum quote. A 1 USDC deposit covers 1,000 quotes
+at 0.001 USDC each while that price holds.
+
+```javascript
+import { x402Client, x402HTTPClient } from '@x402/fetch'
+import { selectOffer, maxDeposit } from './inspect.mjs'
+const endpoint = 'https://x402.cow.fi/mainnet/api/v1/quote'
+const zero = '0x0000000000000000000000000000000000000000'
+const body = JSON.stringify({
+  sellToken: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+  buyToken: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+  from: zero, receiver: zero, kind: 'sell',
+  sellAmountBeforeFee: '1000000000000000000',
+})
+const request = {
+  method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(30_000),
+  headers: { 'Content-Type': 'application/json' },
+}
+const response = await fetch(endpoint, request)
+if (response.status !== 402) {
+  const retry = response.headers.get('Retry-After')
+  throw Error(`HTTP ${response.status}; Retry-After: ${retry}`)
+}
+const transport = new x402HTTPClient(new x402Client())
+const terms = transport.getPaymentRequiredResponse(n => response.headers.get(n))
+const network = 'eip155:8453'
+const offer = selectOffer(terms)
+console.log(offer)
 ```
 
-**3. Wait until `finalizeAt`**, calculated from the on-chain initiation time and that channel's original delay.
-A new offer cannot change it.
+### Client limits
 
-**4. Finalize**, then check the receipt and your token balance:
+Use **0.001 USDC per quote**, **1 USDC per deposit or top-up**, and
+**24 hours of withdrawal delay** as example review limits, and enforce your
+chosen limits in your client before authorizing. Check the offered receiver
+and receiver authorizer against the deployment, and verify the expected
+USDC EIP-3009 transfer method, domain and authorization deadline. Configure the standalone preview with `MAX_QUOTE_USDC`, `MAX_DEPOSIT_USDC`
+and `MAX_WITHDRAW_DELAY_HOURS`; the top-up limit applies per deposit. An accepted channel keeps the server’s original
+withdrawal delay. [Inspect the current offer](./x402.mdx#1-check-the-terms)
 
-```bash
-node --env-file=.env --import tsx withdraw.mts finalize
-node --env-file=.env --import tsx withdraw.mts status
+### Authorize one purchase {#run-the-complete-example}
+
+Use `BUY_QUOTE=1 node --env-file=.env quote.mjs`, then confirm the freshly
+displayed terms to authorize one purchase. Set `RPC_URL` and `PRIVATE_KEY`
+in a private `.env` file. Use `umask 077` and keep one private working
+directory per payer. Coordinate use of the same channel across clients and
+keep its terms, SDK storage and any earlier signed attempts together.
+
+```javascript
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import readline from 'node:readline/promises'
+import { toClientEvmSigner } from '@x402/evm'
+import { BatchSettlementEvmScheme } from '@x402/evm/batch-settlement/client'
+import { FileClientChannelStorage }
+  from '@x402/evm/batch-settlement/client/file-storage'
+import { createPublicClient, http, zeroHash } from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
+import { base } from 'viem/chains'
+if (process.env.BUY_QUOTE === '1') {
+  const prompt = readline.createInterface({ input: process.stdin,
+    output: process.stdout })
+  const answer = await prompt.question('Buy this quote? [y/N] ')
+    .finally(() => prompt.close())
+  if (answer.trim().toLowerCase() !== 'y') throw Error('Declined.')
+  const account = privateKeyToAccount(process.env.PRIVATE_KEY)
+  const rpc = createPublicClient({ chain: base,
+    transport: http(process.env.RPC_URL) })
+  if (await rpc.getChainId() !== base.id) throw Error('Use Base RPC.')
+  const storage = new FileClientChannelStorage({ directory: './x402-state' })
+  const scheme = new BatchSettlementEvmScheme(toClientEvmSigner(account, rpc), {
+    storage, salt: process.env.CHANNEL_SALT ?? zeroHash,
+    depositStrategy: ({ depositAmount }) => {
+      if (BigInt(depositAmount) > maxDeposit) throw Error('Deposit exceeds limit.')
+      return depositAmount
+    },
+  })
+  const client = new x402Client().register(network, scheme)
+  const paidClient = new x402HTTPClient(client)
+  const payload = await client.createPaymentPayload({
+    ...terms, accepts: [offer],
+  })
+  const { channelConfig, voucher: { channelId } } = payload.payload
+  mkdirSync('./x402-channels', { recursive: true, mode: 0o700 })
+  const file = `./x402-channels/${channelId}.json`
+  if (!existsSync(file)) writeFileSync(file,
+    JSON.stringify({ network, channelConfig, channelId }), { mode: 0o600 })
+  mkdirSync('./x402-attempts', { recursive: true, mode: 0o700 })
+  const savedAttempt = `./x402-attempts/${randomUUID()}.json`
+  writeFileSync(savedAttempt, JSON.stringify(payload), { flag: 'wx', mode: 0o600 })
+  console.log({ channelId, file, savedAttempt })
+  const headers = paidClient.encodePaymentSignatureHeader(payload)
+  const paid = await fetch(endpoint, { ...request,
+    headers: { ...request.headers, ...headers },
+    signal: AbortSignal.timeout(30_000) })
+  if (!paid.ok) throw Error(`HTTP ${paid.status}; reconcile ${channelId}.`)
+  const getHeader = name => paid.headers.get(name)
+  const receipt = paidClient.getPaymentSettleResponse(getHeader)
+  if (!receipt.success) throw Error('Reconcile the charge.')
+  const previous = (await storage.get(channelId))?.chargedCumulativeAmount
+  await paidClient.processPaymentResult(payload, getHeader, paid.status)
+  const { chargedAmount = '0', channelState } = receipt.extra ?? {}
+  const total = String(BigInt(previous ?? 0) + BigInt(chargedAmount))
+  if ((await storage.get(channelId))?.chargedCumulativeAmount !== total ||
+      channelState?.chargedCumulativeAmount !== total) {
+    throw Error('Charge total unconfirmed. Follow the payment recovery procedure.')
+  }
+  console.log({ receipt, quote: (await paid.json().catch(() => null))?.quote })
+}
 ```
 
-The x402 payment service may collect outstanding charges during the wait, reducing the returned amount.
-Collection happens only when economic; uncollected fees do not extend the withdrawal deadline.
-A pending withdrawal cannot be cancelled.
-If a transaction times out, check its hash and status before sending another.
-Resolve uncertain payments before withdrawing.
+Keep the receipt and check its network, payer, exact charge and cumulative
+total against the voucher cap and SDK accounting. The quote’s pair, side,
+positive amounts and full sell budget still need review. A paid receipt can
+accompany an unusable quote. If the saved charge disagrees with the receipt,
+follow [payment recovery](#recover-an-uncertain-payment) before buying again.
+Another request is a new purchase.
 
 ## Other payment options and help
 
-The current options are USDC or \$COW on Base, USDC on Ethereum and USDC on BNB.
+The published options include USDC or \$COW on Base, USDC on Ethereum and USDC on BNB.
 \$COW and BNB USDC require an explicit SDK asset entry and Permit2 approval.
-Approval and withdrawal gas is paid in the payment chain's native token.
+Check the current offers for your deployment. Approval and withdrawal gas is paid in the payment chain's native token.
 \$COW amounts have no guaranteed dollar equivalent.
 
 Use the [live API reference](https://x402.cow.fi/docs/) for payment fields, networks and errors,
-or download the [OpenAPI specification](https://x402.cow.fi/openapi.json).
+or read the [OpenAPI specification](https://x402.cow.fi/openapi.json).
 Contact [CoW Protocol Discord](https://discord.com/invite/cowprotocol) with your network, channel ID and transaction hash;
 never share keys or signed payments.

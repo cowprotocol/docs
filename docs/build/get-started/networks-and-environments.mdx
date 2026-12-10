@@ -1,0 +1,34 @@
+---
+title: Networks and environments
+description: Choose an EVM chain and service environment and verify the configuration before signing.
+---
+
+Choose a chain for the assets, gas and transaction history, then select `env: 'prod'` or `env: 'staging'` for the CoW order book and protocol configuration. Match your wallet and RPC to the selected chain.
+
+## Production, staging and test assets {#this-page-will-cover}
+
+For initial EVM testing, select **Sepolia, chain ID `11155111`, and staging** explicitly. Use the [Sepolia test deployment](/reference/networks-and-deployments#sepolia-test-deployment) and the [TypeScript SDK setup](/cow-protocol/integrate/sdk#quick-start-example-evm). Check the upstream example’s defaults before running it.
+
+Sepolia uses test assets in both service environments. Staging on an EVM mainnet uses real assets and gas.
+
+## EVM API directory {#evm-api-directory}
+
+Find the chain ID, production and staging API bases, and CoW Explorer in the [EVM order book directory](/reference/networks-and-deployments#evm-order-books). Use that API base for quoting, submitting and tracking the order. Append the endpoint path to the selected base, for example `/api/v1/quote`.
+
+### Deprecated and removed networks {#deprecated-and-development-entries}
+
+See [Deprecated and removed networks](/reference/networks-and-deployments#deprecated-and-development-entries) for Linea's status.
+
+## Match spending and signing contracts {#match-spending-and-signing-contracts}
+
+Look up the [settlement and Vault Relayer for the selected chain and environment](/reference/networks-and-deployments#evm-settlement-and-vault-relayer). Approve the Vault Relayer and use the settlement contract in the signing domain. Verify the RPC chain ID, deployed bytecode and the settlement’s `vaultRelayer()` before approving or signing.
+
+Save the UID with its chain and environment, then use that configuration when resuming [order tracking](/build/guides/track-an-order#find-executions-and-confirm-settlement).
+
+## Solana has its own environment setup {#solana-has-its-own-environment-setup}
+
+Use the [Solana API and program directory](/reference/networks-and-deployments#solana-mainnet-beta) and the [Solana test setup](/build/solana/test-and-go-live#establish-the-environment-first). The quickstart uses staging on mainnet-beta with real assets.
+
+## Recheck when upgrading {#recheck-when-upgrading}
+
+Recheck the chain, API, signing domain and spending configuration when changing chains or SDK versions. Follow [Test and go live](/build/ship/test-and-go-live#prepare-production-configuration) before enabling writes.

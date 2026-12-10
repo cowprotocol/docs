@@ -1,14 +1,16 @@
 ---
 sidebar_position: 7
+title: Atomic bundles
+description: "Look up the bundle contracts, calldata format and implementation requirements for running custom logic around settlement."
 ---
 
-# Atomic Bundles
+# Atomic bundles
 
 Atomic Bundles (formerly known as Generalized Wrappers) are smart contracts that enable custom logic to execute before and after CoW Protocol settlement operations. This reference documents the contract interfaces, implementation patterns, and on-chain behavior of the bundle system.
 
 ## Architecture
 
-### Execution Flow
+### Execution flow
 
 ```mermaid
 sequenceDiagram
@@ -36,7 +38,7 @@ sequenceDiagram
     deactivate Wrapper1
 ```
 
-### Key Design Principles
+### Key design principles
 
 1. **Abstract**: There are very few limitations on what a bundle can/can't do around a settlement transaction
 2. **Efficient Encoding**: Bundle-specific data appended to minimize gas overhead
@@ -45,52 +47,40 @@ sequenceDiagram
 
 ## Implementation
 
-Developers looking to integrate using Atomic Bundles should copy this all-in-one solidity file into their project as vendored dependency.
+The [bundle contract guide](/cow-protocol/integrate/wrappers#implement-the-balance-check) installs the pinned dependency and builds a complete wrapper.
 
 It provides a few base contracts which can serve as the foundation for integration:
 
 - **`ICowWrapper`**: Core interface all bundles must implement
 - **`CowWrapper`**: Abstract base contract providing security and utilities that all bundles should use
 
-See the code for [`CowWrapper.sol` on GitHub](https://github.com/cowprotocol/euler-integration-contracts/blob/master/src/CowWrapper.sol).
+See the code for [`CowWrapper.sol` on GitHub](https://github.com/cowprotocol/euler-integration-contracts/blob/ea031079f82e2c039fcda31f1fa367ad0e3c4f23/src/CowWrapper.sol).
 
-### Quick Start Example
+### Quick start example
 
 The [`EmptyWrapper`](https://github.com/cowprotocol/euler-integration-contracts/blob/master/test/EmptyWrapper.sol) serves as a good starting point for building a bundle. Following this, the implementation functions should be filled in as described below.
 
-### Virtual Functions for integrators
+### Virtual functions for integrators
 
 #### `_wrap`
 
 Contains custom surrounding settlement logic. **Must** call `_next()` to continue the chain to the settlement contract.
 
 ```solidity
-function _wrap(bytes calldata settleData, bytes calldata wrapperData, bytes calldata remainingWrapperData) internal virtual;
+function _wrap(
+    bytes calldata settleData,
+    bytes calldata wrapperData,
+    bytes calldata remainingWrapperData
+) internal virtual;
 ```
 
 **Implementation Requirements:**
 - Parse bundle-specific data from `wrapperData` as required
 - Execute pre-settlement logic
-- Call `_next(remainingWrapperData)` to continue chain
+- Call `_next(settleData, remainingWrapperData)` to continue the chain
 - Execute post-settlement logic
 
-**Example:**
-
-```solidity
-function _wrap(bytes calldata settleData, bytes calldata wrapperData, bytes calldata remainingWrapperData) internal override {
-    // 1. Parse data
-    (address token, uint256 amount) = abi.decode(wrapperData, (address, uint256));
-
-    // 2. Pre-settlement logic. Example, receive tokens from user
-    IERC20(token).transferFrom(msg.sender, address(this), amount);
-
-    // 3. Continue chain (REQUIRED)
-    _next(settleData, remainingWrapperData);
-
-    // 4. Post-settlement logic. Example: stake tokens to a contract (for swap and stake)
-    stakeTokens(token, amount);
-}
-```
+At the first wrapper, `msg.sender` is the submitting solver. At a nested wrapper it is the previous wrapper. The treasury example reads a fixed recipient’s token balance before and after the inner call. [Worked implementation](/cow-protocol/integrate/wrappers#implement-the-balance-check)
 
 #### `validateWrapperData`
 
@@ -107,7 +97,7 @@ function validateWrapperData(
 - **View function**: Cannot modify state
 - **Revert on invalid**: Revert if data is malformed
 
-### Internal Functions (Provided for integrator use)
+### Internal functions (provided for integrator use)
 
 #### `_next`
 
@@ -121,7 +111,7 @@ function _next(bytes calldata settleData, bytes calldata remainingWrapperData) i
 - Extracts the next target address (first 20 bytes of `remainingWrapperData`)
 - Calls the next bundle via `wrappedSettle()`, or the settlement contract via `settle()` if no bundles remain
 
-## Calldata Encoding Specification
+## Calldata encoding specification
 
 The `chainedWrapperData`  parameter of `wrappedSettle(settleData, chainedWrapperData)` is specially encoded to minimize bit shuffling overhead:
 
@@ -141,11 +131,11 @@ The `chainedWrapperData`  parameter of `wrappedSettle(settleData, chainedWrapper
 - **Data₂**: Bundle 2's custom data
 ... (repeat Addr₂, Len₂, Data₂ for every subsequent bundle)
 
-### Bundle Public Functions
+### Bundle public functions
 
 #### `wrappedSettle`
 
-Entry point for bundle execution. Validates caller authentication and delegates to `_wrap()`--where integrators place their custom logic. See the [full implementation in `CowWrapper.sol`](https://github.com/cowprotocol/euler-integration-contracts/blob/master/src/CowWrapper.sol).
+Entry point for bundle execution. Validates caller authentication and delegates to `_wrap()`--where integrators place their custom logic. See the [full implementation in `CowWrapper.sol`](https://github.com/cowprotocol/euler-integration-contracts/blob/ea031079f82e2c039fcda31f1fa367ad0e3c4f23/src/CowWrapper.sol).
 
 **Parameters:**
 - `settleData`: Original `GPv2Settlement.settle(...)` calldata
@@ -181,24 +171,26 @@ contract CowWrapperHelpers {
         bytes data;
     }
 
-    /// @notice Validates a wrapper chain configuration and builds the properly formatted wrapper data
+    /// @notice Validates a wrapper chain configuration and builds the
+    /// properly formatted wrapper data
     /// @param wrapperCalls Array of calls in execution order
-    /// @return chainedWrapperData The encoded wrapper data ready to be passed to the first wrapper's wrappedSettle
+    /// @return chainedWrapperData The encoded wrapper data ready to be passed
+    /// to the first wrapper's wrappedSettle
     function verifyAndBuildWrapperData(
         WrapperCall[] memory wrapperCalls
     ) external view returns (bytes memory chainedWrapperData);
 }
 ```
 
-## Implementation Requirements for Integrators
+## Implementation requirements for integrators
 
-### Security Requirements
+### Security requirements
 
-#### 1. Audit by a Reputable Firm
+#### 1. Audit by a reputable firm
 
 The bundle contract must be audited by a reputable security firm before submission for allowlist approval. The audit report should be made available to the CoW DAO as part of the approval process.
 
-#### 2. Use CowWrapper Abstract Contract
+#### 2. Use CowWrapper abstract contract
 
 It is strongly recommended to **NOT** implement `ICowWrapper` directly. The `CowWrapper` abstract contract provides:
 - Solver authentication checks
@@ -206,31 +198,17 @@ It is strongly recommended to **NOT** implement `ICowWrapper` directly. The `Cow
 - Safe bundle chain continuation
 - Sanity checks for the settlement call
 
-#### 3. Intermediate Contracts for User Calls
+#### 3. Intermediate contracts for user calls
 
-If allowing user-defined calls, route through intermediate contracts:
+A wrapper has settlement privileges. If the integration accepts user-specified contract calls, execute them through a separate contract with no settlement privileges. The target still needs authorization to use the owner’s assets. The protocol’s HooksTrampoline accepts calls from its configured settlement contract, so a wrapper cannot call that trampoline directly. [Hook call context](/cow-protocol/reference/core/intents/hooks#call-context)
 
-```solidity
-// ❌ DANGEROUS
-function _wrap(bytes calldata settleData, bytes calldata wrapperData, bytes calldata remainingWrapperData) internal override {
-    (address target, bytes memory data) = abi.decode(wrapperData, (address, bytes));
-    target.call(data);  // User could call anything they want, including the settlement contract, using the bundle's authenticated context
-}
-
-// ✅ SAFE
-function _wrap(bytes calldata settleData, bytes calldata wrapperData, bytes calldata remainingWrapperData) internal override {
-    (address target, bytes memory data) = abi.decode(wrapperData, (address, bytes));
-    HooksTrampoline(TRAMPOLINE).execute(target, data);  // Isolated execution
-}
-```
-
-#### 4. Assume All Parameters Are Untrusted
+#### 4. Assume all parameters are untrusted
 
 Settlement data can be modified by nested bundles, and solvers can supply arbitrary calldata. If it is important for your bundle to be able to validate the bundle it is receiving, only trust signature-protected or on-chain validated parameters.
 
 As a concrete implication: **hooks cannot be enforced by inspecting settlement interaction data**. Neither checking that a desired hook is present in `settleData`, nor injecting a hook into the forwarded `settleData`, provides any guarantee — an intermediate bundle can freely modify `settleData` before passing it along.
 
-#### 5. Deterministic Parsing Required
+#### 5. Deterministic parsing required
 
 `validateWrapperData()` must always produce the same result (revert or not) for same input:
 
@@ -254,11 +232,11 @@ function validateWrapperData(bytes calldata wrapperData)
 
 In the example above, your `_wrap` code can always reject deadline past expired instead.
 
-#### 6. Defensive Design
+#### 6. Defensive design
 
 Though a solver would be slashed for doing so, there is no hard guarantee bundle executes even if user specifies it. Additionally, even when a bundle does execute, there is no guarantee that `settle` will eventually be called — an earlier bundle in the chain could skip calling `_next()` entirely. Bundles should not assume that settlement will complete.
 
-### Gas Overhead
+### Gas overhead
 
 Atomic Bundle execution adds gas overhead to settlements.
 
@@ -285,6 +263,6 @@ Atomic Bundle execution adds gas overhead to settlements.
 - **[GPv2Settlement](../core/settlement.md)** - Core settlement contract documentation
 
 ### Code
-- **[CowWrapper.sol](https://github.com/cowprotocol/euler-integration-contracts/blob/master/src/CowWrapper.sol)** - Abstract contract and interfaces
+- **[CowWrapper.sol](https://github.com/cowprotocol/euler-integration-contracts/blob/ea031079f82e2c039fcda31f1fa367ad0e3c4f23/src/CowWrapper.sol)** - Abstract contract and interfaces
 - **[EmptyWrapper](https://github.com/cowprotocol/euler-integration-contracts/blob/master/test/EmptyWrapper.sol)** - Minimal reference implementation
 - **[Euler Integration](https://github.com/cowprotocol/euler-integration-contracts)** - Complete production bundle example

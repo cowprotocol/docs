@@ -1,16 +1,15 @@
 ---
+title: "Governance process"
+description: "Follow a CoW DAO Improvement Proposal from community discussion through a Snapshot vote."
 sidebar_position: 3
 ---
 
-import Living from '../_living.md'
+# Governance process
 
-# Governance Process
+1. [Discuss the draft on the forum](#phase-1-community-discussion) and incorporate community feedback.
+2. [Put the proposal to a Snapshot vote](#phase-2-voting).
 
-<Living />
-
-This document outlines a process for developing and advancing CoW DAO. The purpose of this process is to garner discussion and help the community to get the needed information and sufficient time in order to review and vote on proposals.
-
-## CoW DAO Improvement Proposals (CIPs)
+## CoW DAO improvement proposals (CIPs)
 
 At the core of CoW DAO governance is the CoW DAO Improvement Proposal (CIP) process. CIPs are the primary mechanism for proposing new features, collecting community input on an issue, and for documenting the design decisions that have gone into CoW DAO.
 
@@ -28,12 +27,12 @@ The CoW DAO governance process includes two steps for proposals to get approved:
 
 ```mermaid
 flowchart TD
-    Proposer[<img src='/img/governance/proposer.png'/><br/>Proposer]
-    Community[<img src='/img/governance/community.png'/><br/>CoW Community]
+    Proposer["<img src='/img/governance/proposer.png' width='32' height='32' alt=''/><br/>Proposer"]:::governanceActor
+    Community["<img src='/img/governance/community.png' width='32' height='32' alt=''/><br/>CoW Community"]:::governanceActor
     Phase1[<b>Phase 1: Draft Proposal</b><br/>Forum discussion, incorporating feedback<br/>min Duration: six days]
     Phase2[<b>Phase 2: Consensus</b><br/>Community vote on Snapshot<br/>Duration: seven days]
     ProposalRejected(Proposal rejected)
-    ProposalAccepted[Transaction execution* and proposal implementation]
+    ProposalAccepted[Transaction execution and proposal implementation]
 
     direction LR
     Proposer -->|Submit initial proposal| Phase1
@@ -44,9 +43,9 @@ flowchart TD
     Phase2 -->|Consensus is reached| ProposalAccepted
 ```
 
-(*) note: if the  execution is via oSnap module for automatic execution on-chain, it adds a three day delay to the actual transaction execution. 
+When a proposal requires a transaction from the main DAO Safe, its signers execute the approved action after the vote. On 30 December 2025, the Safe disabled the oSnap module and updated the Snapshot settings record. [CIP-77](https://forum.cow.fi/t/cip-77-disabling-osnap-module-due-to-uma-deprecation/3272) · [Executed Ethereum transaction](https://etherscan.io/tx/0x2b2730d42b7a05069676f7b3a9c2ffe15a3912cbe25f290aec36e5a7566accd2#eventlog)
 
-### Phase 1: Community Discussion
+### Phase 1: community discussion
 
 **Minimum time: 6 days**
 
@@ -54,25 +53,22 @@ In the first phase, a *draft* proposal is created and posted to the forum. The p
 
 To create a Draft Proposal please follow these steps:
 
-- Create a new topic in the [Governance category](https://forum.cow.fi/c/cow-improvement-proposals-cip/6/none), using the [proposal template pinned](https://forum.cow.fi/t/cip-0-template/28) to the top of the _Governance Resources_ category.
+- Create a new topic in the [Governance category](https://forum.cow.fi/c/cow-improvement-proposals-cip/6/none), using the [CIP template](/governance/process/template).
 - Engage in discussion to build support for the proposal.
-- If your proposal includes any on chain interactions by CoW DAO, you will need to write the code for your proposal while it is in draft stage. It is **required** to provide Tenderly transaction simulations. You may wish to wait until the proposal gathers some support before doing this.
+- If your proposal asks the DAO to execute a transaction, describe in plain language what it should do. Include the proposed transaction data for community review when available. A Tenderly simulation is optional. [CIP-56](https://snapshot.box/#/s:cow.eth/proposal/0xf923f716d6eb13564d810b9c6fc505d27c60c2fc8812460eaa6c3b6d75de0aee)
 
 Once you are confident the proposal is in a stable state, and at least the minimum time has passed since the proposal was first published, you can move the proposal yourself to the [next phase](#phase-2-voting).
 
-### Phase 2: Voting
+### Phase 2: voting
 
 **Vote duration: 7 days**
 
-- Anyone that holds >10,000 COW can advance a CIP and post it to [snapshot](https://snapshot.org/#/cow.eth) assuming all criteria defined in [Phase 1](#phase-1-community-discussion) above are met.
+- An address with at least 10,000 voting power under the [cow.eth voting strategies](/governance/snapshot#snapshot-strategies) can advance a CIP and post it to [Snapshot](https://snapshot.box/#/s:cow.eth) assuming all criteria defined in [Phase 1](#phase-1-community-discussion) above are met.
 - Assign the CIP a number in the form `CIP-###`.
 - Change the topic from _Draft Proposal_ to **Active Proposal**.
 - Create a snapshot vote with a duration of 7 days, and cross link the snapshot and forum post.
-- If your proposal should include an executable transactions, you will now need to create the transaction on the oSnap Snapshot module as part of the process for posting the proposal on Snapshot.
-- After creating the proposal on Snapshot and before proceeding, please double and triple check that the included transaction is correct. Asking another community member for a review is advised.
+- For a proposed DAO Safe transaction, check that the target, value and calldata agree with the action described to voters. Link any simulation you prepared.
 
-**Note that the oSnap implementation on CoW DAO adds a three day delay in execution after the voting is successfully closed.**
-
-## Process Improvement
+## Process improvement
 
 The aforementioned process is open to improvement. If you have any suggestions, please post them in the [Governance category](https://forum.cow.fi/c/cow-improvement-proposals-cip/6/none) of the forum. Proposals that increase governance efficiency and/or decentralization are encouraged, as CoW Protocol continues to move to a more community-owned and decentralized governance model.

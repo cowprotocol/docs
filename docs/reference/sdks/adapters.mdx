@@ -1,0 +1,89 @@
+---
+title: "Adapters"
+description: "Choose and initialize the EVM SDK adapter for ethers v5, ethers v6 or viem."
+---
+
+<span id="this-page-will-cover" />
+
+<div style={{overflowWrap: 'anywhere'}}>
+
+The [Trading SDK](./trading.mdx) and [Order signing SDK](./order-signing.mdx) use EVM adapters for hashing, encoding, RPC reads and signer access. Choose the adapter for the wallet and provider library your application already uses.
+
+## Choose the provider and signer types
+
+| Adapter package and class | Peer library range | Constructor options |
+| --- | --- | --- |
+| `@cowprotocol/sdk-ethers-v5-adapter@0.4.24` · `EthersV5Adapter` | ethers **5**, `^5.7.2` | `{ provider, signer? }`. Pass a v5 `ethers.providers.Provider` or RPC URL. The optional signer accepts a v5 `ethers.Signer` or `PrivateKey`. |
+| `@cowprotocol/sdk-ethers-v6-adapter@0.4.24` · `EthersV6Adapter` | ethers **6**, `^6.13.7` | `{ provider, signer? }`. Pass a v6 `Provider` or RPC URL. The optional signer accepts a v6 `Signer` or `PrivateKey`. |
+| `@cowprotocol/sdk-viem-adapter@0.3.39` · `ViemAdapter` | viem **2**, `^2.28.4` | `{ provider, signer?, walletClient? }`. Pass a viem `PublicClient` as `provider`. For signing, pass a `WalletClient` with its `account` set, or use `signer` with a viem `Account` or `PrivateKey`. |
+
+Use a provider for the same chain as the intended wallet and [settlement deployment](../networks-and-deployments.mdx#evm-settlement-and-vault-relayer). For an existing browser wallet, initialize the read provider first. Pass the wallet signer or account-bound wallet client after the user connects. With viem, check the connected wallet and the RPC chain explicitly. The pinned adapter's `getChainId()` reads the public client's configured chain ID.
+
+Sources: [Ethers v5 declarations](https://unpkg.com/@cowprotocol/sdk-ethers-v5-adapter@0.4.24/dist/index.d.ts) · [Ethers v6 declarations](https://unpkg.com/@cowprotocol/sdk-ethers-v6-adapter@0.4.24/dist/index.d.ts) · [Viem release source](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/providers/viem-adapter/src/ViemAdapter.ts#L46-L139) · [Viem account requirement](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/providers/viem-adapter/src/ViemSignerAdapter.ts#L14-L35)
+
+## Initialize the shared adapter
+
+Pass the adapter as the third argument to `new TradingSdk(traderParams, options, adapter)`. For standalone helpers, call `setGlobalAdapter(adapter)` from `@cowprotocol/sdk-common` before using them. Passing an adapter to `new AppDataSdk(adapter)` sets the same context. Calls in packages that share the `sdk-common` instance use its current adapter. Constructing another SDK object with a different adapter replaces that context. Avoid changing it across concurrent wallet operations. In Trading SDK 2.8.1 the quote's posting callback reads the current adapter signer when it runs. Recheck the account and chain [before authorizing](./trading.mdx#sign-and-submit).
+
+Sources: [Shared adapter context](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/common/src/adapters/context.ts#L4-L39)
+
+## Choose the least authority needed
+
+| Task | What to initialize |
+| --- | --- |
+| Read orders and trades through `OrderBookApi` | HTTP client configuration. [Order Book client](./order-book.mdx#configure-a-client) |
+| Hash appData, build pre-sign calldata or prepare an unsigned quote with `getQuoteOnly({ owner, … })` | Adapter for encoding and hashing. A quote also needs the Order Book and a public owner address. |
+| Read contracts or estimate gas | Provider on the selected chain. Some higher-level helpers also require signer configuration. See the [allowance and pre-sign methods](./trading.mdx#allowance-pre-sign-and-order-management). |
+| Request a typed-data signature, approve tokens or send a transaction | A signer for the intended account and explicit user consent. Confirm the spender, order or transaction before requesting consent. |
+
+`signerOrNull()` lets you check whether the adapter has a signer. For an external signer, use `getQuoteOnly` and keep authorization in [your own wallet flow](/build/concepts/signing). [Pre-sign calldata](/build/guides/trade-from-a-contract) must be executed by the order owner.
+
+Solana uses a Solana RPC connection and wallet to authorize transactions. The Solana Trading SDK builds instructions and the caller supplies transaction signing and submission, such as via the `signAndSend` callback. Use the [Solana SDK reference](./solana-trading.mdx#quote-result) and [quickstart](/build/solana/quickstart-sdk).
+
+## Check a signerless setup offline
+
+Check the shared adapter and build pre-sign calldata using an example UID. The test decodes the call locally.
+
+With Node.js 22 or later, install the versions used here.
+
+```sh
+npm install --save-exact \
+  @cowprotocol/sdk-trading@2.8.1 @cowprotocol/sdk-common@0.14.8 \
+  @cowprotocol/sdk-ethers-v6-adapter@0.4.24 ethers@6.15.0
+```
+
+```sh
+node <<'JS'
+const assert = require('node:assert/strict')
+const { TradingSdk } = require('@cowprotocol/sdk-trading')
+const { getGlobalAdapter } = require('@cowprotocol/sdk-common')
+const { EthersV6Adapter } = require('@cowprotocol/sdk-ethers-v6-adapter')
+const { Interface, JsonRpcProvider } = require('ethers')
+const uid =
+  '0x1ff30349ce6340111f4890d647c0c1d6077c5c74e2103863cc6ff08bbd20b72b' +
+  '19e7e376e7c213b7e7e7e46cc70a5dd086daff2a' +
+  '713fb7b0'
+
+const provider = new JsonRpcProvider('https://rpc.example.invalid')
+const adapter = new EthersV6Adapter({ provider })
+const sdk = new TradingSdk(
+  { chainId: 11155111, env: 'staging', appCode: 'docs-fixture' },
+  {},
+  adapter
+)
+assert.equal(getGlobalAdapter(), adapter)
+assert.equal(adapter.signerOrNull(), null)
+
+const call = sdk.getPreSignCallData({ orderUid: uid })
+const abi = new Interface(['function setPreSignature(bytes orderUid, bool signed)'])
+assert.equal(call.to, '0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13')
+assert.deepEqual([...abi.decodeFunctionData('setPreSignature', call.data)], [uid, true])
+console.log(call.to)
+JS
+```
+
+The [ethers v5 cancellation and v6 swap examples](/build/get-started/examples) use the published adapters. The local fixtures used viem 2.30.5.
+
+Sources: [Viem Node setup](https://github.com/cowprotocol/cow-sdk/tree/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/examples/nodejs/viem)
+
+</div>

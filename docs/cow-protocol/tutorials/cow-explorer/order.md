@@ -1,16 +1,15 @@
 ---
+description: "Find an order by UID in CoW Explorer and read its status, fill amounts and settlement details."
 sidebar_position: 1
 ---
 
 # By order
 
-A user may want to see the details of a specific order that they have placed.
-They can search for this order by its unique identifier, the `orderUid`.
-This identifier is returned when an order is placed and can be used to query the details of the order.
+Use the `orderUid` returned when the order was placed.
 
 :::note
 
-For brevity, the `orderUid` is referred to as "Order ID" in the explorer, and is shortened to the first 8 characters of the `orderUid`.
+For brevity, the `orderUid` is referred to as "Order ID" in the explorer, and may be shortened on screen. Copy the full UID to look it up.
 
 :::
 
@@ -18,40 +17,46 @@ For brevity, the `orderUid` is referred to as "Order ID" in the explorer, and is
 
 Below is a simple example of Order ID [`56ac15a9`](https://explorer.cow.fi/orders/0x56ac15a9dd943743936e29d45e836e87de20b69ee32481338588922b5cc9ee4a04d84e1d86cfad5ffea5e9ab833276481bf965e46322d6ea) that has been filled:
 
-![Order overview](/img/explorer/order_overview.png)
+![Filled status, fill-or-kill order type and executed amounts](/img/explorer/order_overview-detail.png)
+
+[Full screenshot](/img/explorer/order_overview.png)
 
 <details close>
     <summary>Understanding order details</summary>
 
 | **Field** | **Description** |
 |---|---|
-| **Order ID** | The first 8 characters of the `orderUid` for the submitted order.  |
-| **From** | The account address which signed the order. |
+| **Order ID** | A shortened display of the order UID. Use the full UID for lookups.  |
+| **From** | The account that owns the order. For a contract wallet this can be a Safe. |
 | **To** | The account address which will/did receive the bought amount. |
-| **Transaction hash** | The on-chain settlement transaction for this order (only applicable when Status is `Filled` and not partially fillable). Can be viewed on Etherscan. |
-| **Status** | The order status is either `Open`, `Filled`, `Expired`, `Cancelled`, `Partially Filled`, or `Pre-signing` |
+| **Transaction hash** | A settlement transaction that executed a fill. If the order filled several times, inspect each fill and its transaction in the fills view. |
+| **Status** | The order’s displayed lifecycle and fill progress. |
 | **Submission time** | The date and time at which the order was submitted. The timezone is based on the browser locale settings. |
-| **Expiration time** | The date and time at which an order will expire and effectively be cancelled. Depending on the type of order, it may have partial fills upon expiration. |
-| **Type** | CoW Protocol supports three types of orders - `Market`, `Limit` and `Liquidity`. May be further classed `Fill or Kill` or `Partial execution`. |
+| **Expiration time** | The deadline for further execution. Earlier fills remain settled after expiry. |
+| **Type** | Explorer uses the order’s appData for labels such as `Market`, `Limit` or `TWAP` when available, and falls back to the API’s legacy `class` field. `Fill or kill` and `Partial execution` describe the order’s fill policy. [Explorer labels](https://github.com/cowprotocol/cowswap/blob/487c48f110ec4a6cf83992360b3092637a7624c5/apps/explorer/src/utils/getUiOrderType.ts) |
 | **Amount** | The total sell and buy amount for this order. Sell amount includes the fee. |
-| **Limit price** | The limit price is the price at which this order shall be (partially) filled, in combination with the specified slippage. The fee is already deducted from the sell amount. |
-| **Execution price** | The actual price at which this order has been matched and executed, after deducting fees from the amount sold. |
-| **Order surplus** | The (averaged) surplus for this order. This is the positive difference between the initial limit price and the actual (average) execution price. |
+| **Limit price** | The least favorable execution price allowed by the signed amounts. A fill can execute at a better price. |
+| **Execution price** | The actual price from the executed amounts. Use the fills and fee details to reconcile the total sell-token debit. |
+| **Order surplus** | The value gained on executed volume compared with the signed limit. [Surplus calculation](/cow-protocol/concepts/benefits/price-improvement) |
 | **Filled** | Indicates what percentage amount this order has been filled and the amount sold/bought. Amount sold includes the fee. |
 | **Fees** | The amount of fees paid for this order. This will show a progressive number for orders with partial fills. |
-| **App Data** | The AppData hash for this order. It can denote encoded metadata with info on the app, environment and more, although not all interfaces follow the same pattern. Show more will try to decode that information. |
+| **App Data** | The digest of the order metadata. Explorer can show the associated document when available. [appData](/build/concepts/app-data) |
 
 </details>
 
 ## Partially fillable
 
-A more complex example may be a user who has placed a _partially fillable_ order. This means that the user has expressed a swap intent for a certain amount of tokens, but the order may be filled in multiple batches. This can only be used with [Limit orders](../cow-swap/limit).
+A more complex example may be a user who has placed a _partially fillable_ order. This means that the user has expressed a swap intent for a certain amount of tokens, but the order may be filled in multiple batches. The [limit order form](../cow-swap/limit) offers this option. At protocol level, the signed `partiallyFillable` field controls whether partial execution is allowed.
 
-![Partially fillable order overview](/img/explorer/order_partial_overview.png)
+![Fill progress and View fills button](/img/explorer/order_partial_overview-detail.png)
+
+[Full screenshot](/img/explorer/order_partial_overview.png)
 
 By clicking the "View fills" button, the user can see the fills that have been executed for this order. Fills for the above example are shown below:
 
-![Partially fillable order fills](/img/explorer/order_partial_fills.png)
+![Filled amount and average execution price across fills](/img/explorer/order_partial_fills-detail.png)
+
+[Full screenshot](/img/explorer/order_partial_fills.png)
 
 Here we can see that the order has been 100% filled, but in dozens of batches. For ease of analysis, an overview is shown providing:
 
@@ -62,13 +67,13 @@ Here we can see that the order has been 100% filled, but in dozens of batches. F
 
 ## States
 
-As CoW Explorer is meant to help users visualize their signed orders, a critical parameter to show is the _state_ of the signed order. This parameter has the following status:
+Check the displayed status alongside the fills for the full order UID. [Explorer status handling](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/apps/explorer/src/utils/operator.ts) · [Order Book lifecycle and auction progress](/reference/order-model/order-statuses)
 
-- **Open** (pending)**:** State for a standing order. Orders in this state are being considered by the solvers. It is the entry state for all orders[^presign], the default from the moment the order is placed. From here the order can transition to all other states.
-- **Filled:** State for an executed/settled order. Orders in this state have been executed and the corresponding funds transferred to the target account. Orders in this state will have available a link to the corresponding Etherscan settlement transaction. This settlement transaction would contain your order's execution and any other orders that are part of the same batch.
-- **Expired:** State for orders that have not been executed. Orders in this state have not been executed during the defined expiration time.
-- **Cancelled:** State for orders that have been cancelled. Orders in this state have been cancelled as per user request.
-- **Partially-filled:** State for orders that have been partially executed. Parts of the order have been executed and the corresponding funds transferred to the target account.
-- **Pre-signing:** State for orders that are to be pre-signed. Commonly used for orders submitted from a Smart Contract wallet, such as the [Safe](https://safe.global/) wallet.
+- **Open** means the order has an open remainder. It may have earlier fills. Auction admission and solver participation are separate.
+- **Filled** means the order filled completely. Follow each settlement transaction to verify its transfers.
+- **Expired** means the deadline for the unfilled amount passed.
+- **Cancelled** means further execution has been stopped in the order book. Earlier fills still count.
+- **Partially filled** means some of the authorized amount traded. Check whether the remainder is open, cancelled or expired.
+- **Pre-signing** means the Order Book is awaiting on-chain pre-signature authorization.[^presign]
 
-[^presign]: Except for pre-signed orders, where the first state is **Pre-signing**.
+[^presign]: For a Safe order submitted with the pre-sign scheme, check the Safe transaction and the order status after the authorization is confirmed.

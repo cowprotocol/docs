@@ -1,12 +1,11 @@
 ---
+mdx:
+  format: mdx
 sidebar_position: 1
+description: "Look up how GPv2Settlement validates orders, executes trades and interactions, and records fills."
 ---
 
-import HistoricalFact from './_gpv2.md'
-
 # GPv2Settlement
-
-<HistoricalFact />
 
 ## Architecture
 
@@ -18,17 +17,17 @@ A settlement comprises of:
 
 A solver monitors on-chain liquidity and on receiving batch-auction instances from the Protocol, it determines which orders can be matched, the clearing prices of the settlement, and what extra liquidity is necessary from the blockchain.
 
-Normally, all orders in a settlement are settled with _uniform clearing prices_, which means that every user receives the same price for the same token.
+The calldata contains tokens and clearing prices, and each trade selects entries from those arrays. Repeated token entries and per-trade prices are possible. The contract checks each authorized order’s own limit; this representation does not enforce a single global price. [Uniform directional clearing policy](/cow-protocol/concepts/introduction/fair-combinatorial-auction#uniform-prices-which-scope) belongs to the solver competition, with its stated scope and exceptions.
 
-If the transaction does not revert, each order will be executed during a settlement and the user will receive the desired token after the settlement.
+If the transaction does not revert, each order will be executed during a settlement and the authorized receiver receives the buy amount for each executed trade.
 
-### Guarantees and Invariants
+### Guarantees and invariants
 
 The parameters of the order are verified for validity:
 
-- The signature for the order matches the user's address
+- The owner authorizes the order under its declared signing scheme
 - The order is not expired
-- The order was not previously filled
+- The cumulative fill does not exceed the authorized quantity (with a full positive-amount fill-or-kill order unavailable for another fill)
 - The current prices are equal to or better than what is specified in the order
 
 ### Trades
@@ -39,12 +38,12 @@ The contract decodes the order parameters from the trade.
 
 ### Interactions
 
-Interactions allow solvers to execute arbitrary calls to any on-chain contract. Normally, they are used to interact with other on-chain liquidity providers, for example, to make a swap call to Uniswap.
+Interactions let solvers call external contracts. Settlement rejects calls targeting its Vault Relayer. [Settlement interaction check](https://github.com/cowprotocol/contracts/blob/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/src/contracts/GPv2Settlement.sol#L446-L465) Normally, they are used to interact with other on-chain liquidity providers, for example, to make a swap call to Uniswap.
 
 <details open>
   <summary>Protocol fee collection</summary>
   
-  Interactions are also used for accounting / bookkeeping purposes as well. As trades are executed, the Protocol collects a fee from each trade and stores this in the settlement contract (known as <em><a href="/cow-protocol/reference/core/definitions#buffers">internal buffers</a></em>). At regular intervals, the Protocol withdraws the fees from the settlement contract to the Protocol's treasury Safe.
+  Applicable fees are reflected in the executed amounts. During weekly accounting the protocol charges solvers for those fees in the chain’s native token. Settlement may hold buffer balances between auctions. An individual trade does not require a separate transfer to the treasury. [Fee collection](/governance/fees#how-fees-are-charged) · [Solver accounting](/cow-protocol/reference/core/auctions/accounting)
 
 </details>
 
@@ -60,7 +59,7 @@ Allowing interactions by solvers, creates the possibility of malicious solvers t
 
 :::
 
-## Data Types and Storage
+## Data types and storage
 
 ### `GPv2Order.Data` struct
 
@@ -91,13 +90,13 @@ struct Data {
 | **Field** | **Description** |
 |---|---|
 | `sellToken` | `ERC-20` token sell |
-| `buyToken` | `ERC-20` token to buy |
-| `receiver` | The address that will receive the proceedings of the trade. If this field is `address(0)` (i.e. the zero address `0x00...0`), then the user who signed the trade is going to receive the funds. |
-| `sellAmount` | Amount of `sellToken` that is sold in wei. |
-| `buyAmount` | Amount of `buyToken` that is bought in wei |
+| `buyToken` | ERC-20 token to buy, or the native-token payout marker for the deployment. |
+| `receiver` | The address that will receive the proceeds of the trade. If this field is `address(0)` (i.e. the zero address `0x00...0`), then the user who signed the trade is going to receive the funds. |
+| `sellAmount` | Sell amount in the sell token’s base units. |
+| `buyAmount` | Buy amount in the buy token’s base units. |
 | `validTo` | UNIX timestamp (in seconds) until which the order is valid |
-| `appData` | Extra information about the order. Not enforced by the smart contract outside of signature verification (may be used for referrals etc). |
-| `feeAmount` | Amount of fees paid in `sellToken` wei |
+| `appData` | The signed metadata digest. Settlement hashes the field during signature verification. |
+| `feeAmount` | Signed fee in sell-token base units. New Order Book orders use zero. |
 | `kind` | `buy` or `sell` |
 | `partiallyFillable` | partially fillable (`true`) or fill-or-kill (`false`) |
 | `sellTokenBalance` | From where the `sellToken` balance is withdrawn |
@@ -106,7 +105,7 @@ struct Data {
 <details open>
   <summary>Balance locations</summary>
 
-  The `sellTokenBalance` and `buyTokenBalance` fields the `keccak256` hash of the balance location. The following table describes the possible values and their meaning:
+  The `sellTokenBalance` and `buyTokenBalance` fields hold the `keccak256` hash of the balance location. The contract accepts `external` only on the sell side. The Order Book accepts `erc20` on both sides for new orders. [Order schema](/reference/order-model/order-schema)
 
   | **Value** | **Description** |
   |---|---|
@@ -131,19 +130,21 @@ Where:
 - `validTo` is the timestamp until which the order is valid (4 bytes)
 - `‖` is the concatenation operator
 
-### `filledAmounts`
+<span id="filledamounts" />
 
-The `filledAmounts` mapping stores the amount of an order that has been filled. It is defined as:
+### `filledAmount`
+
+The `filledAmount` mapping stores the amount of an order that has been filled. It is defined as:
 
 ```solidity
-mapping(bytes => uint256) public filledAmounts;
+mapping(bytes => uint256) public filledAmount;
 ```
 
-The key is the `orderUid` and the value is the amount of the order that has been filled.
+The key is the order UID. The value tracks executed sell-token units on a sell order and buy-token units on a buy order. On-chain invalidation sets the value to the maximum `uint256`. [Settlement accounting](https://github.com/cowprotocol/contracts/blob/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/src/contracts/GPv2Settlement.sol#L349-L421)
 
 :::caution
 
-Do **NOT** rely on the `filledAmounts` mapping to determine if an historical order has been filled. This is because the respective slot in the mapping may be freed by a solver after the order has expired to save gas.
+Do **NOT** rely on the `filledAmount` mapping to determine if an historical order has been filled. This is because the respective slot in the mapping may be freed by a solver after the order has expired to save gas.
 
 :::
 

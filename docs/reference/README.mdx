@@ -1,0 +1,30 @@
+---
+title: Reference
+description: Find HTTP endpoints, solver interfaces, order fields, SDK packages and deployed contracts.
+---
+
+## Look up an API
+
+| What are you implementing? | Reference |
+| --- | --- |
+| An EVM trading client | [EVM Order Book API](/cow-protocol/reference/apis/orderbook) for quotes, orders, cancellation and trades. |
+| A Solana trading client | [Solana Order Book API](/reference/apis/orderbook-solana) for quotes, sponsored creation requests and order or fill reads. |
+| A solver engine | [Solver API](/cow-protocol/reference/apis/solver) for the auction input and solution output exchanged with the driver. |
+| A driver | [Driver API](/cow-protocol/reference/apis/driver) for the interface exposed to the auction service. |
+
+For API base URLs, chain IDs, EVM contract addresses and Solana program configuration, see [Networks and deployments](/reference/networks-and-deployments).
+
+## Decode an order or a fill
+
+- [EVM order schema and UID](/reference/order-model/order-schema) gives the typed message and UID encoding. [Solana intent model](/build/solana/concepts/intent-model) covers the serialized intent, its UID and the order account.
+- [Order statuses](/reference/order-model/order-statuses) distinguishes order state, auction progress and evidence of execution. For Solana, see [Track an order](/cow-protocol/integrate/solana).
+- [appData](/cow-protocol/reference/core/intents/app-data) documents the metadata fields and hash used to associate a document with an order.
+
+For wire formats and terminology, see the [auction schema](/cow-protocol/reference/core/auctions/schema), [signing schemes](/cow-protocol/reference/core/signing-schemes), [supported tokens](/cow-protocol/reference/core/tokens) and [glossary](/cow-protocol/reference/core/definitions).
+
+## Find a package or contract
+
+- [CoW SDK packages](/cow-protocol/reference/sdks/cow-sdk) covers client packages and adapters. Start with the [EVM trading SDK](/reference/sdks/trading) or the [Solana trading SDK](/reference/sdks/solana-trading).
+- [Core EVM contracts](/cow-protocol/reference/contracts/core) covers settlement, token allowances and solver authorization. [Periphery contracts](/cow-protocol/reference/contracts/periphery) covers extensions such as EthFlow and ComposableCoW.
+- [TWAP contract reference](/cow-protocol/reference/contracts/programmatic/twap) documents the handler for a time-weighted order.
+- [Changelog and migrations](/reference/changelog) lists changes to check when upgrading an integration.

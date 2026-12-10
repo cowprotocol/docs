@@ -1,0 +1,58 @@
+---
+title: Errors
+description: Interpret common EVM Order Book quote, submission and tracking failures and recover an order after a lost response.
+---
+
+Check the endpoint and HTTP status first. When the response contains an Order Book error object, use its `errorType` for diagnosis and `description` for context. A gateway or request-parser error can have a different body. The same HTTP status can have a different meaning on each endpoint. [EVM OpenAPI](https://github.com/cowprotocol/services/blob/2fef9505bf60df6950d4cdbc244f999facdd6de9/crates/orderbook/openapi.yml)
+
+## Quote errors {#quote-errors}
+
+`POST /api/v1/quote` estimates an order. Retrying the quote request does not place an order.
+
+| Response | What to check |
+| --- | --- |
+| `400` with validation errors such as `UnsupportedToken`, `SameBuyAndSellToken`, `SellAmountDoesNotCoverFee` or `QuoteNotVerified` | Check the chain, token addresses, amount in base units, and the requested order and price options. Correct the request or present the liquidity or verification failure. |
+| `403` / `Forbidden` | Check access or contact support. Retrying the same quote does not resolve a deny-listed owner. |
+| `404` / `NoLiquidity` | The quote service could not find a route for these parameters. Check configuration and liquidity before requesting a fresh quote. |
+| `422` | Check the JSON body against the quote schema. |
+| `429`, transient `5xx` or a transport failure | Retry within a bounded backoff budget and honor `Retry-After` when present. |
+
+## Submit errors {#submit-errors}
+
+`POST /api/v1/orders` creates an order. HTTP `201` returns the accepted UID. For a clear rejection of the current request, correct the reported cause first. Any earlier attempt with an unknown outcome still needs [UID reconciliation](#uncertain-submission).
+
+| Response | What to check |
+| --- | --- |
+| `400` / `InvalidSignature`, `WrongOwner` or `InvalidEip1271Signature` | Check the owner, signing scheme, signed fields, chain ID and settlement signing domain. Obtain a fresh signature if the authorization changes. |
+| `400` / `InsufficientBalance`, `InsufficientAllowance` or `TransferSimulationFailed` | Check the owner’s funds, approval to the environment’s Vault Relayer and whether the sell token can be transferred. |
+| `400` / `QuoteNotVerified` | Check the quote and order configuration. If another quote is needed, get it and review the final terms before signing again. |
+| `400` / `FastPathLimitTooTight` | Check that the quote and signed limit cover fast-path volume fees. Review the order again before signing changed terms. [Fast-path validation](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/shared/src/order_validation.rs#L1143-L1157) |
+| `400` / `DuplicatedOrder` | Look up the saved UID. A prior submission can already be in the book. |
+| `401` / `WrongOwner` on a replacement | Check that the saved old UID and the new signature belong to the same order owner. |
+| `403` / `Forbidden` | Check for an order-owner restriction. |
+| `404` / `OrderNotFound` on a replacement | Check the old UID and API deployment. Look up the old order before changing the replacement request. |
+| `404` / `NoLiquidity` | The service could not obtain a quote during placement. Check the pair and configuration before requesting a fresh quote. |
+| `422` | Correct the malformed request body. |
+| `429` | Respect `Retry-After` if supplied. Before trying again, check the saved UID, resolve any earlier uncertain attempt and confirm that the signed order is still valid. |
+| `5xx`, timeout, connection loss or an unusable success response | Treat the outcome as uncertain and recover using the saved UID. |
+
+Other errors include replacement and cancellation-specific failures. Use [Cancel or replace an order](/build/guides/cancel-or-replace#rejection-versus-an-unknown-outcome) for write recovery on those paths. [EVM submit handler](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/src/api/post_order.rs)
+
+## Recover an uncertain submission {#uncertain-submission}
+
+Before sending an EVM order, derive its UID from the **final order** using the settlement EIP-712 domain for the selected chain and environment. It is the 32-byte typed-data order digest, the 20-byte order owner and the four-byte big-endian `validTo`, in that order, encoded as `0x`-prefixed hex. This uses the order digest even for an EthSign signature, which signs a prefixed form of the digest. Persist that UID, chain, API environment and the attempted state before POST. Retain the exact payload securely if your app needs it for recovery. [EVM UID and signing code](https://github.com/cowprotocol/contracts/blob/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/src/contracts/mixins/GPv2Signing.sol)
+
+1. Call `GET /api/v1/orders/{uid}` on the same API base. If the order exists, resume [tracking and settlement verification](/build/guides/track-an-order). A duplicate response leads to the same lookup. [Sepolia curl example](/cow-protocol/integrate/api#5-resume-and-verify-settlement)
+2. For a `404`, verify the UID and base, then retry the read with bounded backoff. The lookup can lag acceptance. Also look up [indexed trades for that UID](/reference/order-model/order-statuses#settlement-evidence) before deciding that nothing executed.
+3. If the read budget runs out and the first POST remains unresolved, preserve the pending state. A timeout or a missing lookup alone cannot make a fresh order safe. A corrected submission after a confirmed rejection requires a fresh review if signed terms change. If an order could still be live, reconcile or [cancel and verify the remainder](/build/guides/cancel-or-replace#reconcile-partial-fills-before-replacing) before using a new UID.
+
+## Tracking errors {#tracking-errors}
+
+| Response | What to check |
+| --- | --- |
+| `400` on `GET /api/v1/orders/{uid}` | Check that the path contains the EVM UID in the 56-byte format above. |
+| `404` on that order lookup | Check the chain and environment, then retry briefly if the order was just sent. Preserve the UID when the outcome is uncertain. |
+| `400` / `InvalidTradeFilter` or `InvalidLimit` on `GET /api/v2/trades` | Send exactly one of `orderUid` or `owner` and use a page limit from 1 to 1000. |
+| `429`, transient `5xx` or transport failure on a read | Retry the same read within your budget. Keep the last known state if tracking pauses. |
+
+Solana uses a UID, order PDA and creation signature. Use the [Solana troubleshooting guide](/build/solana/troubleshooting) to recover a sponsored POST timeout, investigate a 404 after RPC creation, or check an open order for fills. [EVM trades handler](https://github.com/cowprotocol/services/blob/2fef9505bf60df6950d4cdbc244f999facdd6de9/crates/orderbook/src/api/get_trades_v2.rs)

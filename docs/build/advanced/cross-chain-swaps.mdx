@@ -1,0 +1,168 @@
+---
+title: Cross-chain swaps
+description: Quote and post an ERC-20 sell with the Bridging SDK, then verify the Across deposit and destination delivery.
+---
+
+<span id="this-page-will-cover" />
+
+This example sells **WETH on Arbitrum One** for **USDC on Base** using Across. CoW settles the source order into Arbitrum USDC at the seller's Account Proxy (CoW Shed). A post-hook deposits from that proxy into the source Across SpokePool. Across delivers to the destination recipient in a separate transaction. [CoW Shed proxy and authorization](/reference/sdks/cow-shed) · [Bridging SDK reference](/reference/sdks/bridging) · [CoW Swap tutorial](/cow-protocol/tutorials/cow-swap/swap-and-bridge)
+
+## 1. Set up the example {#run-the-example}
+
+Use Node.js 22 or 24 for your app's toolchain. Copy the JavaScript blocks in order into one browser module. Supply an `arbitrumProvider`, its `sourceSigner`, a separate `previewSigner`, a Base address `baseReceiver` and a future Unix expiry `validTo`. Set `verifiedDepositId` to `null` until you have verified the source deposit.
+
+```sh
+npm install --save-exact @cowprotocol/sdk-bridging@4.5.3 \
+  @cowprotocol/sdk-config@2.11.2 @cowprotocol/sdk-cow-shed@0.6.8 \
+  @cowprotocol/sdk-ethers-v6-adapter@0.4.24 @cowprotocol/sdk-order-book@4.6.1 \
+  @cowprotocol/sdk-order-signing@1.1.25 @cowprotocol/sdk-trading@2.8.1 \
+  ethers@6.15.0
+```
+
+## 2. Quote and review the route {#quote-and-review}
+
+This is a sell order for 0.02 WETH (20,000,000,000,000,000 base units) with 50 bps of swap slippage and a Base recipient in `receiver`. Route and liquidity availability come from the quote. Arbitrum USDC and Base USDC both use six decimals and have distinct addresses. Confirm the intermediate token, provider, destination token and recipient, and the quote's expiry. [Pinned SDK implementation](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/BridgingSdk/getIntermediateSwapResult.ts#L46-L128)
+
+```javascript
+import {
+  AcrossBridgeProvider, BridgingSdk, assertIsBridgeQuoteAndPost,
+} from '@cowprotocol/sdk-bridging'
+import { SupportedChainId } from '@cowprotocol/sdk-config'
+import { CowShedSdk } from '@cowprotocol/sdk-cow-shed'
+import { EthersV6Adapter } from '@cowprotocol/sdk-ethers-v6-adapter'
+import { OrderBookApi, OrderKind } from '@cowprotocol/sdk-order-book'
+import { OrderSigningUtils } from '@cowprotocol/sdk-order-signing'
+import { TradingSdk, mergeAppDataDoc } from '@cowprotocol/sdk-trading'
+import { Contract, solidityPackedKeccak256 } from 'ethers'
+
+const source = SupportedChainId.ARBITRUM_ONE, env = 'prod'
+const destination = SupportedChainId.BASE
+const weth = '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1'
+const arbUsdc = '0xaf88d065e77c8cC2239327C5EDb3A432268e5831'
+const baseUsdc = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'
+const account = await sourceSigner.getAddress()
+const previewAddress = await previewSigner.getAddress()
+if ((await arbitrumProvider.getNetwork()).chainId !== BigInt(source) ||
+    account.toLowerCase() === previewAddress.toLowerCase()) {
+  throw Error('Use Arbitrum One and a separate preview signer')
+}
+const adapter = new EthersV6Adapter({
+  provider: arbitrumProvider, signer: sourceSigner,
+})
+const book = new OrderBookApi({
+  chainId: source, env, backoffOpts: { numOfAttempts: 1 },
+})
+const tradingSdk = new TradingSdk(
+  { chainId: source, env, appCode: 'cross-chain-example' },
+  { orderBookApi: book }, adapter,
+)
+const across = new AcrossBridgeProvider({}, adapter)
+const sdk = new BridgingSdk({ providers: [across], tradingSdk }, adapter)
+const quote = await sdk.getQuote({
+  kind: OrderKind.SELL, amount: 20_000_000_000_000_000n,
+  account, receiver: baseReceiver, signer: adapter.signer,
+  sellTokenChainId: source, sellTokenAddress: weth, sellTokenDecimals: 18,
+  buyTokenChainId: destination, buyTokenAddress: baseUsdc, buyTokenDecimals: 6,
+  swapSlippageBps: 50,
+}, { quoteSigner: previewSigner, quoteRequest: { validTo } })
+assertIsBridgeQuoteAndPost(quote)
+const sourceProxy = new CowShedSdk(adapter).getCowShedAccount(source, account)
+const usdc = new Contract(arbUsdc, [
+  'function balanceOf(address) view returns (uint256)',
+], arbitrumProvider)
+console.log(quote.swap.amountsAndCosts, quote.swap.quoteResponse.expiration)
+console.log(quote.bridge, sourceProxy, await usdc.balanceOf(sourceProxy))
+```
+
+The destination recipient is `bridge.tradeParameters.receiver`. The preview hook can name the preview signer's proxy. Show the seller's derived proxy address and balance in six-decimal USDC units. The hook deposits the full proxy balance at execution, including swap surplus and any USDC already there. Resolve any balance before starting a new order and avoid sending other USDC to the proxy while this order can still fill. [CoW Shed derivation](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/cow-shed/src/CowShedSdk.ts#L90-L106) · [Across deposit construction](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/providers/across/createAcrossDepositCall.ts#L58-L107)
+
+| Review | Offline fixture |
+| --- | --- |
+| Source quote and signed source minimum | The quote buys 50 USDC on Arbitrum. `swap.amountsAndCosts.afterSlippage.buyAmount` is 49.75 USDC. Across quotes against that protected amount. |
+| Destination minimum at the quoted fee | `bridge.amountsAndCosts.afterSlippage.buyAmount` is 49.2525 USDC on Base. This Across adapter applies its quoted total relay fee with zero additional bridge slippage. |
+| Pricing and expiry | The fixture's total bridge fee is 0.4975 USDC. Use `bridge.amountsAndCosts.costs.bridgingFee` for the total and `bridge.fees` for the reported capital and destination gas components. The ERC-20 approval uses source-chain gas separately. Source quote expiry, the signed order and hook deadline (`validTo`), and the Across deposit's `fillDeadline` are separate. |
+
+Display the quoted amounts in the correct token units. The posted hook applies the refreshed fee to the actual deposited balance. Verify the actual input and output amounts in the deposit event after settlement. [Across fee calculation](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/providers/across/util.ts#L44-L118)
+
+## 3. Review, sign and post {#sign-and-post}
+
+Check the owner's WETH allowance to the Arbitrum Vault Relayer and approve if needed. Keep the reviewed minimum and Across fill deadline. The SDK's combined posting method refreshes Across inside the call. Here, fetch the refreshed terms explicitly and use that same response to build and sign the hook. Review the refreshed terms before authorizing the hook and the source order. [Vault Relayer approval](/build/concepts/approvals) · [SDK re-quote and post](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/BridgingSdk/getQuoteWithBridge.ts#L154-L219)
+
+```javascript
+const { tradeParameters: request, amountsAndCosts, quoteBody } = quote.bridge
+const refreshed = await across.getQuote(request)
+const reviewedDeadline = Number(JSON.parse(quoteBody).fillDeadline)
+const fillDeadline = Number(refreshed.suggestedFees.fillDeadline)
+const minimum = refreshed.amountsAndCosts.afterSlippage.buyAmount
+if (minimum < amountsAndCosts.afterSlippage.buyAmount ||
+    !(fillDeadline >= reviewedDeadline && fillDeadline > validTo)) {
+  throw Error('Review a new route and deadline')
+}
+console.log({ minimum, fillDeadline })
+if (!window.confirm('Sign the reviewed Across hook and source order?')) {
+  throw Error('Swap declined')
+}
+const call = await across.getUnsignedBridgeCall(request, refreshed)
+const gas = await across.getGasLimitEstimationForHook(request)
+const deadline = BigInt(validTo)
+const nonce = solidityPackedKeccak256(['bytes', 'uint256'], [
+  call.data, deadline,
+])
+const { swap } = quote
+const expires = Date.parse(swap.quoteResponse.expiration)
+const expiry = Math.min(expires, validTo * 1000)
+if (!(Date.now() < expiry) || await usdc.balanceOf(sourceProxy) !== 0n) {
+  throw Error('Source quote expired or seller proxy holds USDC')
+}
+const hook = await across.getSignedHook(
+  source, call, nonce, deadline, gas, sourceSigner,
+)
+const appDataInfo = await mergeAppDataDoc(swap.appDataInfo.doc, {
+  metadata: {
+    bridging: { quoteBody: refreshed.quoteBody },
+    hooks: { post: [hook.postHook] },
+  },
+})
+const orderToSign = { ...swap.orderToSign, receiver: hook.recipient,
+  appData: appDataInfo.appDataKeccak256, validTo }
+if (!(Date.now() < expiry)) throw Error('Review a fresh quote')
+const { signature, signingScheme } = await OrderSigningUtils.signOrder(
+  orderToSign, source, adapter.signer, { env },
+)
+const tradeParameters = { ...swap.tradeParameters, owner: account }
+const quoteResults = { ...swap, tradeParameters, orderToSign, appDataInfo }
+const order = tradingSdk.getOrderToSubmit({ quoteResults, signingScheme })
+const { orderId: uid } = await tradingSdk.postSignedOrder({
+  orderToSubmit: order, signature,
+})
+console.log('Source order UID:', uid)
+```
+
+Save the returned source UID with the chain IDs, environment, provider, owner, seller proxy, destination recipient, minimum and validity. For a custom signing flow, derive the UID from the final signed order, including its appData hash, and save it before POST. If the SDK call fails before returning a UID, list the owner's orders with `book.getOrders({ owner: account })` on Arbitrum and reconcile matching orders and fills before retrying. A temporary 404 leaves the attempt unresolved. [Order signing and UID](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/order-signing/src/utils.ts#L235-L274) · [Track an EVM order](/build/guides/track-an-order)
+
+## 4. Verify the fill, deposit and delivery {#track-both-legs}
+
+For later checks, run the reads with the saved UID and the same SDK configuration.
+
+```javascript
+console.log(await book.getTrades({ orderUid: uid }))
+console.log(await sdk.getOrder({ chainId: source, orderId: uid, env }))
+if (verifiedDepositId) {
+  console.log(await across.getStatus(verifiedDepositId, source))
+}
+```
+
+1. **Source fill.** Match the UID in a `Trade` log from the source Settlement and keep the successful Arbitrum settlement hash. A source fill can land while the hook fails. [Settlement evidence](/reference/order-model/order-statuses#settlement-evidence)
+2. **Across deposit.** `sdk.getOrder` returns candidate bridge details, `null` when no trades are indexed, or an error if it cannot derive the deposit. Verify the source SpokePool's `FundsDeposited` log. Match the depositor to the saved proxy and check both tokens, the destination chain, recipient and actual amounts against the order and hook. The SDK uses relative log positions. If several candidates exist, use the hook execution trace to distinguish them and leave ambiguous deposits unresolved. Save the origin chain ID, deposit ID (`bridgingParams.bridgingId`), deposit hash and fill deadline. [SDK order lookup](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/BridgingSdk/getCrossChainOrder.ts#L20-L85) · [Deposit association](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/providers/across/getDepositParams.ts#L12-L50)
+3. **Base delivery.** Across `slowFillRequested` maps to SDK `executed`. Use `fillTxHash` to look up a successful Base receipt and keep delivery pending if the receipt is missing. Match a `FilledRelay` from the pinned Base SpokePool to the origin chain, deposit ID, proxy, tokens and amounts. Read the actual recipient and payout from `relayExecutionInfo` and check them against the reviewed recipient and minimum. Match the exact Base USDC `Transfer` in the same receipt. [Across status mapping](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/providers/across/util.ts#L170-L180) · [SpokePool event ABI](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/providers/across/abi.ts#L221-L338) · [Pinned SpokePool addresses](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/providers/across/const/contracts.ts#L5-L11)
+
+Wait for your chosen Arbitrum confirmation or finality policy before treating the source fill and deposit as final. Apply your Base policy before treating delivery as final.
+
+## 5. Recover from a failed hook or expired deposit {#recover}
+
+- **Source filled, deposit missing.** Check the source receipt and the recorded proxy's Arbitrum USDC balance. If the hook failed and the proxy holds the proceeds, select that exact proxy on Arbitrum in the Account Proxy recovery flow. Verify the owner, token and amount before withdrawing. [Recover from the Account Proxy](/cow-protocol/tutorials/cow-swap/swap-and-bridge#7-if-bridging-fails--getting-a-refund)
+- **Deposit confirmed.** Track the Across deposit by origin chain and deposit ID. `expired` and `refunded` are separate Across states. The SDK exposes the deposit and fill hashes and has no implemented Across cancel or refund transaction builder. Check the deposit in Across's tracker. If needed, give Across support the origin chain, deposit ID and deposit hash. Verify the refund transfer and its recipient on Arbitrum. If it credits the recorded proxy, recover from that proxy after checking its balance. Timing and recipient should come from the provider's evidence for this deposit.
+
+[Across status and unsupported methods](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/providers/across/AcrossBridgeProvider.ts#L231-L254)
+
+In local tests, exercise a lower refreshed minimum, a shortened deadline, a nonzero proxy balance, and a lost POST response. For your settlement verifier, test a destination receipt with the wrong payout. Exercise live route availability, settlement and refunds separately.

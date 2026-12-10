@@ -1,0 +1,106 @@
+---
+title: "Order book client"
+description: "Look up OrderBookApi configuration, methods and chain-specific wire paths."
+---
+
+<span id="this-page-will-cover" />
+
+<div style={{overflowWrap: 'anywhere'}}>
+
+The locked EVM example uses **`@cowprotocol/sdk-order-book@4.6.1`**. The locked Solana example uses **4.7.0**. Both expose the methods below. Use [the EVM schema](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml) or [the Solana schema](../apis/orderbook-solana.mdx) to interpret the responses.
+
+Sources: [4.6.1 declarations](https://unpkg.com/@cowprotocol/sdk-order-book@4.6.1/dist/index.d.ts) · [4.7.0 declarations](https://unpkg.com/@cowprotocol/sdk-order-book@4.7.0/dist/index.d.ts)
+
+## Configure a client
+
+`new OrderBookApi(context?: PartialApiContext)` defaults to Ethereum mainnet and `env: 'prod'`. Set both explicitly. Use `SupportedChainId.SOLANA` from `@cowprotocol/sdk-config` for the Solana service. Its staging and production API bases both correspond to **mainnet-beta**. Keep a client per [deployment](../networks-and-deployments.mdx) so quote, submission and recovery use the same base.
+
+| Context field | Effect in both releases |
+| --- | --- |
+| `chainId`, `env` | Select the chain suffix and public `prod` / `staging` maps. Most methods take a final `contextOverride?: PartialApiContext`, which shallowly overrides the instance context for that call. |
+| `baseUrls` | Replaces the URL map. Include a value for the selected chain ID. Use a trusted HTTPS base with its chain path, without a trailing slash or `/api/v1`. The SDK appends the operation path directly. With an override map, changing `env` alone keeps the mapped URL. |
+| `bearerToken`, `apiKey` | Add `Authorization: Bearer …` or `X-API-Key` when set. An API key also selects the partner URL map when there is no `baseUrls` override. Use only [credentials authorized for the resolved host](/build/get-started/api-access). |
+| `backoffOpts`, `limiterOpts` | Configure request retries and local pacing. The same request layer handles reads and writes. Use `backoffOpts: { numOfAttempts: 1 }` for a write that your app will reconcile after an uncertain response. |
+
+Overrides retain other instance fields, including credentials. Keep authentication out of logs and avoid switching a credentialed client's environment or base for recovery. Failed HTTP responses raise `OrderBookApiError` with `response.status` and parsed `body` when available. A transport failure can lack an HTTP response. [Reconcile the saved UID before retrying a write](../errors.mdx#uncertain-submission).
+
+Sources: [4.6.1 implementation](https://unpkg.com/@cowprotocol/sdk-order-book@4.6.1/dist/index.js) · [4.7.0 implementation](https://unpkg.com/@cowprotocol/sdk-order-book@4.7.0/dist/index.js)
+
+## Quote and submit
+
+Methods in the tables can take the final optional `contextOverride`. `UID` is a string. Use a [56-byte EVM UID](../order-model/order-schema.mdx#order-uid) or a [32-byte Solana UID](/build/solana/concepts/intent-model#identify-the-order) for the selected chain.
+
+| Method | Declared return | HTTP operation and use |
+| --- | --- | --- |
+| `getQuote(body: OrderQuoteRequest)` | `Promise<OrderQuoteResponse>` | `POST /api/v1/quote` for an EVM quote. |
+| `getSolanaQuote(body: OrderQuoteRequest)` | `Promise<SolanaQuoteResponse>` | `POST /api/v1/quote` under the Solana base. Its type includes optional `funder` and `quote.costs`. Use the [Solana request schema](../apis/orderbook-solana.mdx#quote-and-create). |
+| `sendOrder(body: OrderCreation)` | `Promise<UID>` | `POST /api/v1/orders` for an [authorized EVM order](/cow-protocol/integrate/api) with the selected signing scheme. |
+| `sendSolanaOrder(body: SolanaOrderCreation)` | `Promise<UID>` | `POST /api/v1/orders` for **sponsored Solana creation**. Pass the base64 `partiallySignedTx` with the owner's signature and an empty funder slot, and `quoteId` if applicable. 4.7.0 adds an optional `receiver` wallet to the request type. |
+| `sendSignedOrderCancellations(body: OrderCancellations)` | `Promise<void>` | `DELETE /api/v1/orders` for [a batch-signed ECDSA cancellation on EVM](/build/guides/cancel-or-replace), including a one-UID batch. The handler returns the JSON string `"Cancelled"`. Confirm fills and remaining status with order and trade reads. |
+
+The Solana POST can return a UID before creation lands. [Owner-funded creation and cancellation](/build/solana/concepts/sponsored-orders) use Solana RPC transactions. `getSolanaQuote` and `sendSolanaOrder` use the configured base just like the EVM methods, so choose the Solana chain explicitly.
+
+## Read orders, trades and competition
+
+| Method | Declared return | HTTP operation and use |
+| --- | --- | --- |
+| `getOrder(orderUid: UID)` | `Promise<EnrichedOrder>` | `GET /api/v1/orders/{uid}`. Lifecycle and executed amounts. |
+| `getOrders(request: GetOrdersRequest)` | `Promise<EnrichedOrder[]>` | `GET /api/v1/account/{owner}/orders`. Pass `{ owner, offset?, limit? }`. The client sends defaults of 0 and 1000. |
+| `getTrades(request: GetTradesRequest)` | `Promise<Trade[]>` | `GET /api/v2/trades`. Supply exactly one of `owner` or `orderUid`, plus optional `offset` and `limit`. The client sends defaults of 0 and 10. Page through all fills. |
+| `getOrderCompetitionStatus(orderUid: UID)` | `Promise<CompetitionOrderStatus>` | `GET /api/v1/orders/{uid}/status`. Competition progress. Read lifecycle status with `getOrder`. |
+| `getTxOrders(txHash: TransactionHash)` | `Promise<EnrichedOrder[]>` | **EVM** `GET /api/v1/transactions/{txHash}/orders` lists orders by **settlement** transaction hash. For a native order's creation, use its UID and creation receipt. |
+| `getSolverCompetition(auctionId: number)` | `Promise<SolverCompetitionResponse>` | `GET /api/v2/solver_competition/{auction_id}`. Pass a number for an auction ID. |
+| `getSolverCompetition(txHash: string)` | `Promise<SolverCompetitionResponse>` | `GET /api/v2/solver_competition/by_tx_hash/{tx_hash}`. Pass the settlement hash on EVM or settlement signature on Solana. |
+
+The shared `EnrichedOrder`, `Trade` and competition types come from the EVM models. On Solana, use the [actual wire schema](../apis/orderbook-solana.mdx#read-orders-and-fills) for fields such as `orderPda` and `txSignature`. Use [Solana RPC receipt/history reads](../order-model/order-statuses.mdx#settlement-evidence) for creation transaction and PDA checks. There is no Solana `getTxOrders` endpoint in the pinned spec.
+
+For an EVM EthFlow order, the SDK normalizes `getOrder` for display. It uses `ethflowData.userValidTo` as `validTo`, `onchainUser` as `owner` when present, and the native currency marker as `sellToken`. When checking the original settlement terms or owner embedded in the UID, use the raw order response and the [EthFlow creation receipt](/build/guides/native-tokens#sell-native-currency-with-ethflow).
+
+`getOrderMultiEnv(orderUid: UID)` also returns `Promise<EnrichedOrder>`. It calls `getOrder` for the chosen environment, then tries the other configured environment only on an HTTP 404. It carries the URL and credential overrides forward and returns the order without an environment label. Use `getOrder` on the saved deployment when reconciling an attempt.
+
+Sources: [EVM settlement lookup](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L267-L287) · [Pinned SDK runtime](https://unpkg.com/@cowprotocol/sdk-order-book@4.6.1/dist/index.js)
+
+## Metadata, version and other lookups
+
+| Method | Declared return | HTTP operation and use |
+| --- | --- | --- |
+| `getAppData(hash: AppDataHash)` | `Promise<AppDataObject>` | `GET /api/v1/app_data/{hash}` returns the registered `{ fullAppData }` document string. |
+| `uploadAppData(hash: AppDataHash, fullAppData: string)` | `Promise<AppDataObject>` | `PUT /api/v1/app_data/{hash}` sends `{ fullAppData }` to [register the document](/build/concepts/app-data). Both pinned wire specs return the **hash string** on 200/201, despite the declaration. |
+| `getVersion()` | `Promise<string>` | `GET /api/v1/version` returns service version text. Use deployment configuration to establish which settlement it belongs to. |
+| `getNativePrice(tokenAddress: Address)` | `Promise<NativePriceResponse>` | **EVM** `GET /api/v1/token/{token}/native_price`. Native atoms per one token atom. |
+| `getTotalSurplus(address: Address)` | `Promise<TotalSurplus>` | **EVM** `GET /api/v1/users/{address}/total_surplus`. The pinned OpenAPI marks it unstable. |
+| `getOrderLink(orderUid: UID)` | `string` | Builds the order read URL locally. Makes no request. |
+
+For Solana response fields, see [metadata and version](../apis/orderbook-solana.mdx#metadata-and-version). For order authorization, use the [signed order helpers](./order-signing.mdx) on EVM or follow the trading SDK for [EVM](./trading.mdx) or [Solana](./solana-trading.mdx).
+
+## Check the selected base offline
+
+Check how the same client builds a staging lookup URL for each chain. The snippet makes no request.
+
+With Node.js 22 or later, install the versions used here.
+
+```sh
+npm install --save-exact @cowprotocol/sdk-order-book@4.6.1 @cowprotocol/sdk-config@2.11.2
+```
+
+```sh
+node <<'JS'
+const assert = require('node:assert/strict')
+const { OrderBookApi } = require('@cowprotocol/sdk-order-book')
+const { SupportedChainId } = require('@cowprotocol/sdk-config')
+
+for (const [chainId, path, bytes] of [
+  [SupportedChainId.SEPOLIA, '/sepolia', 56],
+  [SupportedChainId.SOLANA, '/solana', 32],
+]) {
+  const api = new OrderBookApi({ chainId, env: 'staging' })
+  const uid = '0x' + '00'.repeat(bytes)
+  const url = new URL(api.getOrderLink(uid))
+  assert.equal(url.hostname, 'barn.api.cow.fi')
+  assert.equal(url.pathname, path + '/api/v1/orders/' + uid)
+  console.log(url.href)
+}
+JS
+```
+
+</div>

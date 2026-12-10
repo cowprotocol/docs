@@ -1,0 +1,86 @@
+---
+title: Flash loans
+description: Check Aave collateral swap amounts, approval, hooks and posting in the EVM flash-loan SDK.
+---
+
+<span id="this-page-will-cover" />
+
+<div style={{overflowWrap: 'anywhere'}}>
+
+Use `AaveCollateralSwapSdk` in `@cowprotocol/sdk-flash-loans@4.1.3` for a quoted Aave V3 collateral swap. The entry point takes a `TradingSdk` from the matching `@cowprotocol/sdk-trading@2.8.1` release. Pass the underlying ERC-20 pair as `tradeParameters.sellToken` and `buyToken`, and pass the existing position's sell-side **aToken** as `collateralToken`. Use a sell quote with `amount` set to the gross loan principal in sell-underlying base units.
+
+Sources: [Tagged methods](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/AaveCollateralSwapSdk.ts#L160-L242) · [Input types](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/types.ts#L38-L117)
+
+## Select a configuration
+
+Use the same EVM chain and environment in the provider, `TradingSdk`, and flash-loan configuration. Both SDKs default to production. Set `env: 'staging'` on each SDK for staging. In this release, the default staging Aave factory and collateral hook implementation entries are populated only for Base. Check the pool, factory and registered hook implementation for the selected deployment. A chain ID in a type or address map alone gives no deployment assurance. Custom configurations can supply `aavePoolAddress`, `aaveAdapterFactory`, `hookAdapterPerType` and the factory's EIP-712 `adapterDomainName`. The flash-loan SDK uses the [shared EVM adapter](./adapters.mdx) for reads, approval and authorization.
+
+Sources: [Configuration and defaults](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/const.ts#L13-L137) · [Constructor](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/AaveCollateralSwapSdk.ts#L85-L139)
+
+## Choose a method
+
+| Call | Result and effects |
+| --- | --- |
+| `getSwapQuoteParams(params)` | Computes the fee-adjusted amount and absolute `validTo` in Unix seconds. Uses the explicit trader or resolves the adapter signer's address. Makes no quote request. |
+| `tradingSdk.getQuote(quoteParams)` | Makes an Order Book quote request and returns `quoteResults` plus a deferred posting callback. |
+| `getOrderPostingSettings(type, quoteParams, { flashLoanAmount, orderToSign, collateralPermit })` | Reads the factory's deterministic instance address and returns `{ swapSettings, instanceAddress }` with hook calldata, the loan hint and an authorization callback. Calling this method leaves the callback uninvoked. |
+| `getCollateralAllowance({ trader, collateralToken, amount, instanceAddress })` | Reads `allowance(trader, instanceAddress)` on the aToken and returns a bigint in its base units. |
+| `approveCollateral({ trader, collateralToken, amount, instanceAddress })` | Sends the aToken's `approve(instanceAddress, amount)` from the configured signer and returns a transaction response. Confirm the signer is the collateral owner and wait for a successful receipt before posting. |
+| `postSwapOrderFromQuote(swapSettings)` | The callback returned by `getQuote` uploads appData, authorizes the order and posts it. The result contains `orderId`, `signingScheme`, `signature` and the actual `orderToSign`. Record the ID and [track settlement](/build/guides/track-an-order) separately. |
+| `collateralSwap(params, tradingSdk)` | Runs the combined quote, approval and posting flow. By default it can send approval after a low or failed allowance read and proceeds after transaction submission. Use explicit steps to review the terms and wait for confirmation. |
+
+For a token that supports EIP-2612, you can supply a trader-authorized `collateralPermit` with `amount`, `deadline`, `v`, `r` and `s`. Use the aToken and deterministic instance as the verifying token and spender, respectively. The SDK encodes the supplied permit in the post-hook. It has no permit-signing helper. For the combined call, set `settings.collateralPermit` or use `settings.preventApproval: true` to skip its automatic approval. With `preventApproval` alone, establish adequate allowance separately. Check the gross principal against the allowance or permit and recheck the spender if you rebuild the order.
+
+Sources: [Approval and instance helpers](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/AaveCollateralSwapSdk.ts#L274-L455) · [Trading SDK posting](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/trading/src/postCoWProtocolTrade.ts#L38-L102) · [Permit encoding](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/AaveCollateralSwapSdk.ts#L523-L542)
+
+## Review amounts and the instance before posting
+
+`flashLoanFeePercent` uses percentage points (use `0.05` for 5 bps). Supply the premium for the selected deployment. The SDK defaults to zero and does not read the premium from the pool. In this release the calculation rounds to whole bps, then rounds the resulting fee **up** to a whole sell-token base unit. For a fixture principal of `1_000_001` base units at 5 bps, the fee is `501` and the quote input is `999_500`. The hint and hook still carry the gross principal.
+
+Before authorizing the order, check the amounts used for posting.
+
+1. **Quote and hooks.** The Trading SDK preview includes costs and slippage. Flash-loan posting disables that recalculation and uses `quoteResponse.quote.sellAmount` and `buyAmount`. The combined helper builds hooks from the preview. If the amounts differ, use the explicit construction below so the hooks and the prospective order use the same values.
+2. **Principal and fee.** Add the Aave premium to the raw sell amount and compare the sum with the gross principal. Additional sell-side quote costs can leave a shortfall. The signed order’s `feeAmount` is zero. Keep quote costs separate from the premium.
+3. **Minimum buy amount.** Compare the raw buy amount with your minimum in buy-token base units. Stop and reconcile any mismatch before authorizing the order.
+
+Given a configured `sdk`, `tradingSdk`, `params: CollateralSwapParams` for a sell order and `minimumBuyAmount` in buy-token base units, this reads the quote and the factory and assembles the settings for inspection.
+
+```ts
+import { AaveFlashLoanType } from '@cowprotocol/sdk-flash-loans'
+
+const quoteParams = await sdk.getSwapQuoteParams(params)
+const { quoteResults } = await tradingSdk.getQuote(quoteParams)
+const { sellAmount, buyAmount } = quoteResults.quoteResponse.quote
+const flashLoanAmount = BigInt(params.tradeParameters.amount)
+
+if (
+  BigInt(sellAmount) + quoteParams.flashLoanFeeAmount !== flashLoanAmount ||
+  BigInt(buyAmount) < minimumBuyAmount
+) {
+  throw new Error('Quote does not match the accepted collateral swap amounts')
+}
+
+const { swapSettings, instanceAddress } = await sdk.getOrderPostingSettings(
+  AaveFlashLoanType.CollateralSwap,
+  quoteParams,
+  {
+    flashLoanAmount,
+    orderToSign: { ...quoteResults.orderToSign, sellAmount, buyAmount },
+    collateralPermit: params.settings?.collateralPermit,
+  },
+)
+```
+
+The trader owns the position and authorizes typed data for the factory domain. The deterministic instance is the Order Book `from`, settlement `receiver`, aToken spender and post-hook target. The factory is the pre-hook target and appears in the loan hint as both `receiver` and `protocolAdapter`. The Aave pool is `liquidityProvider`. Review these addresses, token amounts, expiry and hook calldata together. Per-order `settings.hooksGasLimit.preHookGasLimit` and `postHookGasLimit` override the constructor's `hooksGasLimit: { pre, post }`. Defaults are `300_000n` and `600_000n` gas units, serialized as decimal strings. Validate limits against your deployment. This helper uses configured limits directly.
+
+Sources: [Fee](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/AaveCollateralSwapSdk.ts#L211-L239) · [Rounding](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/AaveCollateralSwapSdk.ts#L458-L479) · [Preview](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/trading/src/getQuote.ts#L224-L254) · [Quote conversion](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/trading/src/postSwapOrder.ts#L18-L46) · [Order amounts](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/trading/src/getOrderToSign.ts#L69-L95) · [Posting](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/AaveCollateralSwapSdk.ts#L274-L347) · [Hook and signature](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/AaveCollateralSwapSdk.ts#L567-L637)
+
+## Other exported modes
+
+`AaveFlashLoanType` exposes `CollateralSwap`, `DebtSwap`, `RepayCollateral` and `Leverage`. `collateralSwap` is the only combined workflow method. The other modes select calldata builders through `getOrderPostingSettings` and `getFlashLoanPostHook`; integrators own the order, permissions and deployment checks. Leverage has an empty default implementation map and needs a configured implementation. The [Aave debt repayment recipe](/cow-protocol/tutorials/cow-swap/flash-loans) uses the explicit `RepayCollateral` methods with a mocked fixture. The tagged debt-swap and repay-collateral integration examples are skipped tests.
+
+Use the [mechanism guide](/build/advanced/choose-a-mechanism#flash-loans) to choose a flow, the [lender reference](/cow-protocol/concepts/flash-loans/integrators) to check the hint, or the [package map](/cow-protocol/reference/sdks/cow-sdk) to find SDK versions.
+
+Sources: [Mode selectors](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/AaveCollateralSwapSdk.ts#L523-L565) · [Deployment maps](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/const.ts#L34-L51)
+
+</div>

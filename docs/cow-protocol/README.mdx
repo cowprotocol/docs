@@ -1,25 +1,54 @@
-# CoW Protocol
+---
+title: What is CoW Protocol
+description: How trading intents, solver competition and on-chain settlement fit together.
+---
 
-CoW Protocol is a meta-DEX aggregation protocol that leverages [trade intents](/cow-protocol/concepts/introduction/intents) and [fair combinatorial batch auctions](/cow-protocol/concepts/introduction/fair-combinatorial-auction) to find users better prices for trading crypto assets.
+<span id="cow-protocol" />
 
-![What is CoW Protocol](/img/what-is-cow-protocol.png)
+CoW Protocol lets traders specify an acceptable trade and lets independent **solvers** work out how to execute it. Solvers can combine orders, route through external liquidity and compete on the value their solutions deliver. Successful settlement must satisfy the authorized order conditions.
 
-The protocol relies on third parties known as "[solvers](/cow-protocol/concepts/introduction/solvers)" to find the best execution paths for trade intents — signed messages that specify conditions for executing transaction on Ethereum and EVM-compatible chains.
+This separates the trader’s decision — **what outcome to accept** — from the solver’s task — **how to achieve it**. Combining orders and routing options can improve prices, reduce execution costs and mitigate MEV exposure.
 
-Upon first receiving a user intent, the protocol groups it alongside other intents in a [batch](/cow-protocol/concepts/introduction/fair-combinatorial-auction).
-When executing trade intents, solvers first try to find a [*Coincidence of Wants (CoW)*](/cow-protocol/concepts/how-it-works/coincidence-of-wants) within the existing batch to offer an optimal price over any on-chain liquidity.
-If the protocol does not find a CoW, the solvers search all available on-chain and off-chain liquidity to find the best price for a set of trade intents within a batch.
+<span id="cow-swap" />
 
-Liquidity sources include:
+## CoW Protocol and CoW Swap {#protocol-vs-swap}
 
-- AMMs (e.g. Uniswap, Sushiswap, Balancer, Curve, etc.)
-- DEX Aggregators (e.g. 1inch, Paraswap, Matcha, etc.)
-- Private Market Makers
+**CoW Protocol** is the trading infrastructure: order formats, order-book and auction services, solver competition, and settlement contracts/programs. **CoW Swap** is a trading application built on that infrastructure. It connects your wallet and displays your balances and order history. The [Widget](/cow-protocol/integrate/widget) embeds its hosted interface; other applications can build their own interface using the protocol’s SDK or API.
 
-The wide range of liquidity that solvers tap into makes CoW Protocol a meta-DEX aggregator, or an aggregator of aggregators.
+## Who does what?
 
-**To learn more about the concepts CoW Protocol makes use of, see [Concepts](/category/concepts).**
+| Actor | Responsibility |
+| --- | --- |
+| Trader and wallet | Choose assets, amounts, receiver, validity and fill policy; authorize the order and any required token spending. |
+| Application/integrator | Build and display those terms, obtain consent, submit the order and track its outcome. |
+| Order-book and auction services | Admit eligible orders, construct auction snapshots and coordinate the competition. |
+| Solvers | Propose routes and executed amounts using liquidity they can access; submit selected settlements. |
+| Settlement contracts/programs | Check order authorization, price/amount limits, validity and fill state; carry out transfers atomically within the settlement transaction. |
+| CoW DAO and protocol operators | Set competition policy, administer participation controls and monitor violations. |
 
-**For more info on how to use CoW Protocol or CoW Swap, see [Tutorials](/category/tutorials).**
+## From intent to settlement
 
-**To dive into the technical details, see [Technical reference](/category/technical-reference).**
+For a typical EVM trade in the regular batch auction:
+
+1. **Define the trade.** A quote estimates a possible outcome. The trader accepts an order with concrete limits, including an expiry and the intended receiver.
+2. **Authorize and submit it.** On the ordinary EVM path, the wallet signs an order message and the application submits it to the off-chain order book. Token approval is a separate permission.
+3. **Compete over execution.** Eligible orders enter auction snapshots. Solvers submit solutions for individual directed token pairs or combinations of pairs. The service scores and filters those submissions, then selects compatible winners.
+4. **Settle and verify.** A selected solver submits an on-chain transaction. Successful settlement transfers the authorized sell assets and delivers the buy assets. Check the settlement receipt and wait for the confirmations or finality your application requires. [Verify a fill](/reference/order-model/order-statuses#settlement-evidence)
+
+An eligible [fast-path order](/cow-protocol/concepts/order-types/fast-path-orders) can instead settle with the winning quote solver before a regular auction.
+
+An order may remain unfilled, or participate in several auctions before filling, expiring or being cancelled. Multiple winning solutions can produce separate settlement transactions; an auction is not one indivisible transaction. [Life of an order](/cow-protocol/concepts/how-it-works/flow-of-an-order) follows a concrete example through these outcomes.
+
+On **Solana**, the SDK creates an order account through a signed transaction and uses token-account delegation. A conditionally available sponsored path can accept a partially signed creation transaction while creation is still pending. This is different from an EVM off-chain message order; see the [Solana quickstart](/build/solana/quickstart-sdk) and [lifecycle guide](/cow-protocol/integrate/solana).
+
+## Where better execution can come from
+
+Solvers may use AMMs, aggregators, private market-maker inventory and other accessible liquidity. A [Coincidence of Wants](/cow-protocol/concepts/how-it-works/coincidence-of-wants) lets compatible orders supply liquidity to one another, potentially avoiding external pool fees on the matched portion. A solution can combine peer matching with external routing.
+
+[Batch auctions and the solver competition](/cow-protocol/concepts/introduction/fair-combinatorial-auction) explains selection; [price improvement](/cow-protocol/concepts/benefits/price-improvement) explains how the final return compares with the quote and signed limit.
+
+## Start building or keep reading
+
+Choose an integration: [EVM TypeScript SDK](/cow-protocol/integrate/sdk), [EVM JavaScript raw API](/cow-protocol/integrate/api), [Widget](/cow-protocol/integrate/widget), or [Solana SDK](/build/solana/quickstart-sdk). You do not need to finish the concept pages before following a quickstart.
+
+For more context, continue with [Intents](/cow-protocol/concepts/introduction/intents), [Life of an order](/cow-protocol/concepts/how-it-works/flow-of-an-order) and [Security and guarantees](/protocol/security). To use the application, see the [CoW Swap guides](/cow-protocol/tutorials/cow-swap).

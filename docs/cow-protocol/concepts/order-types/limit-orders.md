@@ -1,22 +1,17 @@
 ---
 sidebar_position: 2
+description: "Set the worst price you will accept and the deadline for a limit order on CoW Protocol."
 ---
 
 # Limit orders
 
-Limit orders are orders to buy or sell tokens at a specified price before a certain expiration date.
+A solver can fill an eligible buy or sell order at its limit or a better price. [Compare order types and capabilities](/protocol/order-types). A market price touching that limit does not ensure a fill. The route must also cover costs, the sell funds must be available, and the settlement must land before expiry.
 
-If the market  price of the asset matches the target price at any point before the expiration date, the order executes. Otherwise, it expires. Limit orders are ideal for trades that are price-sensitive but not time-sensitive. 
+## How CoW Protocol does limit orders
 
-### How CoW Protocol Does Limit Orders
-
-Thanks to CoW Protocol's [intent-based trading model](../introduction/intents), limit orders come with a few big advantages over their counterparts on other DEX's:
-
-- **Gasless Order Management**: Traders can create, modify, and cancel limit orders without paying any gas fees.
-- **Simultaneous Orders**: Traders can use the same crypto balance to place multiple outstanding orders at once and CoW Protocol automatically fills them as long as the user wallet has funds in it.
-- **Order Surplus**: Across all CoW Protocol orders, traders receive the price determined at execution time. When it comes to limit orders, if the market price falls below the limit price, the user receives all the upside (unlike other exchanges, which would execute the limit order at the limit price, regardless of the asset's true market price). Additionally, any price improvements the solvers generate through finding better execution paths (i.e. finding a [Coincidence of Wants](../how-it-works/coincidence-of-wants)) belong to the trader.
-
-CoW Protocol's limit orders provide more flexibility and better prices than other DEX's thanks to the protocol's [intents-based execution](../introduction/intents) and [fair combinatorial batch auctions architecture](../introduction/fair-combinatorial-auction).
+- **Management.** An EVM wallet can sign an ordinary limit order off-chain. An eligible wallet can sign an off-chain cancellation or a replacement. On-chain invalidation and token approval require transactions. [Cancel or replace an order](/build/guides/cancel-or-replace)
+- **Concurrent orders.** Several orders can draw on the same balance and allowance. Filling one can leave too little for another. A partially fillable order can expire with an unfilled remainder.
+- **Surplus.** A better execution price can benefit the trader. Compare the net amount received or spent with the signed limit for the executed quantity, accounting for applicable fees. [Price improvement and surplus](../benefits/price-improvement)
 
 ## Getting started
 

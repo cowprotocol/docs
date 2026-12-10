@@ -1,40 +1,20 @@
 ---
 sidebar_position: 3
+description: "Follow a flash loan from an order hint through borrowing, settlement and repayment."
+title: "How flash loans work"
 ---
 
-# How does it work?
+## Borrow, settle and repay
 
-A flash loan typically happens in the following steps:
+1. **Before settlement.** The order's `metadata.flashloan` describes a proposed lender, adapter, receiver, token and amount. When enabled, the driver forwards this hint to solvers. At the pinned revision, solver-supplied loan instructions take precedence. If the solver omits the loan map, the driver can use hints from the fulfilled orders.
+2. **Start the loan.** An authorized solver calls `FlashLoanRouter.flashLoanAndSettle`. The router calls the borrower adapter for the lender. The lender transfers the borrowed tokens to the adapter and calls its lender-specific callback. The router checks the returning adapter and callback data before continuing.
+3. **Settle inside the callback.** The router invokes settlement after obtaining the selected loans. Settlement interactions can move the funds to where they are needed, execute the trade and arrange repayment. The hint's `receiver` is an intended recipient for the funds. The driver encodes the adapter as the router's borrower.
+4. **Repay before returning.** Arrange for the lender to receive the principal and any premium. For pull-based repayment, the adapter needs the funds and must approve the lender to pull them. A repayment failure reverts the transaction.
 
-1. Advance funds to the user.
-2. Invoke a function that allows the user to execute an operation with the borrowed funds.
-3. Return the funds to the lender.
-4. Verify that the full amount has been repaid.
+A [pre-hook](/cow-protocol/concepts/order-types/cow-hooks) can repay a debt or withdraw collateral before the trade pulls the sell token. Hook target failure can be isolated. If a pre-hook result is necessary, make it a prerequisite of execution. Check the successful settlement and the lending position to verify the result.
 
-If any step fails, the entire transaction is reverted, ensuring that no funds are moved. This makes flash loans risk-free, even without collateral. 
+Sources: [Pinned driver hint and fallback](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/infra/solver/dto/solution.rs#L234-L249) · [Loan request encoding](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/domain/competition/solution/encoding.rs#L263-L291) · [Router callback](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/FlashLoanRouter.sol#L52-L127) · [Repayment roles](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/README.md#L35-L48)
 
-The user must ensure that by the end of the order execution, the settlement contract has sufficient funds to repay the lender. For example, the user can define operations in the pre-hook that utilize the loaned tokens (e.g., repaying a debt using collateral). Then, within the user order, they can perform a swap to obtain the required loaned tokens for repayment.
+## Flash loans use cases
 
-```mermaid
-sequenceDiagram
-    participant Personal
-    actor User
-    participant CoW Protocol
-    participant Flash Loan Provider
-    User->>+CoW Protocol: order with flash loan
-    CoW Protocol->>+Flash Loan Provider: flash loan
-    Flash Loan Provider-->>CoW Protocol: loan token
-    CoW Protocol->>Personal: repay debt
-    Personal-->>CoW Protocol: collateral token
-    CoW Protocol-->>Flash Loan Provider: return loaned token
-    CoW Protocol-->>User: order executed
-    deactivate CoW Protocol
-    deactivate Flash Loan Provider
-```
-
-## Flash loans Use Cases
-
-A flash loan can be useful in many different scenarios. For example:
-
-- **[Paying outstanding debt with collateral](../order-types/pay-debt-flash-loans.md)**: A key use case of flash loans is the ability to repay debt with collateral, since flash loans allow users to close or reduce their debt positions without needing upfront liquidity.
-- **Preventing liquidation of leveraged positions**: When a trader’s collateral value drops close to the liquidation threshold, a flash loan can be used to temporarily inject liquidity, repay part of the debt, or shift funds to maintain a healthy collateral ratio. This proactive adjustment prevents forced liquidations and minimizes potential losses.
+Use temporary funds to [repay debt with collateral](../order-types/pay-debt-flash-loans.md) or to replace one collateral asset with another. Check the borrowing and withdrawal constraints on the chosen lending position and verify the [lender integration](./integrators.md) before relying on the route.

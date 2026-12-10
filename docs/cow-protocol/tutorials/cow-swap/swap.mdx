@@ -1,4 +1,6 @@
 ---
+title: "Swap"
+description: "Connect a wallet, choose tokens and place a market swap in CoW Swap, then track or cancel the order."
 sidebar_position: 1
 ---
 
@@ -7,9 +9,7 @@ import TokenApprovalWarning from "../../../partials/_token_approvals.mdx"
 import ReceiverAndOrderWarning from "../../../partials/_receiver.mdx"
 import CancellationOffChainOnChain from "../../../partials/_cancellation_offchain_versus_onchain.mdx"
 
-# Market orders (swap)
-
-Swapping is the bread and butter of CoW Protocol! Let's swap some tokens!
+# Swap
 
 ## Connect wallet
 
@@ -27,36 +27,28 @@ Please do your own research on the advantages and disadvantages of each wallet t
 
 :::
 
-<Image
-  img={require("/img/cowswap/swap_connect1.png")}
-  alt="Connect your wallet to CoW Swap"
-/>
+![Connect Wallet button beneath the token fields](/img/cowswap/swap_connect1-detail.png)
+
+[Full screenshot](/img/cowswap/swap_connect1.png)
+
 Click on `Connect wallet`.
 
-<Image
-  img={require("/img/cowswap/swap_connect2.png")}
-  alt="Pick one wallet from the available methods"
-/>
+![Available connection methods in the wallet picker](/img/cowswap/swap_connect2-detail.png)
+
+[Full screenshot](/img/cowswap/swap_connect2.png)
+
 Select one of the available wallets.
 
 ## Select tokens
 
 Consider an example swapping 0.05 `WETH` for `COW`.
 
-<Image
-  img={require("/img/cowswap/swap_need_approval.png")}
-  alt="GPv2VaultRelayer approval required"
-/>
+![WETH sell amount, COW buy amount and approval control](/img/cowswap/swap_need_approval-detail.png)
 
-When you do a swap on CoW Swap for the first time, you must give approval for the [_vault relayer_](/cow-protocol/reference/contracts/core/vault-relayer) contract to spend your token (in this case, `WETH`).
-This is because this is the contract that will pull the `WETH` from your wallet and send it to the [_settlement_](/cow-protocol/reference/contracts/core/settlement) contract that will co-ordinate the swap on your behalf.
+[Full screenshot](/img/cowswap/swap_need_approval.png)
 
-Both contracts are audited, battle-tested and non-upgradeable.
 
-Moreover, the settlement contract is the only address that can request the vault relayer to pull your funds and **only after verifying** both that:
-
-1. Your order was signed by you
-2. and that you will receive at least your limit execution price or better
+For this WETH sale, check how much the [Vault Relayer](/cow-protocol/reference/contracts/core/vault-relayer) is already allowed to spend from your account. If the allowance is too small, CoW Swap will ask you to authorize spending. During settlement the [settlement contract](/cow-protocol/reference/contracts/core/settlement) verifies the order authorization and limit price before using the relayer to collect the sell token.
 
 ## Approve sell token
 
@@ -77,30 +69,25 @@ Just look for the `gasless approval` flag when picking the tokens to get started
 
 :::note
 
-Trade of gasless compatible tokens is supported on Swap and [Limit](/cow-protocol/tutorials/cow-swap/limit) orders, and are NOT available for Smart Contract wallets.
+Eligible EOA wallets can sign a permit for supported tokens on Swap and [Limit](/cow-protocol/tutorials/cow-swap/limit). Contract wallets can trade these tokens using a regular approval.
 
 :::
 
-<Image
-  img={require("/img/cowswap/swap_approval_default.png")}
-  alt="GPv2VaultRelayer default approval"
-/>
+![Token approval dialog showing the spending options](/img/cowswap/swap_approval_default-detail.png)
 
-By default, CoW Swap prompts you to give [vault relayer](/cow-protocol/reference/contracts/core/vault-relayer) an "unlimited" allowance for the sell token.
+[Full screenshot](/img/cowswap/swap_approval_default.png)
 
-This has the benefits of:
 
-- Not having to approve every time you trade
-- Saving on gas costs
+CoW Swap can request an unlimited allowance for the [Vault Relayer](/cow-protocol/reference/contracts/core/vault-relayer), which can cover future orders in the same token. Where the approval screen offers **Partial approval**, you can review a smaller allowance for the trade. Some DAI-style permits only support unlimited approval. Check the actual spender and amount in the wallet. [Approval amount logic](https://github.com/cowprotocol/cowswap/blob/487c48f110ec4a6cf83992360b3092637a7624c5/apps/cowswap-frontend/src/modules/erc20Approve/hooks/useGetAmountToSignApprove.tsx)
 
 <TokenApprovalWarning spender="GPv2VaultRelayer" />
 
 Once the `approve` transaction is confirmed, you can proceed to swap!
 
-<Image
-  img={require("/img/cowswap/swap_approved.png")}
-  alt="GPv2VaultRelayer approved"
-/>
+![Approved WETH swap with the Swap button available](/img/cowswap/swap_approved-detail.png)
+
+[Full screenshot](/img/cowswap/swap_approved.png)
+
 
 :::tip
 
@@ -128,19 +115,28 @@ If you're happy with the details, click "Confirm Swap". You will be prompted to 
 
 <ReceiverAndOrderWarning />
 
-<Image img={require("/img/cowswap/swap_confirm.png")} alt="Confirm Swap" />
+![Swap amounts and Confirm Swap button](/img/cowswap/swap_confirm-detail.png)
+
+[Full screenshot](/img/cowswap/swap_confirm.png)
+
 
 At this stage, your wallet will prompt you to sign the order. The user interface for this will vary depending on your wallet.
 
-<Image img={require("/img/cowswap/swap_signing.png")} alt="Signing Swap" />
+![Wallet signing prompt for the swap](/img/cowswap/swap_signing-detail.png)
 
-Once the order has been signed, it will be submitted to CoW Protocol where it is now ready to be executed! 🎉
+[Full screenshot](/img/cowswap/swap_signing.png)
 
-<Image img={require("/img/cowswap/swap_confirmed.png")} alt="Swap confirmed" />
+
+After you sign, CoW Swap submits the order. Save the order ID to check acceptance and track any fills.
+
+![Swap submission confirmation with the Explorer link](/img/cowswap/swap_confirmed-detail.png)
+
+[Full screenshot](/img/cowswap/swap_confirmed.png)
+
 
 ## Track your order
 
-Your order will be in the order book and ready to be executed.
+An accepted order can remain open without entering an auction or receiving a fill. To confirm execution, check the trades for its order ID and the settlement receipt. [Order statuses](/reference/order-model/order-statuses)
 
 - CoW Swap will automatically notify in a pop-up message once your order is executed.
 - You can keep track of the order status by checking the recent history (click on your connected wallet address in the top right corner).
@@ -168,11 +164,11 @@ Find your pending order in the list and click on `Cancel order`.
   alt="Activity panel with pending order"
 />
 
-Confirm the cancellation, picking which mode of cancellation you'd like: `off-chain` (default) or `on-chain`.
+Choose a cancellation method offered for your order and wallet.
 
 <CancellationOffChainOnChain
   alt="Confirm off-chain swap order cancellation"
   img={require("/img/cowswap/swap_off-chain-cancellation.png")}
 />
 
-Confirm the transaction in your wallet and you are done!
+Sign the cancellation message or confirm the invalidation transaction in your wallet. Check the final order status and any fills that occurred before cancellation.

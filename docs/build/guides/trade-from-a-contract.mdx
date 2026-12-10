@@ -1,0 +1,92 @@
+---
+title: "Trade from a smart contract"
+description: "Authorize orders owned by an EVM contract using ERC-1271 or on-chain pre-signing."
+---
+
+<span id="this-page-will-cover" />
+
+The **contract holding the sell tokens** is the order owner. Use its address as `from` in the quote and order request. Its controller, governor or relayer can initiate the workflow under the wallet’s policy. The signed `receiver` decides who gets the buy tokens. For Safe proposal and execution steps, use [Trade from a Safe](./trade-from-a-safe.mdx). Solana programs use the separate [PDA creation flow](/build/solana/guides/place-orders#place-from-a-program-pda).
+
+## Choose authorization and prepare the balance
+
+| Choose | When to use it |
+| --- | --- |
+| **ERC-1271** | Your wallet can validate the exact CoW order digest through `isValidSignature(bytes32,bytes)` and your integration can obtain the proof bytes it expects. |
+| **Pre-sign** | Your wallet can execute an authorized call to settlement. Use this when the wallet or a governance proposal approves an exact UID through a transaction. |
+
+Match the [Order Book environment and EIP-712 settlement domain](/reference/networks-and-deployments#evm-settlement-and-vault-relayer) to the deployment, and use RPC on its chain. For an ordinary ERC-20 order, the wallet must hold the sell tokens and call `approve(vaultRelayer, amount)` on the token contract through its authorized execution path. Read `balanceOf(owner)` and `allowance(owner, vaultRelayer)` for the full sell debit before submitting. Use the selected Vault Relayer as spender and the settlement contract as the typed-data verifier. [Approvals and balances](../concepts/approvals.mdx)
+
+For a quoted order, send the selected `signingScheme` and contract address in `from` when quoting. Build and review the final amounts, receiver, expiry and fill policy. Show the exact [appData](../concepts/app-data.mdx), including any partner fee or hooks. Bind wallet approval to the full digest for the chosen chain and settlement. A change to the terms or appData requires fresh authorization. [Order preparation](./place-orders.mdx) · [Quote signing fields](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L2084-L2121)
+
+## Prepare the UID and API payload
+
+This unsigned example uses the shared ethers adapter and Order Signing SDK 1.1.25. Initialize the adapter with your provider as shown in the [adapter setup](/reference/sdks/adapters). Pass the final contract-format order, where `order.appData` is the signed digest. Save the returned UID and digest with the chain, environment and wallet address before a POST or wallet call. Carry forward the quote ID when it belongs to the reviewed terms.
+
+```js
+import { Interface, ZeroAddress, keccak256, toUtf8Bytes } from 'ethers'
+import { OrderSigningUtils } from '@cowprotocol/sdk-order-signing'
+
+const settlementAbi = new Interface([
+  'function setPreSignature(bytes orderUid, bool signed)'
+])
+const walletAbi = new Interface([
+  'function isValidSignature(bytes32 digest, bytes signature) view returns (bytes4)'
+])
+
+export async function prepareContractOrder({
+  chainId, env, owner, order, fullAppData, quoteId
+}) {
+  const appDataHash = keccak256(toUtf8Bytes(fullAppData))
+  if (appDataHash !== order.appData.toLowerCase()) throw new Error('appData digest mismatch')
+  const { verifyingContract } = await OrderSigningUtils.getDomain(chainId, { env })
+  const orderToHash = order.receiver === ZeroAddress
+    ? { ...order, receiver: undefined }
+    : order
+  const { orderId, orderDigest } = await OrderSigningUtils.generateOrderId(
+    chainId, orderToHash, { owner }, { env }
+  )
+  return {
+    uid: orderId,
+    orderDigest,
+    settlement: verifyingContract,
+    preSignCall: {
+      to: verifyingContract,
+      value: '0',
+      data: settlementAbi.encodeFunctionData('setPreSignature', [orderId, true]),
+    },
+    body: { ...order, from: owner, quoteId, appData: fullAppData, appDataHash },
+  }
+}
+
+export async function checkWalletSignature(provider, prepared, signature) {
+  const data = walletAbi.encodeFunctionData('isValidSignature', [
+    prepared.orderDigest, signature
+  ])
+  const result = await provider.call({
+    from: prepared.settlement, to: prepared.body.from, data
+  })
+  const [magic] = walletAbi.decodeFunctionResult('isValidSignature', result)
+  if (magic !== '0x1626ba7e') throw new Error('Wallet rejected the order digest')
+}
+```
+
+Send the returned `body` to `POST /api/v1/orders` with the two additional fields below. The `201` response UID should match the saved UID. The order digest binds the terms and settlement domain. The UID adds the owner and expiry to that digest for tracking. [UID packing](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/libraries/GPv2Order.sol#L174-L210) · [Order creation payload](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L1154-L1241)
+
+| Path | `signingScheme` | `signature` in the HTTP body |
+| --- | --- | --- |
+| ERC-1271 | `"eip1271"` | The hex proof bytes your wallet validates for `orderDigest`. The API reads the wallet address from `from`. |
+| Pre-sign | `"presign"` | `"0x"`. Authorization comes from settlement state for the saved UID. |
+
+## Verify ERC-1271 or execute pre-sign
+
+**ERC-1271.** Before the POST, use `checkWalletSignature` with the selected chain’s RPC provider and the proof bytes you intend to send. The read calls the owner contract’s `isValidSignature(bytes32,bytes)` in the settlement caller context and requires `0x1626ba7e`. Restrict your wallet’s positive result to digests authorized by its policy, and test that changing the domain, receiver or appData fails that check. The Order Book can also simulate signature validation, and the wallet’s state can change before settlement. Test both contexts for your wallet. [ERC-1271 interface](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/interfaces/GPv2EIP1271.sol#L4-L30) · [Settlement verification](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/mixins/GPv2Signing.sol#L262-L303)
+
+**Pre-sign.** The API can accept the order while it is `presignaturePending`. Execute the returned `preSignCall` through the wallet’s authorized call path. Settlement’s `setPreSignature(uid, true)` checks that the caller owns the UID. If governance approves the action, include the exact destination, value and calldata in the proposal and verify the execution actually calls settlement from the order-owning contract. Allow for the vote and timelock before the order expires. Verify successful wallet execution and read `preSignature(uid)` on settlement at a confirmed block. Expected value is the integer encoding of `keccak256("GPv2Signing.Scheme.PreSign")`. [Pre-sign setter and marker](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/mixins/GPv2Signing.sol#L44-L97) · [Safe authorization walkthrough](/build/guides/trade-from-a-safe#4-request-the-safes-authorization-transaction)
+
+## Recover and reconcile
+
+Save the exact request and call data before sending. Record any proposal identifier and execution transaction hash when available. If the POST times out, read the saved UID in the same Order Book and retry reads within a bounded budget. For a lost wallet execution response, check wallet history against the saved target, calldata and UID, then read authorization state on the intended chain. Keep the order unresolved until you reconcile the evidence. [Uncertain submission recovery](/reference/errors#uncertain-submission)
+
+To stop an order, have the wallet call settlement’s `invalidateOrder(uid)` through its authorized execution path. A pre-signed order can also have its pre-signature withdrawn with `setPreSignature(uid, false)`. Confirm the transaction and reconcile any racing fills. Check each fill against the settlement logs and retained UID before replacing the order. [Invalidation handler](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/GPv2Settlement.sol#L244-L255) · [Track and verify fills](./track-an-order.mdx) · [Reconcile partial fills](./cancel-or-replace.mdx#reconcile-partial-fills-before-replacing)
+
+Run the [Safe pre-sign fixture checks](../get-started/examples.mdx#trading-and-wallet-examples) for request and settlement-call examples. For your own wallet, verify approval, authorization, rejection of changed terms, cancellation and fill evidence before accepting production orders.

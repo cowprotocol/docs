@@ -1,19 +1,20 @@
 ---
 id: hooks
 sidebar_position: 2
+title: Hook parameters
+description: "Look up the pre- and post-hook fields, call context and execution rules for EVM orders."
 ---
 
 import HooksGuaranteesWarning from "./_hooks_guarantees_warning.md";
 
-# Hooks
+# Hook parameters
 
 The [CoW Hooks feature](/cow-protocol/concepts/order-types/cow-hooks) allows users to request the solvers to execute user-defined Ethereum calls (also known as an "inner/internal transaction") before and after the execution of an order in a settlement.
 
 ## Specification
 
-There are two type of hooks available: `pre` and `post`.
-_Pre_ hooks are executed before any order signature is checked (in particular, before any funds are taken from the order owner).
-_Post_ hooks are executed after all orders in a batch are settled (that is, the proceeds of the orders have already been credited to the receiver).
+The two hook lists are `pre` and `post`.
+The competition requires solvers to attempt pre-hooks before pulling the order’s sell funds and post-hooks after paying its proceeds. The reference driver places them in settlement’s pre- and post-interaction phases. Settlement runs the pre-interactions before checking signatures and the post-interactions after paying out the trades. [Hook execution rules](/cow-protocol/reference/core/auctions/competition-rules#off-chain-protocol) · [Settlement execution order](https://github.com/cowprotocol/contracts/blob/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/src/contracts/GPv2Settlement.sol#L121-L143)
 
 Both `pre` and `post` hooks are specified as an array of hooks.
 
@@ -21,7 +22,7 @@ Each hook is described by three parameters:
 
 - `target`: the target address of the Ethereum call.
 
-  Using implementing EIP-2612 approvals as an example, this would be the token contract.
+  For an EIP-2612 permit, this would be the token contract.
 
 - `callData`: the data of the Ethereum call.
 
@@ -32,7 +33,7 @@ Each hook is described by three parameters:
   An order quote uses this value to estimate the total fee needed to execute an order.
   The more gas needed, the higher fee will be needed for the order to be settled.
 
-  If the call requires more gas than specified here, the Ethereum call in the hook will be internally reverting _but the order will be executed regardless_.
+  If the target runs out of its allotted gas, its call fails. Settlement can still succeed if the remaining calls, transfers and order checks succeed.
 
 :::note
 
@@ -46,13 +47,13 @@ On the other hand, **post-hooks are executed on every fill**.
 
 Orders are linked to hooks through the [app data](./app-data).
 
-As long as the full appdata with hook information is included when posting the order to the [orderbook API](../../apis/orderbook), the order will be stored with hook information included and settlements using this order will include its pre and post hooks.
+Submit the full appData JSON with the order, or register it before submitting its digest. The Order Book needs the matching document to make the requested calls available to solvers. [Posting appData](/build/concepts/app-data#keep-the-sign-and-submit-fields-straight)
 
 ## Call context
 
-Hooks are executed through the [HooksTrampoline](../../contracts/periphery/hooks-trampoline).
+The reference driver uses [HooksTrampoline](../../contracts/periphery/hooks-trampoline). Competition rules also allow other implementations that honor the hook.
 
-Anyone can execute calls using the trampoline, so you must not expect a call to the trampoline to be trusted.
+The trampoline accepts `execute` from its configured settlement contract. Inside the target contract, `msg.sender` is the trampoline. Many owners can request a hook, so the target must independently verify any permission it needs from a particular owner. [Trampoline implementation](https://github.com/cowprotocol/hooks-trampoline/blob/102b876e02c47bb6e821470d146ca4648f6592f9/src/HooksTrampoline.sol#L19-L76)
 
 ## Security
 

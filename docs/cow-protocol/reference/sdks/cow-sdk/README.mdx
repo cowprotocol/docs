@@ -1,0 +1,109 @@
+---
+title: TypeScript SDK
+description: Choose the CoW Protocol TypeScript package for your chain and find a runnable example or method reference.
+---
+
+<div style={{overflowWrap: 'anywhere'}}>
+
+## Start with a working example {#getting-started}
+
+- **EVM.** Use `@cowprotocol/sdk-trading` with the [adapter for your wallet library](/reference/sdks/adapters). [TypeScript quickstart](/cow-protocol/integrate/sdk)
+- **Solana.** Use `@cowprotocol/sdk-trading-solana` to build instructions for your Solana wallet or signing flow. [Solana SDK quickstart](/build/solana/quickstart-sdk)
+
+### Pick a deployment {#-supported-networks}
+
+Use [Networks and deployments](/reference/networks-and-deployments) to choose your chain, API environment and contract or program. An SDK chain constant does not establish feature availability on a live deployment.
+
+## Package map {#sdk-components}
+
+Versions below match the locked examples and the associated references. Package names use the `@cowprotocol/` scope.
+
+### EVM trading and authorization {#core}
+
+| Package | Use it to |
+| --- | --- |
+| `sdk-trading@2.8.1` | Review a quote, build a swap or limit order, or hand authorization and posting to the SDK. [Trading SDK](/reference/sdks/trading) |
+| `sdk-order-signing@1.1.25` | Derive an order UID, sign typed data or construct an EVM cancellation with a compatible wallet. [Order signing](/reference/sdks/order-signing) |
+| `sdk-ethers-v5-adapter`, `sdk-ethers-v6-adapter`, `sdk-viem-adapter` | Connect the SDK's EVM provider and signer interface to your wallet stack. [Adapters](/reference/sdks/adapters) |
+| `sdk-contracts-ts@4.0.1` | Use EVM contract primitives such as the settlement domain, order encoding and UID helpers. [Low-level packages](/reference/sdks/low-level) |
+| `sdk-flash-loans@4.1.3` | Review a quoted Aave V3 collateral swap, its aToken approval and the hooks before posting. [Flash Loans SDK](/reference/sdks/flash-loans) · [Upstream package](https://github.com/cowprotocol/cow-sdk/tree/main/packages/flash-loans) |
+| `sdk-subgraph@1.3.2` | Look up indexed EVM totals and volume. The client is deprecated. [Subgraph reference](/reference/sdks/subgraph) · [Raw GraphQL example](/build/more/protocol-data) · [Upstream package](https://github.com/cowprotocol/cow-sdk/tree/main/packages/subgraph) |
+
+### Solana trading
+
+Use `sdk-trading-solana@2.0.0` for quoting, unsigned order instructions, sponsored submission and cancellation. It uses Solana accounts and instructions. Use the [Solana Trading SDK method map](/reference/sdks/solana-trading) to see when the wallet or caller supplies a signature or submits a transaction.
+
+### Shared building blocks
+
+| Package | Use it to |
+| --- | --- |
+| `sdk-order-book@4.6.1` (EVM example), `4.7.0` (Solana example) | Configure an HTTP client for your deployment. Read the [client method map](/reference/sdks/order-book) and the [EVM](/cow-protocol/reference/apis/orderbook#endpoint-reference) or [Solana](/reference/apis/orderbook-solana) wire contract for your chain. |
+| `sdk-app-data@6.1.1` | Build and validate appData. Its hashing helpers use SDK adapter utilities. [appData SDK](/reference/sdks/app-data) |
+| `sdk-config@2.11.2`, `sdk-common@0.14.8` | Select chain and deployment configuration, find EVM ABI fragments and share SDK types. [Low-level packages](/reference/sdks/low-level) |
+
+### Umbrella package and installation {#installation}
+
+<span id="cow-sdk-1" />
+
+The quickstarts use individual packages. The EVM umbrella package `@cowprotocol/cow-sdk@9.3.3` re-exports Trading, Order Signing, Order Book, appData, config, common and contracts helpers. Install an EVM adapter separately. For Solana, install `@cowprotocol/sdk-trading-solana` directly. [Umbrella package declarations](https://unpkg.com/@cowprotocol/cow-sdk@9.3.3/dist/index.d.ts)
+
+### Specialized packages and release notes {#advanced}
+
+For selected SDK and API upgrades, see [Changelog and migrations](/reference/changelog).
+
+| Task | Package or source |
+| --- | --- |
+| Cross-chain swaps | [Bridging SDK 4.5.3](/reference/sdks/bridging) · [Across quote, post and recovery guide](/build/advanced/cross-chain-swaps) |
+| TWAP and conditional orders | [Composable orders SDK 1.8.16](/reference/sdks/composable) · [Programmatic orders](/cow-protocol/concepts/order-types/programmatic-orders) |
+| Account proxy and hooks | [CoW Shed SDK 0.6.9](/reference/sdks/cow-shed) |
+| Version changes | [SDK releases](https://github.com/cowprotocol/cow-sdk/releases) |
+
+## Integration notes
+
+### Swap flow {#basic-use-case}
+
+In EVM `TradingSdk`, use `getQuote` to review the final amounts and conditions. Its posting callback requests authorization and submits the order. Use `getQuoteOnly` when you want to keep those steps in your own flow. On Solana, the quote and order-build methods let you inspect the instructions before signing. [EVM quote methods](/reference/sdks/trading) · [Solana quote methods](/reference/sdks/solana-trading#quote-result)
+
+### Adapters and wallet setup {#adapters}
+
+<span id="available-adapters" />
+<span id="installation-1" />
+<span id="adapter-setup-examples" />
+<span id="ethersv6adapter" />
+<span id="ethersv5adapter" />
+<span id="viemadapter" />
+
+The [adapter reference](/reference/sdks/adapters#choose-the-provider-and-signer-types) lists peer versions and constructor options for ethers v5, ethers v6 and viem. Pass the provider on the selected chain and add a signer for wallet actions. The [React and Node.js examples](#usage-examples) show how each library supplies them.
+
+### v6 to v7 migration {#v6--v7-migration-guide}
+
+The umbrella package moved to explicit ethers or viem adapters in v7. Pass the adapter to the EVM SDK constructor or initialize the shared context for helpers that use it. For browser integrations, update your SDK when the connected account or chain changes. The [published umbrella README](https://unpkg.com/@cowprotocol/cow-sdk@9.3.3/README.md) retains the before/after and wagmi migration examples. [v6 to v7 migration](/reference/changelog#evm-umbrella-v6-to-v7) · [Shared adapter behavior](/reference/sdks/adapters#initialize-the-shared-adapter)
+
+### Developer attribution {#developer-attribution-utm-tracking}
+
+EVM Trading SDK 2.8.1 supplies default UTM metadata when you leave `advancedSettings.appData.metadata.utm` unset. Supply your own `utm` object to replace those fields, including an empty object to omit the defaults. Keep `appCode` as your integration identifier. [appData guide](/build/concepts/app-data) · [Upstream attribution examples](https://unpkg.com/@cowprotocol/cow-sdk@9.3.3/README.md) · [CoW dashboards](https://dune.com/cowprotocol/cowswap)
+
+### Partner API {#partner-api}
+
+Pass `apiKey` to an EVM `OrderBookApi` using the appropriate partner host. A custom base URL receives the key as well. Keep the key server-side and use a trusted host. [Auth and routing](/reference/sdks/order-book) · [Order Book client README](https://github.com/cowprotocol/cow-sdk/tree/main/packages/order-book/README.md#partner-api-authenticated-access)
+
+### Low-level SDK usage {#low-level-sdk-usage-example}
+
+Use the [low-level reference](/reference/sdks/low-level) to find the ABI, configuration and type exports. For a complete manual approval, signing and submission sequence use the [EVM API quickstart](/cow-protocol/integrate/api). The [published umbrella README](https://unpkg.com/@cowprotocol/cow-sdk@9.3.3/README.md) and its [older CodeSandbox demo](https://codesandbox.io/p/devbox/cow-sdk-example-forked-x63k52) retain the earlier online trade example. That demo includes signing and posting.
+
+## Upstream resources {#-related-resources}
+
+<span id="-docs-website" />
+
+[CoW docs](https://docs.cow.fi/) · [Hosted API reference](https://api.cow.fi/docs/) · [CoW Protocol](https://cow.fi/) · [SDK issues](https://github.com/cowprotocol/cow-sdk/issues) · [CoW Discord](https://discord.com/invite/cowprotocol)
+
+### Usage examples {#usage-examples}
+
+After the locked quickstarts, use the [upstream examples directory](https://github.com/cowprotocol/cow-sdk/tree/main/examples) for framework setup. Choose your own chain and environment before running an example.
+
+- React with [viem](https://github.com/cowprotocol/cow-sdk/tree/main/examples/react/viem), [wagmi](https://github.com/cowprotocol/cow-sdk/tree/main/examples/react/wagmi), [ethers v6](https://github.com/cowprotocol/cow-sdk/tree/main/examples/react/ethers6) or [ethers v5](https://github.com/cowprotocol/cow-sdk/tree/main/examples/react/ethers5).
+- Node.js with [viem](https://github.com/cowprotocol/cow-sdk/blob/main/examples/nodejs/viem/src/index.ts), [ethers v6](https://github.com/cowprotocol/cow-sdk/blob/main/examples/nodejs/ethers6/src/index.ts) or [ethers v5](https://github.com/cowprotocol/cow-sdk/blob/main/examples/nodejs/ethers5/src/index.ts).
+
+[Trading README](https://github.com/cowprotocol/cow-sdk/tree/main/packages/trading/README.md) · [Order Signing README](https://github.com/cowprotocol/cow-sdk/tree/main/packages/order-signing/README.md) · [Order Book README](https://github.com/cowprotocol/cow-sdk/tree/main/packages/order-book/README.md) · [appData README](https://github.com/cowprotocol/cow-sdk/tree/main/packages/app-data/README.md)
+
+</div>

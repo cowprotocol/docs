@@ -1,0 +1,178 @@
+---
+title: Configure the widget
+sidebar_position: 4
+description: Configure appearance, token selection, slippage and updates using the pinned Widget example.
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import configSource from '!!raw-loader!@site/static/code-examples/widget/src/config.ts';
+import domSource from '!!raw-loader!@site/static/code-examples/widget/src/dom.ts';
+
+Start with [Embed the widget](/cow-protocol/integrate/widget). This guide reuses the pinned, compiled configuration; the exhaustive parameter/event tables now live in [Widget parameters](/reference/sdks/widget-parameters). It covers the EVM widget path, not every network or capability available elsewhere in CoW Protocol.
+
+## App key
+
+Set a nonempty `appCode` identifying your integration. It is an application identifier included in order metadata, not a secret API credential. The library rejects an empty/whitespace-only value. Also validate your identifier against the current [appData schema](/cow-protocol/reference/core/intents/app-data). Keep it stable across mounts and use a different value for intentional attribution changes.
+
+## Appearance {#custom-theme}
+
+`rootStyle` styles the **host container**; `bodyWrapperStyle` and `cardStyle` configure elements **inside the iframe**. Host CSS cannot style arbitrary cross-origin iframe content. `theme` accepts `"light"`, `"dark"` or a palette. The pinned palette type requires `baseTheme` and all nine color keys; the compiled `appearance` export supplies them. Use `cardStyle.boxShadow` instead of deprecated palette `boxShadow`.
+
+<CodeBlock language="typescript" title="Compiled configuration and optional examples: src/config.ts">{configSource}</CodeBlock>
+
+The minimal embed enables only `params`. Apply an optional export deliberately; for example, set the complete theme to `appearance`, or merge `tokenOptions` into your own current params. The inline configuration above shows the typed objects.
+
+For mobile layouts, use `rootStyle.width: '100%'` with an explicit height and a sensible maximum width. Numeric CSS values are stringified by the DOM library, so use unit-bearing strings such as `'700px'` for dimensional values. Keep scrolling when height is bounded. For content-driven sizing, use `height: 'var(--dynamicHeight)'` and only hide scrollbars when the frame can grow without a constraining max-height. The library updates that CSS variable from iframe height messages.
+
+Deprecated width/height declarations mention 450px/640px, but this release does not assign those dimensions when omitted. Set the box explicitly.
+
+## Tokens and pairs {#custom-tokens}
+
+### Token lists {#tokenlists}
+
+Use `tokenLists` for lists available to both selectors, or `sellTokenLists`/`buyTokenLists` for side-specific lists. The side lists also contribute to the globally enabled list set; they are not independent security boundaries. Provide trusted HTTPS token-list URLs following the [token-list standard](https://tokenlists.org/). A token’s appearance in a list does not establish supported transfer behavior or liquidity.
+
+### Token metadata {#customtokens}
+
+`customTokens` supplies `{ chainId, address, name, symbol, decimals, logoURI? }` metadata. The example uses canonical Ethereum WETH. Verify contract address, chain and decimals. Metadata cannot make an unsupported token tradeable.
+
+### Prioritized tokens {#prioritizedtokens}
+
+Use `prioritizedTokens` to move your own tokens up the "All tokens" list in the token selector without hiding the others. The map is keyed by chain ID, and the selector applies the list for the network it displays, including a bridge destination network.
+
+The list is ordered as follows:
+
+1. The native token
+2. Tokens the wallet holds (a prioritized token with a balance stays in this group)
+3. Prioritized tokens without a balance, in the configured order
+4. All other tokens
+
+Only the order changes: prioritized tokens get no badge or separate section, and search results, "Favorite tokens" and "Recent tokens" are unchanged. Addresses missing from the active token lists are skipped; add them with [`customTokens`](#customtokens). Requires `@cowprotocol/widget-lib` 4.17.0 or later.
+
+```typescript
+import { createCowSwapWidget, type CowSwapWidgetParams } from '@cowprotocol/widget-lib'
+
+const container = document.getElementById('cow-swap')
+if (!container) throw new Error('Missing CoW Swap container')
+
+const params: CowSwapWidgetParams = {
+  appCode: 'your-app',
+  prioritizedTokens: {
+    1: [
+      '0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0', // wstETH
+      '0x5A98FcBEA516Cf06857215779Fd812CA3beF1B32', // LDO
+    ],
+    42161: ['0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f'], // WBTC
+  },
+}
+
+createCowSwapWidget(container, { params })
+```
+
+In the [widget configurator](https://widget.cow.fi), set it under Tokens → "Prioritized tokens", one address per line.
+
+### Selector filters
+
+`sellTokensFilter` and `buyTokensFilter` narrow selector/search results, with optional `tokens`, `excludedTokens`, `onlyWithBalance` and explanatory `notice`. `onlyWithBalance` is ignored without a wallet and for bridge target tokens. These are selection UX controls; they do not grant wallet permissions or prove backend trade eligibility. `disableTokenImport` separately controls user imports.
+
+### Directional blocked pairs {#token-pair-constraints}
+
+**`tokenPairConstraints` forbids the listed sell → buy combinations.** It is not a pair allowlist and does not lock the widget to only those pairs. The contract addresses are matched case-insensitively with their chain IDs; reverse direction needs a separate entry. Both the published type and official frontend validator agree on this behavior.
+
+The compiled example blocks USDC → DAI. It does not block DAI → USDC. To narrow choices, use the side-selector filters and verify all relevant paths in the live UI; do not treat a client setting as an authorization rule.
+
+## Slippage configuration
+
+Values are basis points: 50 bps = 0.5%. `slippage` accepts a `SlippageConfig` directly or through the flexible per-chain/per-trade-type shape. The compiled example’s optional `{ min: 10, max: 100, defaultValue: 50 }` is an application choice, not a release default.
+
+<span id="types" />
+<span id="parameter" />
+<span id="behaviour--validation" />
+<span id="example-json-configurator-ready" />
+
+Use `min >= 0`, `max <= 5000`, `min < max` when both are set, and a `defaultValue` within the bounds. The official frontend validates these settings. Effective slippage limits can vary with auto-slippage, native-token flows and the deployed release. Inspect effective limits for your actual pair and flow. See [the exact types](/reference/sdks/widget-parameters#supporting-types).
+
+## Update configuration {#widget-updating}
+
+The library’s `updateParams(params)` replaces its params with the supplied complete object plus library defaults; it does **not** merge the previous values. Always retain `appCode` and your intended settings. Each supplied nested object replaces its previous configuration.
+
+The pinned library leaves existing inline container styles in place when you omit `rootStyle`. To return sizing to your stylesheet, give the container a CSS height, then pass an empty style object. With the raw Widget handle and the current complete params, call `widget.updateParams({ ...params, rootStyle: {} })`. With the host helper, call `widget.updateParams({ rootStyle: {} })`. Both clear the inline 480 px maximum width and 700 px height from the quickstart. [Pinned style implementation](https://github.com/cowprotocol/cowswap/blob/6c149fdcb76a5e4f89a6068f751b46792a221052/libs/widget-lib/src/applyElementStyles.ts#L7-L13)
+
+The example’s `mountWidget().updateParams(patch)` is a small host helper that merges the current top-level state before calling the published method. It recreates the frame when captured initialization values change. Copy the [host helper](#widget-host-helper) into your application.
+
+Changing `baseUrl`, origin assumptions, `appCode`, sandbox/popup policy or initialization callbacks calls for destruction/recreation. The pinned library captures its frame origin at creation; changing a URL field in an update is not a safe origin switch. `trustedOrigin` is declared in the types but is not used to override that captured origin in this implementation. Keep fixed reviewed origins. The React example uses props for normal updates and a key/remount for provider replacement; keep callbacks/listener lists stable.
+
+## Partner fees {#partner-fee}
+
+Fee calculation, payment terms and limits belong to [Partner fees](/governance/fees/partner-fee). The minimal example intentionally has no `partnerFee`. If you choose to charge one, supply a valid recipient for each relevant chain and explicitly review user-visible amounts and attribution.
+
+<span id="flexible-config" />
+<span id="advanced-configuration" />
+<span id="fee-bps" />
+<span id="recipient" />
+
+The type supports `FlexibleConfig<T>` for `bps` and recipient, including per-chain and per-trade-type values; [the reference](/reference/sdks/widget-parameters#supporting-types) gives the exact shape. An event-driven fee update must handle missing tokens in partial trade-parameter events, retain complete params and avoid update loops. Use a nonzero fee recipient and pass the complete widget params when updating fees.
+
+## Other customization {#customization}
+
+### Sounds
+
+`sounds.postOrder`, `sounds.orderExecuted` and `sounds.orderError` accept a URL, `null` to suppress that sound, or omission to keep the hosted app’s sound. The optional compiled `tokenOptions` disables all three. Browser autoplay rules still apply.
+
+### Images
+
+`images.emptyOrders` accepts a URL or `null`; omission leaves the hosted app’s image. The reference does not promise replacements for arbitrary image keys. Custom logos/images and token lists must be reachable under the deployed app’s network policies. Use a live preview to assess the current UI.
+
+<span id="earlier-entry-points" />
+
+**Earlier entry points**
+
+<span id="install" />
+
+**Install**
+
+Continue to the [complete pinned installation](/cow-protocol/integrate/widget#installation).
+
+<span id="quick-start" />
+
+**Quick start**
+
+Continue to [the runnable DOM quickstart](/cow-protocol/integrate/widget#quick-start-example).
+
+<span id="react" />
+
+**React**
+
+Use the [compiled React 19 variant](/cow-protocol/integrate/widget#react).
+
+<span id="wallet-provider" />
+
+**Wallet provider**
+
+Use [Events and wallet provider](/build/widget/events-and-wallet-provider#existing-wallet-provider) for the exact interface and replacement/cleanup rules.
+
+<span id="configuration" />
+
+**Configuration**
+
+<span id="cowswapwidgetparams" />
+
+The full `CowSwapWidgetParams` table has moved to [Widget parameters](/reference/sdks/widget-parameters#cowswapwidgetparams).
+
+<span id="events-handling" />
+
+**Events handling**
+
+<span id="events-usage-example" />
+
+Event subscriptions and lifecycle examples have moved to [Events and wallet provider](/build/widget/events-and-wallet-provider); the full payload map is in [the reference](/reference/sdks/widget-parameters#events).
+
+<span id="widget-url" />
+
+**Widget URL**
+
+Prefer the package’s generated iframe route and handshake. Its URL serializes only part of the configuration; a hand-written iframe URL does not reproduce listeners, provider RPC, hooks or appData communication. Do not use the old bare swap URL as an equivalent integration.
+
+## Widget host helper
+
+<CodeBlock language="typescript" title="src/dom.ts">{domSource}</CodeBlock>

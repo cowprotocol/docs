@@ -1,11 +1,12 @@
 ---
 sidebar_position: 1
 slug: eth-flow
+description: "See how EthFlow creates orders for native tokens and handles invalidation, refunds and indexing."
 ---
 
 # Eth-flow
 
-As CoW Protocol only [supports `ERC-20 tokens`](../../core/tokens), this means that if a user wants to sell `ETH` on CoW Protocol, they need to:
+For an ordinary EVM order selling ETH, the trader can use the wrapped ERC-20 token. This involves three steps:
 
 1. Convert their `ETH` into `WETH`
 2. Approve the [vault relayer](../core/vault-relayer) for spending their `WETH`
@@ -70,7 +71,7 @@ The user interacts with Eth-flow to deposit `ETH` via `createOrder`. The Eth-flo
 
 The proceeds will go to the user and not to the exchange because we specify the user as the `receiver` in the Eth-flow contract intent.
 
-### User intent / Contract intent
+### User intent / contract intent
 
 Every `ETH` sell intent from a user ("_user intent_") is transformed into a `WETH` sell intent in the Eth-flow contract ("_contract intent_").
 
@@ -113,11 +114,11 @@ Signature verification in a settlement works as follows:
 
 If all verification steps succeed, Eth-flow affirmatively signs the digest with `ERC-1271`.
 
-### Guarantees / Invariants
+### Guarantees / invariants
 
 1. A user can have multiple open intents
 
-## Data Types and Storage
+## Data types and storage
 
 ### `EthFlowOrder.OnchainData`
 
@@ -190,7 +191,7 @@ There is a possibility of a collision in the digest. There could be two differen
 
 :::note
 
-All interactions with the Eth-flow contract require an Ethereum transaction by the user and incur a gas cost in *addition* to the protocol fee.
+An on-chain create or invalidation transaction uses native gas on the selected EVM network. An RPC read can inspect the order state.
 
 :::
 
@@ -207,7 +208,8 @@ function createOrder(EthFlowOrder.Data order) payable;
 Eth-flow performs some checks when the user creates an intent. Failing any of these checks means that the transaction reverts:
 
 1. The amount of `ETH` sent along with the transaction must be exactly what is needed to cover the sell amount plus the fees.
-2. The order must be valid at the time the transaction is mined.
+2. `sellAmount` must be positive and `validTo` must be at or after the block timestamp.
+3. The order hash must be unused. [Creation implementation](https://github.com/cowprotocol/ethflowcontract/blob/main/src/CoWSwapEthFlow.sol#L81-L124)
 
 The intent parameters are used to compute the intent digest according to the [intent mapping](#user-intent--contract-intent). On successful execution of the transaction a new order is added to storage:
 
@@ -234,48 +236,22 @@ An intent's validity and owner are recovered from the [intent mapping](#orders).
 
 Each intent can be invalidated at most once and returns all funds that have not yet been used for trading. After invalidation, the intent is marked as invalid by setting the intent mapping for the intent digest to `invalidated`.
 
-## Automatic Refund Service
+## Automatic refund service
 
-CoW Protocol operates an automatic refund service that monitors expired Eth-flow orders and refunds unmatched ETH back to users. However, this service has specific criteria to ensure it only refunds orders that had reasonable execution parameters.
+<span id="for-integrators"></span>
 
-### Slippage Tolerance Requirements
+The refunder selects expired, unfilled, fill-or-kill orders with a matching sell-amount quote. Its database query checks the order’s limit against the quoted buy amount, its original validity duration and any prior trade, refund or invalidation. Eligibility also depends on which deployments and creation dates the service monitors. [Refunder selection](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/database/src/ethflow_orders.rs#L130-L176)
 
-The automatic refund service will **only refund orders that were created with a minimum slippage tolerance of 2%**. This requirement exists because:
+### Slippage tolerance requirements
 
-- Orders with very low slippage tolerance have a higher probability of expiring without execution
-- The 2% threshold helps distinguish between orders that failed due to market conditions versus those with unrealistic execution parameters
+<span id="default-settings"></span>
+<span id="cow-swap-interface--cow-widget"></span>
 
-#### Automatic Refund Eligibility
+The service compares the actual order and quote amounts. The configurable default minimum price deviation in the reference implementation is 190 basis points (1.9%) and the default minimum validity duration is two minutes. Operators can override both values. A slippage setting in the UI alone cannot establish whether an order will be refunded automatically. [Refunder configuration](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/refunder/src/arguments.rs#L50-L72)
 
-**Automatically refunded:**
-- Eth-flow orders with 2% or higher slippage tolerance
-- Orders that expire without being matched
-- Orders created through CoW Swap interface (uses 2% default)
-- Orders created through CoW Widget (uses 2% default)
+#### Automatic refund eligibility
 
-**Requires manual refund:**
-- Eth-flow orders with less than 2% slippage tolerance
-- Users must use the manual refund tool to recover their ETH
-
-### Default Settings
-
-#### CoW Swap Interface & CoW Widget
-Both the CoW Swap interface and CoW Widget set **2% slippage tolerance as the default** for Eth-flow orders. Users who don't modify this default setting will automatically qualify for the refund service if their orders expire.
-
-#### For Integrators
-If you're integrating CoW Protocol and want your users' Eth-flow orders to be eligible for automatic refunds, ensure that:
-
-- The default slippage tolerance is set to at least 2%
-- Users are informed about the slippage requirements for automatic refunds
-- Consider displaying a warning if users set slippage below 2% that they may need to manually refund expired orders
-
-Integrators can also utilize the manual refund functionality by directing users to the [manual refund tool](https://manual-ethflow-refunder.cowdev.eth.limo/) when needed, or by running their own refund service using the [open-source code](https://github.com/cowprotocol/manual-ethflow-refunder) to automatically refund users' expired orders regardless of slippage tolerance.
-
-:::tip
-
-Do you need to manually recover funds from an Eth-flow intent? Use the [manual refund tool](https://manual-ethflow-refunder.cowdev.eth.limo/). Simply enter the TX hash of the Eth-flow intent creation transaction and the tool will generate a transaction that will invalidate the intent and return the funds to the user. For more details about automatic vs manual refunds, see the Automatic Refund Service section above.
-
-:::
+Check the order’s executions and indexed refund transaction first. If funds remain, the creator may invalidate the order while it is live. After expiry anyone may submit the invalidation, and the contract returns the remaining amount to the creator. The caller pays gas. The [manual refund tool](https://manual-ethflow-refunder.cowdev.eth.limo/) builds the call from the creation transaction. [EthFlow invalidation](https://github.com/cowprotocol/ethflowcontract/blob/main/src/CoWSwapEthFlow.sol#L130-L246)
 
 ## Indexing
 

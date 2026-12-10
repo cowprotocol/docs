@@ -1,4 +1,5 @@
 ---
+description: "Place a TWAP order from a regular EVM wallet or Safe and track or cancel its scheduled parts."
 sidebar_position: 4
 ---
 
@@ -7,24 +8,51 @@ import TokenApprovalWarning from '../../../partials/_token_approvals.mdx'
 
 # TWAP orders
 
-Time-Weighted Average Price (TWAP) orders are an advanced feature of CoW Protocol, ideal for executing large trades with minimal price impact by distributing the order over a specified time.
+Time-weighted average price (TWAP) orders split a sell into parts that become eligible on a schedule. Use the [regular EVM wallet walkthrough](#eoa-twap) or follow the [Safe walkthrough](#placing-a-twap-order).
 
 ## Introduction
 
-TWAP orders allow you to split a large trade into smaller parts, executed at regular intervals.
-This helps in minimizing market impact and in doing so likely achieves a better average price.
+Each part has a sell amount, a minimum buy amount and its own expiry. Parts can remain unfilled or expire. See the [TWAP schedule example](/cow-protocol/concepts/order-types/twap-orders#example-with-a-gap-and-a-missed-part) for a missed window.
 
 ### Benefits
 
-- **Reduce price impact on large orders**: For example, buying `$1M` of ETH over 3 hours in 6 parts; the TWAP will place an order of `$166k` every `30min`, significantly reducing the price impact and allowing the market to recover.
-- **Average buy price over time**: This strategy reduces the risk of buying at a high price by averaging the prices over a selected period.
-- **Ideal for recurring or big trades**: The minimum required order size is `$1k` on Mainnet or `$5` on Gnosis Chain, Arbitrum One and Base.
+- **Spread liquidity needs over time.** A three-hour schedule with six parts makes a new part eligible every 30 minutes.
+- **Set a minimum per part.** Compare the actual average price across the parts that fill after applicable fees. [Price improvement and surplus](/cow-protocol/concepts/benefits/price-improvement)
 
-## Placing a TWAP Order
+## Place a TWAP from a regular EVM wallet {#eoa-twap}
+
+Open [CoW Swap](https://swap.cow.fi/) and connect your regular EVM wallet (an externally owned account, or EOA). Choose **TWAP** in the trading menu if it’s available on your network. [CoW Swap’s EOA launch](https://cow.fi/learn/cow-swap-brings-twap-orders-to-every-evm-wallet) · [Frontend wallet and feature checks](https://github.com/cowprotocol/cowswap/blob/8e40027463827666c6241e5ca406ca8ee7aa31b3/apps/cowswap-frontend/src/modules/twap/hooks/useCreateTwapOrder.tsx#L183-L201)
+
+### Set and review the parts
+
+1. Choose the token to sell, the token to buy and the address that should receive the proceeds. For example, sell **2 WETH** for USDC in **two parts over one hour**. This gives a 30-minute interval and 1 WETH per part. Check the app’s minimum part size and duration for your network.
+2. Set **Price Protection** and review the minimum receive, the per-part amounts, the number of parts and the duration. A receive estimate can change. The reviewed minimum and amounts apply to the schedule. Confirm the displayed amounts after rounding. [Review fields](https://github.com/cowprotocol/cowswap/blob/faf2d60455493e5678e544dfca6ada6652d98656/apps/cowswap-frontend/src/modules/twap/containers/TwapConfirmModal/TwapConfirmModal.container.tsx#L86-L120) · [Size and timing checks](https://github.com/cowprotocol/cowswap/blob/faf2d60455493e5678e544dfca6ada6652d98656/apps/cowswap-frontend/src/modules/twap/const.ts#L73-L89)
+3. Click **Review TWAP order**, then **Place TWAP order**. The wallet asks for the actions needed for this schedule. [TWAP form action](https://github.com/cowprotocol/cowswap/blob/faf2d60455493e5678e544dfca6ada6652d98656/apps/cowswap-frontend/src/modules/twap/containers/ActionButtons/index.tsx#L64-L76)
+
+### Confirm wallet requests and activation
+
+| What you may see | What you authorize |
+| --- | --- |
+| A token permit | A wallet signature granting the **ComposableCowPoller** spending permission for the sell token. The setup transaction applies the permit. Check the amount in the wallet, since some token permits grant unlimited allowance. |
+| Token approval | If a permit is unavailable and allowance is insufficient, the EOA submits an ERC-20 approval to the **ComposableCowPoller**. Some tokens need a zero reset first. These transactions cost native gas. The approval step is skipped if the Poller allowance already covers the order. |
+| **Sign TWAP** | The EOA sends a setup transaction and pays native gas. It creates or uses the wallet’s advanced-order account proxy, registers funding and the TWAP rule, and sets the proxy’s allowance to the **Vault Relayer** if needed. |
+
+The proxy owns the order. The Poller normally moves each part’s sell amount from the EOA to the proxy as a settlement pre-hook. The Vault Relayer can then debit the proxy. Keep enough sell-token balance and Poller allowance for the remaining parts. The wallet does not sign each part separately. [Permit and approval sequence](https://github.com/cowprotocol/cowswap/blob/faf2d60455493e5678e544dfca6ada6652d98656/apps/cowswap-frontend/src/modules/twap/utils/buildEoaTwapSigningStepPlan.ts#L29-L55) · [Wallet allowance](https://github.com/cowprotocol/cowswap/blob/8e40027463827666c6241e5ca406ca8ee7aa31b3/apps/cowswap-frontend/src/modules/twap/services/twap/eoa/ensureEoaTwapSpenderAllowance.ts#L189-L222) · [Funding and setup transaction](https://github.com/cowprotocol/cowswap/blob/8e40027463827666c6241e5ca406ca8ee7aa31b3/apps/cowswap-frontend/src/modules/twap/services/twap/eoa/placeEoaTwapOrder.ts#L289-L386)
+
+The schedule starts at the setup block’s timestamp. The pinned frontend uses the whole interval as each part’s trading window. Wait for the receipt and **Your TWAP is active**, then choose **View in Orders**. A successful setup records the schedule. Check separately whether a part was posted and filled. [Start and window fields](https://github.com/cowprotocol/cowswap/blob/faf2d60455493e5678e544dfca6ada6652d98656/apps/cowswap-frontend/src/modules/twap/hooks/useTwapOrder.ts#L25-L39) · [Activation and order view](https://github.com/cowprotocol/cowswap/blob/faf2d60455493e5678e544dfca6ada6652d98656/apps/cowswap-frontend/src/modules/twap/containers/EoaTwapSigningPendingContent/EoaTwapSuccessContent.pure.tsx#L20-L38) · [Setup receipt and indexing](https://github.com/cowprotocol/cowswap/blob/8e40027463827666c6241e5ca406ca8ee7aa31b3/apps/cowswap-frontend/src/modules/twap/services/twap/eoa/placeEoaTwapOrder.ts#L391-L432)
+
+### Track, cancel or replace the schedule {#manage-eoa-twap}
+
+- **Track each fill.** The pinned EOA TWAP flow uses the **production Order Book and settlement** for the selected chain, including when the app uses staging. Use the production Vault Relayer when checking the proxy allowance. Expand the parent TWAP in **Orders**. A scheduled placeholder can appear before that part has reached the Order Book. For a posted part, open its receipt and match its UID to the trades and the confirmed settlement transaction. A part that expires unfilled stays unsold. [Pinned production routing](https://github.com/cowprotocol/cowswap/blob/8e40027463827666c6241e5ca406ca8ee7aa31b3/apps/cowswap-frontend/src/modules/twap/services/twap/eoa/placeEoaTwapOrder.ts#L279-L295) · [Indexed and scheduled parts](https://github.com/cowprotocol/cowswap/blob/faf2d60455493e5678e544dfca6ada6652d98656/apps/cowswap-frontend/src/modules/twap/hooks/useEoaTwapPartOrders.ts#L148-L175) · [Verify settlement by UID](/build/guides/track-an-order#find-executions-and-confirm-settlement)
+- **Cancel from the parent row** to stop the schedule. Choose **Cancel order** in its three-dot menu and confirm the on-chain transaction in the same EOA. It removes the rule through the proxy and can invalidate the current posted part. If a posted earlier part offers the action, cancelling it invalidates that part’s UID. The last part uses the schedule cancellation path. Scheduled placeholders have no part cancellation action. Confirm the receipt and reconcile racing fills. [Parent and part actions](https://github.com/cowprotocol/cowswap/blob/faf2d60455493e5678e544dfca6ada6652d98656/apps/cowswap-frontend/src/common/hooks/useCancelOrder/useGetOnChainCancellation.ts#L41-L51) · [Placeholder menu guard](https://github.com/cowprotocol/cowswap/blob/faf2d60455493e5678e544dfca6ada6652d98656/apps/cowswap-frontend/src/modules/ordersTable/hooks/useOrderActions.ts#L49-L56) · [Cancellation calls](https://github.com/cowprotocol/cowswap/blob/faf2d60455493e5678e544dfca6ada6652d98656/apps/cowswap-frontend/src/modules/twap/services/cancelTwapOrderTxs.ts#L20-L50) · [EOA wallet transaction](https://github.com/cowprotocol/cowswap/blob/8e40027463827666c6241e5ca406ca8ee7aa31b3/apps/cowswap-frontend/src/modules/twap/services/twap/eoa/cancelEoaTwapOrder.ts#L36-L72)
+- **Change terms by replacing the schedule.** The pinned UI’s edit menu is for eligible limit orders. For a TWAP, confirm the old cancellation and reconcile what filled before submitting a fresh schedule for the intended remainder. The cancellation leaves token allowances in place. Check other schedules using them before revoking an allowance. [Order edit menu guard](https://github.com/cowprotocol/cowswap/blob/faf2d60455493e5678e544dfca6ada6652d98656/apps/cowswap-frontend/src/modules/ordersTable/containers/OrdersReceiptModal/OrdersReceiptModal.hooks.ts#L51-L67) · [Poller authorization check](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCowPoller.sol#L440-L475)
+- **Recover a pending or missing order.** Keep the original wallet address, network, setup or cancellation transaction hash, and the schedule or part identifier if shown. Reopen Orders with that wallet and network. Check the transaction receipt and wait for indexing if it succeeded. Wait for a pending transaction to resolve before submitting a replacement. If a separate approval succeeded before setup failed, check the allowance before approving again. [Schedule lookup after setup](https://github.com/cowprotocol/cowswap/blob/faf2d60455493e5678e544dfca6ada6652d98656/apps/cowswap-frontend/src/modules/twap/utils/waitForTwapEventId.ts#L7-L32) · [Recover an uncertain submission](/reference/errors#uncertain-submission)
+
+## Place a TWAP from a Safe {#placing-a-twap-order}
 
 ### Connect your Safe wallet
 
-_CoW Swap_ TWAP requires a [Safe](https://safe.global) wallet.
+For this workflow, connect your [Safe](https://safe.global) on a network where CoW Swap offers TWAP for it. Screens and availability can vary with network and wallet.
 
 * 🆕 If you don't have one, you can [create a Safe](https://app.safe.global/welcome) wallet
 * 🔌 With your Safe wallet, open [CoW Swap (Safe App)](https://app.safe.global/share/safe-app?appUrl=https%3A%2F%2Fswap.cow.fi&chain=eth)
@@ -45,43 +73,36 @@ This is a _critical_ step where you'll define how your order will be executed ov
 
 <Image img={require('/img/cowswap/TWAP_params.png')} alt="Order parameters" style={{ maxWidth: '470px' }} />
 
-1. **Price Protection**: This is a measure to prevent your order from being executed at a price that's too far from the market price when the order was placed. Set the percentage of price protection to define the acceptable price range for your trades. For instance, a 10% price protection means that your order will not execute if the price moves unfavorably by more than 10% from the price at the time the order was made.
+1. **Price Protection** sets the minimum buy amount from the price information shown when you prepare the order. Review the resulting limit for each part. The contract uses that fixed amount throughout the schedule.
+2. **Number of Parts** splits the sell amount across the schedule. For example, splitting 2 WETH into two parts schedules 1 WETH per part. Use the app's per-part minimum for the selected network. [CoW Swap threshold configuration](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/apps/cowswap-frontend/src/modules/twap/const.ts#L60-L68)
+3. **Total Duration** sets the length of the schedule. Parts become eligible at regular intervals.
+4. **Part Duration** is the interval shown by the app. For a one-hour schedule with two parts, a new part begins every 30 minutes. The pinned Safe flow uses the whole interval as each part's trading window.
+5. **Sell per Part** is the fixed amount of sell token used for one fill.
+6. **Buy per Part** is the minimum buy-token amount for one part of that sell. Check the per-part amounts and the resulting total after base-unit rounding. [Pinned order fields and start configuration](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/apps/cowswap-frontend/src/modules/twap/hooks/useTwapOrder.ts#L25-L39) · [Per-part conversion](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/apps/cowswap-frontend/src/modules/twap/utils/twapOrderToStruct.ts#L7-L22)
 
-2. **Number of Parts**: Decide how many discrete parts you want to divide your order into. This choice will determine the granularity of your TWAP strategy. For example, if you choose to split your order into 2 parts and you are selling a total of 2 WETH, each part will involve selling 1 WETH. The parts have a minimum size of `$5k` on Mainnet or `$5` on Gnosis Chain because each part will need to be executed on-chain, meaning there's a cost associated with each execution.
+### Unsupported wallet? Upgrade the Safe fallback handler {#unsupported-wallet-upgrade-safe-fallback-handler}
 
-3. **Total Duration**: Choose the total time frame over which your order should be executed. The TWAP strategy will distribute your trades evenly across this duration. Select from predefined durations like 1 hour, or set a custom duration based on your trading strategy.
-
-4. **Part Duration** _(read-only)_: View the duration of each individual part of your order. It is calculated automatically as the total duration divided by the number of parts. For instance, if your total duration is 1 hour and you have 2 parts, each part will have a duration of 30 minutes.
-
-5. **Sell per Part** _(read-only)_: After setting the number of parts and the total duration, the interface will display the sell amount for each part. Ensure this aligns with your trade expectations.
-
-6. **Buy per Part** _(read-only)_: Similarly, for a buy TWAP order, this will indicate how much of the token you are looking to purchase in each part of the order.
-
-Carefully review and adjust your order parameters to align with market conditions, anticipated movements, and your trading objectives, as they are crucial in dictating the execution and efficacy of your TWAP strategy. Once you have tailored these details to your satisfaction, you can move on to the next step to finalize and place your order.
-
-### Unsupported wallet? Upgrade Safe Fallback Handler
-
-If your wallet is _unsupported_, upgrade to a Safe with the special fallback handler required for TWAP orders. [Learn all about the new Safe fallback handler](https://blog.cow.fi/all-you-need-to-know-about-cow-swaps-new-safe-fallback-handler-8ef0439925d1) and its relevance to Safe in this [overview](https://help.safe.global/en/articles/40838-what-is-a-fallback-handler-and-how-does-it-relate-to-safe). Naturally, the upgrade process has undergone [extensive auditing](https://github.com/cowprotocol/composable-cow/tree/ab3addad9bc05acdbf5fb040eb5c336209b58e31/audits) for increased peace of mind.
+If the app offers fallback handler setup for your Safe, review the handler address and the ComposableCoW verifier for the selected settlement domain. These calls change how the Safe validates signatures and require the Safe’s approval threshold. A Safe with the compatible configuration can use that existing setup. [Safe fallback handler overview](https://help.safe.global/en/articles/40838-what-is-a-fallback-handler-and-how-does-it-relate-to-safe) · [Pinned setup calls](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/apps/cowswap-frontend/src/modules/twap/services/extensibleFallbackSetupTxs.ts#L11-L45)
 
 <Image img={require('/img/cowswap/TWAP_unsupported.png')} alt="Unsupported wallet" style={{ maxWidth: '440px' }} />
 
 ### Review and confirm
 
-Check all the details of your order, including price protection and limit price. Once you have reviewed the details, sign the transaction in your Safe interface.
+Review the sell token, receiver, per-part size and minimum, and schedule. If the Safe needs an ERC-20 allowance, confirm the spender is the **Vault Relayer** for that settlement. Review and authorize the Safe transaction. [Pinned Safe transaction builder](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/apps/cowswap-frontend/src/modules/twap/services/twap/safe/placeSafeTwapOrder.ts#L36-L81) · [EVM spender lookup](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/libs/balances-and-allowances/src/hooks/useTradeSpenderAddress.ts#L13-L29)
 
-<TokenApprovalWarning spender="TWAPContract" />
+<TokenApprovalWarning spender="Vault Relayer" />
 
-Be careful when signing an order. All of the associated parameters are final and cannot be changed once the order is signed and submitted to the API. If you make a mistake, you will need to cancel the order and create a new one. You can do this in the orders overview.
+The Safe transaction registers the schedule on-chain and starts it at the registration block’s timestamp in this flow. To change an existing registration, cancel it and check for fills before creating the replacement. [Pinned registration call](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/apps/cowswap-frontend/src/modules/twap/services/getTwapCreateCalldata.ts#L13-L27)
 
 <Image img={require('/img/cowswap/TWAP_review.png')} alt="Review order" style={{ maxWidth: '470px' }} />
 
 ### Finalization and monitoring
 
-Once you've signed the order, the process of finalizing and monitoring your TWAP order begins. This is a multi-step process that ensures your order is securely processed and activated.
+Track the Safe proposal, the confirmed registration and each part’s execution separately.
 
 <Image img={require('/img/cowswap/TWAP_orderSubmitted.png')} alt="Order submitted successfully" style={{ maxWidth: '470px' }} />
 
-The "Order submitted successfully" screen indicates that your order has been initially accepted.
+The "Order submitted successfully" screen can indicate that the Safe proposal was submitted. Check the on-chain registration receipt after the Safe executes it.
 <br />
 
 <Image img={require('/img/cowswap/TWAP_orderSigning.png')} alt="Order in signing state" />
@@ -89,22 +110,24 @@ The "Order submitted successfully" screen indicates that your order has been ini
 The "Order in signing state" screen shows that your order may require additional signatures from your Safe. Ensure all necessary parties sign to proceed.
 <br />
 
-After all signatures are collected and the transaction is submitted on-chain, your order becomes 'active'. The "Orders overview" allows you to monitor its current status and see the full list of active orders.
+After the confirmed registration, a relay can post each eligible part to the Order Book. Expand the schedule in "Orders overview" to inspect individual parts. A part can have an accepted Order Book UID and still have zero fills. [Relay and monitor conditional orders](/build/advanced/programmatic-orders/relay-and-monitor)
 <br />
 
 <Image img={require('/img/cowswap/TWAP_ordersOverview.png')} alt="Orders overview" />
 Each TWAP can be expanded to show the individual parts.
 
 <Image img={require('/img/cowswap/TWAP_orderMenu.png')} alt="Order menu" />
-The three-dot menu for the parent TWAP shows the actions available that affects all parts of a TWAP.
+The three-dot menu for the parent TWAP shows the actions available that affect all parts of a TWAP.
 
 <Image img={require('/img/cowswap/TWAP_partMenu.png')} alt="Order part menu" style={{ maxWidth: '470px' }} />
-Each individual TWAP part also have a three-dot menu with actions pertaining to that individual order.
+Each part also has a menu for that individual order.
 
 <Image img={require('/img/cowswap/TWAP_orderReceipt.png')} alt="Order receipt"  style={{ maxWidth: '470px' }}/>
-Finally, the "Order receipt" provides a detailed confirmation of your active TWAP order, complete with execution details and transaction details.
+For fill evidence, match the part’s UID to its trades and the confirmed settlement transaction. The Safe registration transaction records the schedule even when no parts fill. [Track an order and verify settlement](/build/guides/track-an-order#find-executions-and-confirm-settlement)
 
 ## Cancelling a TWAP order
+
+This section follows a Safe schedule. For a regular EVM wallet, use [Track, cancel or replace the schedule](#manage-eoa-twap).
 
 Canceling a TWAP order involves a few simple steps. Begin by locating your active TWAP order in the "Your Orders" section to manage it.
 
@@ -116,10 +139,10 @@ Here in the order overview, find the order you intend to cancel. Click the three
 
 A confirmation window will appear, summarizing the order you are about to cancel, including the swap details and the transaction type. This is your opportunity to review and ensure that you are canceling the correct order.
 
-When you confirm the cancellation by clicking "Request cancellation," a new transaction will be created in your Safe. This transaction is not final until all required parties (Safe owners) provide their signature.
+"Request cancellation" creates a Safe proposal. Meet the Safe’s approval threshold, then confirm the cancellation executed successfully on-chain. Check that the schedule authorization is cleared and reconcile any racing fills. [TWAP removal](/cow-protocol/reference/contracts/programmatic/twap#methodology)
 
-Once all signatures are collected, the transaction to cancel the order will be executed. It's vital to coordinate with all signers to complete this promptly, especially if the order needs to be canceled quickly due to changing market conditions or other strategic considerations. After the cancellation transaction is fully signed and submitted, the order will be removed from your active orders list and considered canceled.
+For programmatic access to the parent and its part UIDs, see [Read TWAP history](/reference/sdks/composable#read-twap-history).
 
 ## Conclusion
 
-TWAP orders are a strategic approach for large trades, reducing price impact and securing better average prices. Try it out and let us know your experience at [info@cow.fi](mailto:info@cow.fi)!
+Review the executed parts, the net amounts received and any sell amount left over from missed windows.

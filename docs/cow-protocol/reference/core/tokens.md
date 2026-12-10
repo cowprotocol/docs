@@ -1,49 +1,32 @@
+---
+description: "Check EVM token pricing and transfer requirements, Solana mint compatibility, and how to make a new ERC-20 tradable."
+---
+
 # Supported tokens
 
-CoW Protocol supports `ERC-20` tokens. However, not all `ERC-20` token contracts are created equal, despite the idea of a standard interface. Some contracts introduce issues, such as fee on transfer or lockup periods, which make them unsuitable.
+An ordinary EVM sell order uses an [ERC-20](https://eips.ethereum.org/EIPS/eip-20) token. To sell the chain’s native currency, use the [native-token flow](/build/guides/native-tokens). A token implementing the ERC-20 interface can still have transfer restrictions or charge a transfer fee that prevents settlement.
 
 ## Requirements
 
-For a token to be considered tradeable on CoW Protocol, it **MUST**:
-
-- Be [`ERC-20`](https://eips.ethereum.org/EIPS/eip-20) compliant
-- Have a valid price provided by a _price estimator_ for an order worth **0.1 ETH** of the token (For Ethereum mainnet and Arbitrum One)
-- Have a valid price provided by a _price estimator_ for an order worth **1 xDAI** of the token (For Gnosis)
-- The most reliable way to meet the above requirements is to bootstrap a direct liquidity pool with the appropriate native token for the chain(e.g., a WETH<>TOKEN pool on Univ2 for Ethereum mainnet) with at least the minimum liquidity required to support price estimation as described above
-- Not be on the bad token list
-
-:::note
-
-In addition to the above requirements, a price estimator must also be able to provide a valid price estimate from `sellToken` to `buyToken`, depending on the kind (`sell` / `buy`) of the order.
-
-:::
-
-Any token that does not meet these requirements will result in a `NoLiquidity` error when attempting to retrieve a quote or place an order.
+For a quote, the service needs usable token prices and a route for the requested pair, side and amount. The size used for native-price estimation is a deployment setting. Liquidity visible to a solver and the actual transfer behavior both matter. A pool or token-list entry alone cannot establish whether the order will fill.
 
 ### Price estimators
 
-Price estimators are a subset of solvers that are used to determine the value of a token and are able to quote trades. 
-These services themselves may have dependencies / limitations. 
-The best way to ensure a token is tradeable is to bootstrap a Uni v2 (or some other well-known AMM) pool with the token, as these should get indexed by most price estimators.
-Some of the AMMs that are automatically indexed are UniswapV2, Honeyswap, SushiSwap, BalancerV2 (different weighted and stable pool versions), Baoswap, Swapr, UniswapV3.
+Request a quote on the intended deployment with the actual token addresses and base-unit amounts. `404 NoLiquidity` means the service could not price that request. For ordinary orders, an unavailable quote can still allow admission as an out-of-market order. Admission and execution are separate. [Quote errors](/reference/errors#quote-errors) · [Order admission when a quote is unavailable](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/shared/src/order_validation.rs#L1069-L1105)
 
 ### Bad token list
 
-There is an explicit bad token list, containing tokens that have been identified as incompatible with CoW Protocol due to edge cases or other issues.
-One such example is tokens that take a fee on transfer.
-The bad token list is not exhaustive and is supplemented by automated bad token detection, which may be flaky, (e.g. if a token exhibits rounding issues on transfers) depending on certain conditions.
-In any case, if a token is on the bad token list, it will result in an `UnsupportedToken` error when attempting to retrieve a quote or place an order.
+The service also checks token compatibility. An explicit rejection of a token can produce `400 UnsupportedToken`. Read the error type and reason before changing the route or trade size. [Token validation](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/shared/src/order_validation.rs#L806-L824)
 
 ## Solana tokens
 
-CoW Swap does not support all tokens on Solana.
-Some tokens use [Token-2022](https://spl.solana.com/token-2022) extensions, such as transfer fees, which do not operate optimally with CoW Protocol.
+The Solana Order Book accepts classic SPL Token and compatible Token-2022 mints. Sponsored creation returns `400 UnsupportedToken` for a mint that fails the settlement compatibility check, including a Token-2022 mint that charges a transfer fee or has a charging fee scheduled. A configured transfer hook, a paused or non-transferable mint, or a default-frozen account state can also make the mint unsupported. Quotes run the mint check when sponsoring is configured and the lookup succeeds. Read the error description for the affected mint and reason. [Quote mint check](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/src/infra/api/routes/quote/mod.rs#L780-L806) [Mint validation](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/src/infra/api/routes/mint.rs#L14-L40) · [Token compatibility rules](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-token/src/lib.rs#L82-L141)
 
 ## New `ERC-20` tokens
 
-Have you created a new `ERC-20` and want to make it seemlessly tradeable on CoW Protocol?
+Have you created a new `ERC-20` and want to make it seamlessly tradeable on CoW Protocol?
 
-- Bootstrap a Uni v2 (or some other well-known AMM) pool with the token (and it's minimum viable liquidity)
+- Bootstrap a Uni v2 (or some other well-known AMM) pool with the token (and its minimum viable liquidity)
 - Reach out to solvers to let them know about the best liquidity source and how they can integrate it
 - Fill out the [Add Token](https://github.com/cowprotocol/token-lists/issues/new?assignees=&labels=addToken&projects=&template=addTokenForm.yml&title=%5BAddToken%5D+%60SYMBOL%60+on+%60NETWORK%60) form if you want to express your desire to have the token added to CoW Swap's token list
 

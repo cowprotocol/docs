@@ -1,0 +1,188 @@
+---
+title: Trade from a Safe
+description: Hand off one ERC-20 trade from a Safe App using threshold transaction approval and CoW pre-signing.
+---
+
+Build one ERC-20 sell trade into an **existing browser Safe App** using on-chain pre-signing. The Safe owns the assets and order; its owners approve a Safe transaction that authorizes the exact CoW order UID. This path uses the Safe’s ordinary transaction execution and does not require installing a signature handler.
+
+**Trading as a treasury rather than building an integration?** Open the [CoW Swap Safe app](https://app.safe.global/share/safe-app?appUrl=https%3A%2F%2Fswap.cow.fi&chain=eth) from Safe and use its trading interface. The steps below are for an integrator implementing the handoff, not instructions for reproducing that hosted UI.
+
+## Scope and setup {#this-page-will-cover}
+
+Use Safe 1.4.1 on **Sepolia (11155111), staging**, with 0.12 test WETH and
+the Safe itself as receiver. The example selects a fill-or-kill sell with
+0.5% slippage and one-hour validity.
+
+Install with Node.js 22 or later. Copy Steps 1–5 into one module in your
+existing Safe App and replace the RPC URL. Add disabled `type="button"`
+controls with IDs `approve`, `quote`, `post`, `authorize` and `track`.
+Show the logged terms and identifiers alongside the controls. Each write
+starts with a separate button click. [Safe App shell and manifest](/cow-protocol/tutorials/swap-in-safe-app)
+
+```sh
+npm install --save-exact @safe-global/safe-apps-sdk@9.1.0 \
+  @cowprotocol/sdk-order-book@4.6.1 @cowprotocol/sdk-config@2.11.2 \
+  @cowprotocol/contracts@1.8.0 ethers@5.4.0
+```
+
+## 1. Establish the Safe and spending permission
+
+Use a read-only Sepolia RPC and verify the Safe’s on-chain version, owners
+and threshold against the app context. Check both token decimals (18), the
+Safe’s balance and existing allowance before proposing exact approval to the
+Vault Relayer. [Approvals and balances](/build/concepts/approvals)
+
+```typescript
+import SafeAppsSDK from '@safe-global/safe-apps-sdk'
+import { Contract, providers, utils } from 'ethers'
+import { computeOrderUid, domain, type Order } from '@cowprotocol/contracts'
+import {
+  COW_PROTOCOL_SETTLEMENT_CONTRACT_ADDRESS_STAGING as settlements,
+  COW_PROTOCOL_VAULT_RELAYER_ADDRESS_STAGING as relayers,
+} from '@cowprotocol/sdk-config'
+import {
+  OrderBookApi, OrderQuoteSideKindSell, PriceQuality, SigningScheme,
+  getQuoteAmountsAndCosts,
+} from '@cowprotocol/sdk-order-book'
+const next = (id: string) => new Promise<void>(resolve => {
+  const button = document.querySelector<HTMLButtonElement>('#' + id)!
+  button.disabled = false
+  button.onclick = () => { button.disabled = true; resolve() }
+})
+const sdk = new SafeAppsSDK({
+  allowedDomains: [/^https:\/\/app\.safe\.global$/],
+})
+const rpc = new providers.JsonRpcProvider('https://YOUR_SEPOLIA_RPC')
+const { safeAddress: owner, chainId, isReadOnly } = await sdk.safe.getInfo()
+if (isReadOnly || chainId !== 11155111 ||
+    (await rpc.getNetwork()).chainId !== chainId) throw Error('Use Sepolia.')
+const sellToken = '0xfff9976782d46cc05630d1f6ebab18b2324d6b14'
+const buyToken = '0x0625afb445c3b6b7b929342a04a22599fd5dbb59'
+const settlement = settlements[chainId], relayer = relayers[chainId]
+const budget = '120000000000000000'
+const token = new Contract(sellToken, [
+  'function allowance(address,address) view returns (uint256)',
+  'function approve(address,uint256) returns (bool)',
+], rpc)
+if ((await token.allowance(owner, relayer)).lt(budget)) {
+  await next('approve')
+  const data = token.interface.encodeFunctionData('approve', [relayer, budget])
+  const txs = [{ to: sellToken, value: '0', data }]
+  console.log(await sdk.txs.send({ txs }))
+}
+```
+
+Approval must execute through the Safe under its owner threshold. Wait for
+successful inner execution and read the resulting allowance before quoting.
+The returned `safeTxHash` identifies a proposal, and an outer success receipt
+can still contain `ExecutionFailure`. [Safe authorization](/build/concepts/signing#presign)
+
+## 2. Quote for the Safe and freeze the order
+
+Review the total debit, minimum output, receiver, expiry and appData.
+Check the verified quote’s token pair, receiver and appData document or hash
+against the request. The signed `feeAmount` is zero because fees are included
+in the terms. The sample adds no partner fee or hooks. Save the full payload
+and UID before posting. The first 32 bytes of the UID hold the digest. [Order schema and UID](/reference/order-model/order-schema)
+
+```typescript
+await next('quote')
+const book = new OrderBookApi({ chainId, env: 'staging' })
+const appData = JSON.stringify({ appCode: 'cow-docs-safe', version: '1.3.0',
+  metadata: { orderClass: { orderClass: 'market' },
+    quote: { slippageBips: 50 } } })
+const appDataHash = utils.id(appData)
+const { quote, id: quoteId, verified, expiration, protocolFeeBps } =
+  await book.getQuote({
+    from: owner, receiver: owner, sellToken, buyToken, validFor: 3600,
+    kind: OrderQuoteSideKindSell.SELL, sellAmountBeforeFee: budget,
+    signingScheme: SigningScheme.PRESIGN, priceQuality: PriceQuality.VERIFIED,
+    appData, appDataHash,
+  })
+if (!verified) throw Error('Use a verified quote.')
+const { amountsToSign: amounts } = getQuoteAmountsAndCosts({
+  orderParams: quote, slippagePercentBps: 50, partnerFeeBps: 0,
+  protocolFeeBps: Number(protocolFeeBps ?? 0),
+})
+const order = { ...quote, receiver: owner, appData: appDataHash,
+  sellAmount: String(amounts.sellAmount), buyAmount: String(amounts.buyAmount),
+  feeAmount: '0', partiallyFillable: false }
+const uid = computeOrderUid(domain(chainId, settlement),
+  order as unknown as Order, owner)
+const body = { ...order, from: owner, appData, appDataHash, quoteId,
+  signingScheme: 'presign', signature: '0x' }
+console.log({ uid, body, expiration, quote })
+```
+
+## 3. Post the pending order while the quote is fresh
+
+Post before collecting Safe signatures. The accepted order waits for
+authorization of its exact UID. Save the attempt before POST. If the outcome
+is unclear or the UID differs, reconcile that UID with bounded reads before
+resubmitting or authorizing. Leave terminal orders closed. [Submission recovery](/reference/errors#uncertain-submission)
+
+```typescript
+await next('post')
+if (!(Date.now() < Date.parse(expiration))) throw Error('Quote expired.')
+const api = 'https://barn.api.cow.fi/sepolia/api/v1'
+const response = await fetch(api + '/orders', {
+  method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000),
+  headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+})
+if (!response.ok) throw Error('Look up the saved UID.')
+console.log({ acceptedUid: await response.json() })
+```
+
+## 4. Request the Safe’s authorization transaction
+
+Confirm the accepted UID and the active Safe before proposing. Review the
+destination, calldata, nonce, expiry and fixed minimum. Only the owner
+embedded in the UID can call `setPreSignature`. Give owners time to act
+and stop if less than two minutes remain. Quote expiry does not shorten an
+accepted order’s signed validity.
+
+```typescript
+await next('authorize')
+const abi = new utils.Interface(['function setPreSignature(bytes,bool)'])
+const data = abi.encodeFunctionData('setPreSignature', [uid, true])
+console.log(await sdk.txs.send({ txs: [{ to: settlement, value: '0', data }] }))
+```
+
+Have one operator prepare the order and all owners approve the same Safe
+proposal. Use `sdk.txs.getBySafeTxHash` for gateway details and reconcile a
+lost proposal response against the queue before proposing again. Keep the
+threshold, guards and nonce policy in effect.
+
+## 5. Confirm authorization, then track settlement
+
+Confirm successful Safe execution, check `preSignature(uid)` against
+`keccak256("GPv2Signing.Scheme.PreSign")` at a two-block read, and compare its
+timestamp with `validTo`. Check fill state, allowance and balance before
+treating the order as open. [Settlement checks](/build/guides/track-an-order)
+
+```typescript
+await next('track')
+console.log(await book.getOrder(uid))
+```
+
+Record the proposal hash, execution transaction, UID and settlement
+transaction separately. Reconcile trades against a successful settlement
+receipt and the Safe’s debits and proceeds under your finality policy.
+
+## When ERC-1271 is an alternative
+
+ERC-1271 applies when the Safe’s configured handler and wallet workflow validate the **exact CoW digest**. In Safe 1.4.1’s CompatibilityFallbackHandler, the digest is wrapped in Safe message validation; an on-chain approved message can use empty signature bytes only when the matching approved state exists. This is a **message approval**, distinct from token approval or CoW `setPreSignature`.
+
+Safe Apps SDK `signTypedMessage` returns a transaction or message identifier, not automatically ready-to-submit CoW signature bytes. Complete the wallet’s required message authorization and verify `isValidSignature(orderDigest, signature) == 0x1626ba7e` with the intended handler/caller context before posting `eip1271`, `from: Safe`, and those signature bytes. Do not substitute an EOA signature and change `from` to the Safe. The main path above avoids handler-specific signing; see [Signing and wallet types](/build/concepts/signing#erc-1271) and the [formal reference](/cow-protocol/reference/core/signing-schemes#erc-1271).
+
+## Stop or cancel a Safe order
+
+Before authorization executes, owners can decline the queued Safe proposal. After authorization, the Safe can execute `setPreSignature(uid, false)` to withdraw this pre-sign permission, or `invalidateOrder(uid)` to invalidate that UID through settlement fill state. Both calls must originate from the Safe under its transaction policy. Re-enabling pre-sign does not reset fill accounting.
+
+Reconcile any fill that wins the race before cancellation confirms; cancellation does not undo transfers. An API cancellation/status alone does not revoke on-chain authorization, and an owner’s EOA cancellation signature is not a cancellation by the Safe. Do not assume the ECDSA API cancellation endpoints accept ERC-1271/pre-sign orders. Use the [settlement invalidation reference](/cow-protocol/reference/contracts/core/settlement#invalidateorder), then check [tracking evidence](/build/guides/track-an-order). Retain the old UID when considering a replacement: two authorized orders can coexist.
+
+## Check before launch
+
+On a local chain, test Safe threshold execution, a failed inner call, a lost submission response and the exact owner/pre-sign marker. Check live Safe execution and settlement separately.
+
+For your target configuration, record successful approval and authorization, proposal/transaction identifiers, order acceptance, a verified fill and cancellation recovery before increasing use. Review Safe version/owners/threshold, guards, chain/environment, relayer/settlement addresses and the time needed for owner consent. The shared [Test and go live](/build/ship/test-and-go-live) guide supplies general launch checks; its EOA private-key commands are not this Safe workflow.

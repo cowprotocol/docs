@@ -1,0 +1,45 @@
+---
+title: CoW Shed
+description: Derive an EVM account proxy, encode owner calls and distinguish hook authorization from sending a transaction.
+---
+
+<span id="this-page-will-cover" />
+
+A CoW Shed is an owner-specific EVM account proxy. Contracts it calls normally see the proxy as the caller. For example, [a bridge post-hook](/build/advanced/cross-chain-swaps) can deposit tokens that settlement paid to the proxy. Check which address holds the funds and which contract has spending permission before [preparing a call](/build/advanced/choose-a-mechanism#hooks).
+
+## Derive the proxy and encode a call {#build-a-proxy-call}
+
+Install the versions below and run the JavaScript with Node.js in a `.cjs` file. This example uses the default factory configuration for **CoW Shed contract version 2.1.0**. Applications can select a different factory, implementation or proxy creation code. Match the configuration used by your integration. [SDK configuration](https://github.com/cowprotocol/cow-sdk/blob/b2941128be5cb59d875dc0a139486f2e36eb24ee/packages/cow-shed/src/CowShedSdk.ts#L90-L112) · [CREATE2 derivation](https://github.com/cowprotocol/cow-sdk/blob/b2941128be5cb59d875dc0a139486f2e36eb24ee/packages/cow-shed/src/contracts/CoWShedHooks.ts#L66-L80)
+
+```sh
+npm install --save-exact \
+  @cowprotocol/sdk-cow-shed@0.6.9 @cowprotocol/sdk-ethers-v6-adapter@0.4.24 \
+  ethers@6.15.0
+```
+
+```js
+const { CowShedSdk, COW_SHED_2_1_0_VERSION } = require('@cowprotocol/sdk-cow-shed')
+const { EthersV6Adapter } = require('@cowprotocol/sdk-ethers-v6-adapter')
+
+const adapter = new EthersV6Adapter({ provider: 'http://127.0.0.1:8545' })
+const shed = new CowShedSdk(adapter, undefined, COW_SHED_2_1_0_VERSION)
+const owner = '0x0000000000000000000000000000000000000003'
+const proxy = shed.getCowShedAccount(1, owner)
+const calls = [{
+  target: '0x0000000000000000000000000000000000000002',
+  callData: '0x', value: 0n, isDelegateCall: false, allowFailure: false,
+}]
+const tx = shed.encodeExecuteOwnHooks({ chainId: 1, calls })
+console.log(proxy, tx.to, tx.data.slice(0, 10), tx.value)
+```
+
+`proxy` is the predicted address for this owner and configuration. To establish that the proxy is deployed, check its code on the selected chain. The encoded transaction targets the **factory**, and its calldata starts with `0x4937b62b` for `executeOwnHooks`. The example only encodes a zero-value call to an illustrative address. Both derivation and encoding work offline. [Encoded transaction fields](https://github.com/cowprotocol/cow-sdk/blob/b2941128be5cb59d875dc0a139486f2e36eb24ee/packages/cow-shed/src/CowShedSdk.ts#L103-L119)
+
+## Choose how the owner authorizes the calls {#authorize-calls}
+
+| Method | Authorization and handoff |
+| --- | --- |
+| `encodeExecuteOwnHooks({ chainId, calls, value })` | Returns `{ to, data, value }`. The owner reviews and sends the transaction to the factory, which acts for its caller. Sending these bytes from another wallet selects that caller’s proxy. |
+| `await signCalls({ chainId, calls, signer, nonce, deadline })` | Requests the owner’s signature over the calls, nonce and deadline. The signing domain identifies the chain and proxy. The method returns `{ cowShedAccount, signedMulticall, gasLimit }`. A caller can then submit the signed factory call, for example as a settlement hook. |
+
+Review each call’s target, calldata, native value, `isDelegateCall` and `allowFailure`. Set a fresh nonce and a deadline appropriate for the authorization. By default `signCalls` uses EIP-712, checks whether the owner has code, and estimates gas unless given a gas limit. Keep wallet authorization, transaction submission and a successful hook outcome as separate checkpoints. A failed hook target can coexist with a completed swap. [Signing and gas estimation](https://github.com/cowprotocol/cow-sdk/blob/b2941128be5cb59d875dc0a139486f2e36eb24ee/packages/cow-shed/src/CowShedSdk.ts#L121-L175) · [Signature validation and domain](https://github.com/cowprotocol/cow-sdk/blob/b2941128be5cb59d875dc0a139486f2e36eb24ee/packages/cow-shed/src/contracts/CoWShedHooks.ts#L97-L196)

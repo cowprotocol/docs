@@ -1,0 +1,73 @@
+---
+title: "Solana trading"
+description: "Look up Solana Trading SDK 2.0.0 methods, return types and caller responsibilities."
+---
+
+<span id="this-page-will-cover" />
+
+This reference uses `@cowprotocol/sdk-trading-solana@2.0.0`. The examples use `@cowprotocol/sdk-order-book@4.7.0`, `@cowprotocol/sdk-config@2.11.2`, `@solana/web3.js@1.98.4` and `@solana/spl-token@0.4.14`. Set `env` explicitly and keep the SDK and any injected `OrderBookApi` on the [same Solana deployment](/reference/networks-and-deployments#solana-mainnet-beta).
+
+Use the [Order Book client reference](./order-book.mdx#quote-and-submit) for the HTTP methods behind quotes, sponsored submissions and reads. Check their wire fields in the [Solana Order Book API](../apis/orderbook-solana.mdx).
+
+Sources: [2.0.0 release](https://www.npmjs.com/package/@cowprotocol/sdk-trading-solana/v/2.0.0) · [Published declarations](https://unpkg.com/@cowprotocol/sdk-trading-solana@2.0.0/dist/index.d.ts)
+
+## Methods on `SolanaTradingSdk` {#sdk-methods}
+
+| Method | Return | Inputs and behavior in 2.0.0 |
+| --- | --- | --- |
+| `new SolanaTradingSdk(options?)` | `SolanaTradingSdk` | `SolanaTradingSdkOptions` accepts `env` and an `orderBookApi` override for quote and sponsored submission configuration, including authenticated or custom endpoints. |
+| `getQuote(params, advancedSettings?)` | `Promise<SolanaQuoteAndPost>` | `SolanaQuoteParameters` takes owner, optional receiver, both mint addresses, decimals and token program IDs, `appCode`, `kind` and `amount: bigint`. A sell fixes the gross sell amount and a buy fixes the buy amount. `slippageBps`, `priceQuality`, `validForSeconds` and `partiallyFillable` are optional. The default lifetime is 30 minutes and partial fills default to false. |
+| `buildLimitOrder(params)` | `Promise<SolanaSwapOrder>` | `SolanaLimitOrderParams` takes both mint and token program IDs, explicit `sellAmount`, `buyAmount`, `kind`, `validTo` in Unix seconds, `partiallyFillable` and 32 `appData` bytes. Optional `receiverAddress` defaults to the owner. `params.env` can override the constructor. Builds owner-funded creation at those terms, without a quote or metadata registration. |
+| `approveCowProtocol(params)` | `TransactionInstruction` | Pass the owner, actual sell mint, `sellTokenProgramId` and `approveAmount: bigint`. Builds an SPL approval on the derived ATA for the versioned settlement state PDA. Review the existing delegate and allowance before using it. |
+| `cancelOrder(params)` | `TransactionInstruction` | Pass `ownerAddress` and the canonical `orderPda` for an existing order. To also handle a pending creation, pass its exact `intent`. `createdByAddress` defaults to the owner and must authorize rent when `intent` is supplied. The instruction can create the missing PDA already cancelled. |
+| `cancelOrders(paramsList)` | `TransactionInstruction[]` | Takes `CancelOrderParams[]` and builds one instruction per PDA. Put them in one transaction for atomic cancellation and check transaction limits. |
+
+[SDK quickstart](/build/solana/quickstart-sdk) · [Quoted and limit orders](/build/solana/guides/place-orders) · [Approvals](/build/solana/concepts/approvals) · [Cancellation and rent](/build/solana/guides/cancel)
+
+## Values and methods returned by `getQuote` {#quote-result}
+
+- `quoteResults` contains the raw `quoteResponse`, `amountsAndCosts` and `suggestedSlippageBps`. Use `afterPartnerFees` for the estimate and `amountsToSign` for the protected amounts. The suggestion is separate from your supplied `slippageBps`. [Quote display and rounding](/build/solana/concepts/quotes)
+- `solanaQuote` contains the proposed `intent`, `intentBytes`, raw `uid`, `orderPda`, `programId` and optional `env`, `funder` and `costs`. Review the *built* intent before authorizing a transaction.
+
+| Method on `SolanaQuoteAndPost` | Return | What to check |
+| --- | --- | --- |
+| `buildOrder(advancedSettings?, options?)` | `Promise<SolanaSwapOrder>` | Builds the instruction unsigned, owner-funded by default. `options.sponsor` sets both fee and order-rent payer for a supported sponsored flow. |
+| `postSwapOrderFromQuote(signAndSend, advancedSettings?, signingStepManager?)` | `Promise<SolanaOrderPostingResult>` | Calls your `signAndSend(instruction)` callback, which returns `{ signature }`. The returned posting result includes `orderId` and the transaction signature. This path uses owner funding. |
+| `postSponsoredOrder(partiallySignedTx, receiver?)` | `Promise<UID>` | Sends the base64 owner-signed bundle to the Order Book. The fee-payer signature slot stays empty for the funder. The helper includes the quote ID when available. Pass the receiver wallet as required for a different receiver. The UID can arrive while creation is still pending. |
+
+The quoted build applies `advancedSettings.quoteRequest.receiver`, `.validTo` and `advancedSettings.appData` when supplied. Those changes can alter the intent bytes, UID and PDA. `SolanaSwapOrder` gives the final `instruction`, `intent`, `feePayer`, `uid` bytes, `orderId` hex string, `orderPda` and optional `appDataInfo`. The SDK returns quoted appData for the caller to register. A caller-priced build takes raw bytes, so keep the document and digest separately. [Intent and metadata](/build/solana/concepts/intent-model) · [Sponsored submission and recovery](/build/solana/concepts/sponsored-orders)
+
+## Native assets and token programs {#native-assets-and-token-programs}
+
+Both quote and limit inputs require program IDs for each side. Choose the program that owns each mint, including Token-2022 where applicable. Verify the mint's extensions and account readiness for the intended route. The native marker is `SOL_NATIVE_CURRENCY_ADDRESS` from the config package. A native sell becomes WSOL in the built intent, so prepare its WSOL ATA and pass the actual WSOL mint to `approveCowProtocol`. A native buy keeps the marker and uses the receiver wallet as the payout address. Supply `TOKEN_PROGRAM_ID` in the required buy program field for that native buy. [Native SOL and Token-2022 preparation](/build/solana/guides/place-orders#prepare-the-assets)
+
+## Helpers for inspecting a build {#inspection-helpers}
+
+| Helper | Return and use |
+| --- | --- |
+| `getSolanaQuoteAmountsAndCosts(params)` | `QuoteAmountsAndCosts`. Pass the Solana `quoteResponse`, `slippagePercentBps` and optional `partnerFeeBps`. For a displayed estimate use the post-cost stage. |
+| `buildSolanaAppData(params, advancedParams?)` | `Promise<SolanaAppDataInfo>` with `doc`, `fullAppData`, `appDataKeccak256` and `appDataBytes`. Use `appDataBytes` for a caller-priced order and register the exact document string yourself. |
+| `encodeOrderIntent(intent)` / `hashOrderIntent(encoded)` | `Uint8Array` for the 213 intent bytes and `Promise<Uint8Array>` for the SHA-256 digest. |
+| `toOrderId(uid)` / `findOrderPda(programId, uid, env?)` | A `0x`-prefixed hex string and a `[PublicKey, number]` address/bump pair. Pass the original program and environment when deriving the PDA. |
+
+This snippet takes the final unsigned build and independently recomputes the identifiers for a review record. Pass the environment used to build the order.
+
+```ts
+import {
+  encodeOrderIntent,
+  findOrderPda,
+  hashOrderIntent,
+  toOrderId,
+} from '@cowprotocol/sdk-trading-solana'
+import type { SolanaSwapOrder } from '@cowprotocol/sdk-trading-solana'
+
+export async function inspectOrder(order: SolanaSwapOrder, env: 'staging' | 'prod') {
+  const uid = await hashOrderIntent(encodeOrderIntent(order.intent))
+  const [pda] = findOrderPda(order.instruction.programId, uid, env)
+  return {
+    orderId: toOrderId(uid),
+    orderPda: pda.toBase58(),
+    feePayer: order.feePayer.toBase58()
+  }
+}
+```

@@ -1,72 +1,95 @@
 ---
 sidebar_position: 2
+description: "Run a solver engine locally, exercise its driver handoff and connect it to shadow Autopilot."
+title: "Run a solver locally"
 ---
 
-# Locally testing a solver with the CoW Protocol orderflow
+Use a CoW services checkout at revision `5d1c273871c06999e5f0118d0326299c8d91cdd8` and its Rust toolchain. Run the commands below from the services repository root. Start with the engine, then add the driver and shadow Autopilot when you want to exercise their HTTP handoff. [Pinned services tree](https://github.com/cowprotocol/services/tree/5d1c273871c06999e5f0118d0326299c8d91cdd8)
 
-CoW Protocol infrastructure is a lot of services running together in herd harmony, which is a bit intimidating at the beginning. Before proceeding, it would be advisable to read the architectural overview to get a better understanding of how CoW Protocol works and its entities.
+## Replay one auction against the engine
 
-In order to test a solver against CoW Protocol's orderflow, one needs to locally run the following components
+The reference baseline engine listens on loopback. In one terminal run:
 
-- autopilot, which will be configured to point, for example, to the production orderbook and to send the auctions to a local driver.
-- driver, which will receive auctions from the autopilot and forward them to the solver engine
-- the solver engine that is meant to be tested, run as a local http server able to receive `/solve` requests from the driver and respond to them.
-
-:::caution
-
-It is assumed you have rust setup correctly with `rustup`.
-
-:::
-
-The repository where all the backend services can be found is this one: [https://github.com/cowprotocol/services](https://github.com/cowprotocol/services). Here are the main instructions to run the autopilot and the driver.
-
-For the autopilot, we run
-
-```
-    cargo run --bin autopilot -- --native-price-estimators "baseline|http://driver/baseline" --skip-event-sync true --node-url $NODE_URL --shadow https://api.cow.fi/mainnet --drivers "mysolver1|http://localhost:11088/mysolver1"
+```sh
+cargo run -p solvers -- --addr 127.0.0.1:7872 baseline \
+  --config crates/solvers/config/example.baseline.toml
 ```
 
-where one needs to set the NODE_URL appropriately (e.g., a free Infura endpoint).
+Copy the complete [worked auction](/cow-protocol/reference/core/auctions/schema#worked-auction) into `auction.json`. In a second terminal, post it directly to the engine as the driver would:
 
-:::caution
-
-CoW Protocol services infrastructure can be very heavy on RPC resource consumption. Be careful if using with post-paid plans, it's recommended to keep a close eye on RPC resource consumption.
-
-:::
-
-For the driver, we run
-
-```
-    cargo run -p driver -- --config driver.config.toml --ethrpc $NODE_URL
+```sh
+curl --fail-with-body --silent --show-error \
+  -H 'Content-Type: application/json' --data-binary @auction.json \
+  http://127.0.0.1:7872/solve
 ```
 
-where one needs to configure driver.config.toml to point to their solver engine. A sample such file can be found [here](https://github.com/cowprotocol/services/blob/main/crates/driver/example.toml).
+Compare the response with the [expected solution](/cow-protocol/reference/core/auctions/schema#solutions-output). The baseline uses the supplied pool and returns candidate `0` with one fulfillment and one liquidity interaction. When testing your own engine, another valid route or `{"solutions":[]}` is possible. The [upstream test](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/solvers/src/tests/cases/direct_swap.rs) exercises this request against the baseline HTTP handler.
 
-Once the above are set up and running, one can then start testing their solver engine against one of the following orderbooks:
+## Exercise the driver handoff with a local fixture
 
-| Orderbook URL                              | Network      | Environment |
-| ------------------------------------------ | ------------ | ----------- |
-| <https://barn.api.cow.fi/mainnet/api>      | Mainnet      | Staging     |
-| <https://api.cow.fi/mainnet/api>           | Mainnet      | Production  |
-| <https://barn.api.cow.fi/xdai/api>         | Gnosis Chain | Staging     |
-| <https://api.cow.fi/xdai/api>              | Gnosis Chain | Production  |
-| <https://barn.api.cow.fi/arbitrum_one/api> | Arbitrum One | Staging     |
-| <https://api.cow.fi/arbitrum_one/api>      | Arbitrum One | Production  |
-| <https://barn.api.cow.fi/base/api>         | Base         | Staging     |
-| <https://api.cow.fi/base/api>              | Base         | Production  |
-| <https://barn.api.cow.fi/avalanche/api>    | Avalanche    | Staging     |
-| <https://api.cow.fi/avalanche/api>         | Avalanche    | Production  |
-| <https://barn.api.cow.fi/polygon/api>      | Polygon      | Staging     |
-| <https://api.cow.fi/polygon/api>           | Polygon      | Production  |
-| <https://barn.api.cow.fi/bnb/api>          | BNB          | Staging     |
-| <https://api.cow.fi/bnb/api>               | BNB          | Production  |
-| <https://barn.api.cow.fi/linea/api>        | Linea        | Staging     |
-| <https://api.cow.fi/linea/api>             | Linea        | Production  |
-| <https://barn.api.cow.fi/plasma/api>       | Plasma       | Staging     |
-| <https://api.cow.fi/plasma/api>            | Plasma       | Production  |
-| <https://barn.api.cow.fi/ink/api>          | Ink          | Staging     |
-| <https://api.cow.fi/ink/api>               | Ink          | Production  |
-| <https://barn.api.cow.fi/robinhood/api>    | Robinhood    | Staging     |
-| <https://api.cow.fi/robinhood/api>         | Robinhood    | Production  |
-| <https://barn.api.cow.fi/sepolia/api>      | Sepolia      | Staging     |
-| <https://api.cow.fi/sepolia/api>           | Sepolia      | Production  |
+With Foundry’s `anvil` on your path, the pinned driver test creates a local chain and order, starts a driver and a fixture solver, asks the driver to solve, and requests calldata for the selected candidate. Run the ignored test by its exact name and check that **one** test passed. [Driver fixture](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/tests/cases/multiple_solutions.rs#L19-L34)
+
+```sh
+cargo test -p driver --lib tests::cases::multiple_solutions::valid -- --ignored --exact
+```
+
+## Connect your engine to shadow Autopilot
+
+For a replay through all three services, use a **nonempty recorded current-auction response** from `GET /api/v1/auction` and a matching local EVM RPC with settlement contracts, token state and advancing blocks. This example assumes an Ethereum mainnet fork reporting chain ID 1 at `http://127.0.0.1:8545`. Select a recording whose orders are still valid at the fork’s time. Autopilot reads the Order Book snapshot and sends the auction to the driver. The driver applies balances, enriches the auction and posts the engine-format request to `/solve`. The JSON from the first exercise belongs at this last boundary. [Shadow run loop](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/autopilot/src/shadow.rs#L77-L128)
+
+Place the recorded response at `replay/mainnet/api/v1/auction` and serve it locally from a separate terminal:
+
+```sh
+python3 -m http.server 9000 --bind 127.0.0.1 --directory replay
+```
+
+Save this as `driver.toml`. The example uses an address-only account for dry-run simulation. For representative simulations, use an authorized solver address on the fork and match it in both TOML files. The engine base below matches the first exercise. Configure liquidity sources for your engine if it needs the driver to supply pools. [Dry-run account](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/infra/config/file/mod.rs#L439-L449) · [Driver configuration](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/example.toml)
+
+```toml
+chain-id = 1
+tx-gas-limit = "45000000"
+
+[[solver]]
+name = "mysolver"
+endpoint = "http://127.0.0.1:7872"
+account = "0x1111111111111111111111111111111111111111"
+relative-slippage = "0.001"
+
+[submission.public-mempool]
+urls = ["http://127.0.0.1:8545"]
+```
+
+Start the driver in its own terminal:
+
+```sh
+cargo run -p driver -- --addr 127.0.0.1:11088 --ethrpc http://127.0.0.1:8545 --config driver.toml
+```
+
+Save this as `autopilot.toml`. The named driver URL ends in `/mysolver`. The shadow source ends in the chain namespace, so the pinned client reads `http://127.0.0.1:9000/mainnet/api/v1/auction`. The last three TOML sections are required by the configuration parser, including in shadow mode. [Minimal configuration](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/configs/src/autopilot/mod.rs#L512-L527) · [Shadow client](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/autopilot/src/infra/shadow/orderbook/mod.rs#L19-L27)
+
+```toml
+shadow = "http://127.0.0.1:9000/mainnet"
+node-url = "http://127.0.0.1:8545"
+chain-id = 1
+
+[[drivers]]
+name = "mysolver"
+url = "http://127.0.0.1:11088/mysolver"
+address = "0x1111111111111111111111111111111111111111"
+
+[fee-policies]
+
+[native-price-estimation]
+estimators = [[{ type = "CoinGecko" }]]
+
+[order-quoting]
+price-estimation-drivers = []
+```
+
+```sh
+cargo run --bin autopilot -- --config autopilot.toml
+```
+
+On a new block, check the replay server for the auction GET, the driver for `POST /mysolver/solve`, and your engine for `POST /solve` with the auction ID. An unchanged auction ID or block is skipped on subsequent reads. If no engine request arrives, check for an empty snapshot or orders filtered by the driver. A candidate still needs valid chain state and successful simulation to appear as a scored bid. Shadow Autopilot only logs the competition outcome.
+
+For hosted order flow, arrange access to the permissioned current-auction endpoint with onboarding. Use the operator’s agreed network and environment base, for example `https://api.cow.fi/mainnet` for Ethereum production. The client appends `api/v1/auction`. [Deployment bases](/reference/networks-and-deployments) · [Access requirement](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L345-L363) · [Shadow onboarding](/cow-protocol/tutorials/solvers/onboard#3-joining-the-shadow-test-competition)

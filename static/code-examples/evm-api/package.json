@@ -1,0 +1,12 @@
+{
+  "name": "cow-evm-api-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test snippets.test.mjs cancel-snippets.test.mjs"
+  },
+  "dependencies": {
+    "ethers": "6.15.0"
+  },
+  "engines": { "node": ">=22" }
+}

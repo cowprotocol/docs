@@ -11,16 +11,30 @@ A link opens a form. It does not sign or place an order.
 
 ## More link examples {#examples}
 
-- [`https://swap.cow.fi`](https://swap.cow.fi) - CoW Swap main page (`swap` is default page)
-- [`https://swap.cow.fi/#/swap`](https://swap.cow.fi/#/swap) - `swap` page
-- [`https://swap.cow.fi/#/limit`](https://swap.cow.fi/#/limit) - `limit` orders page
-- [`https://swap.cow.fi/#/100/swap`](https://swap.cow.fi/#/100/swap) - `swap` page on Gnosis chain network
-- [`https://swap.cow.fi/#/100/limit/WXDAI/COW`](https://swap.cow.fi/#/100/limit/WXDAI/COW) - Create a `limit` order to sell `WXDAI` for `COW`
-- [`https://swap.cow.fi/#/1/swap/WETH/COW?sellAmount=100`](https://swap.cow.fi/#/1/swap/WETH/COW?sellAmount=100) - Swap `100 WETH` for `COW`
-- [`https://swap.cow.fi/#/1/swap/WETH/COW?buyAmount=10000&recipient=vitalik.eth`](https://swap.cow.fi/#/1/swap/WETH/COW?buyAmount=10000&recipient=vitalik.eth) - Buy on `swap` sending the outcome to a custom recipient (can be either address or ens)
-- [`https://swap.cow.fi/#/100/limit/WETH/WXDAI?sellAmount=2&buyAmount=6000`](https://swap.cow.fi/#/100/limit/WETH/WXDAI?sellAmount=2&buyAmount=6000) - Create a limit order to sell `2 WETH` for `6000 WXDAI`
+Each example opens CoW Swap at `https://swap.cow.fi`. To adapt a link, edit the path shown below.
 
-## Query Parameters
+<div className="cow-deep-link-examples">
+
+- [Open CoW Swap (swap by default)](https://swap.cow.fi)<br />
+  `/`
+- [Open the swap form](https://swap.cow.fi/#/swap)<br />
+  `/#/swap`
+- [Open the limit order form](https://swap.cow.fi/#/limit)<br />
+  `/#/limit`
+- [Open the swap form on Gnosis Chain](https://swap.cow.fi/#/100/swap)<br />
+  `/#/100/swap`
+- [Sell WXDAI for COW with a limit order on Gnosis Chain](https://swap.cow.fi/#/100/limit/WXDAI/COW)<br />
+  `/#/100/limit/WXDAI/COW`
+- [Swap 100 WETH for COW](https://swap.cow.fi/#/1/swap/WETH/COW?sellAmount=100)<br />
+  `/#/1/swap/WETH/COW?sellAmount=100`
+- [Buy 10,000 COW for a custom recipient (address or ENS name)](https://swap.cow.fi/#/1/swap/WETH/COW?buyAmount=10000&recipient=vitalik.eth)<br />
+  `/#/1/swap/WETH/COW?buyAmount=10000&recipient=vitalik.eth`
+- [Sell 2 WETH for 6,000 WXDAI with a limit order](https://swap.cow.fi/#/100/limit/WETH/WXDAI?sellAmount=2&buyAmount=6000)<br />
+  `/#/100/limit/WETH/WXDAI?sellAmount=2&buyAmount=6000`
+
+</div>
+
+## Query parameters
 
 The default page is `swap`. The `swap` and `limit` pages accept amount and recipient parameters.
 Limit-order links also use `orderKind` to distinguish exact-sell and exact-buy orders.
@@ -53,25 +67,25 @@ For a complete limit-order request, supply the chain, token pair, both amounts, 
 
 | **Parameter**              | **Type**                    | **Default**                                                               | **Description**                                                             |
 | -------------------------- | --------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `chainId`                  | Integer                     | `1` - Ethereum Mainnet                                                    | [Supported blockchains](/cow-protocol/reference/contracts/core#deployments) |
+| `chainId`                  | Integer                     | App-selected network                                                      | Specify the chain ID to make the link explicit. [EVM networks](/reference/networks-and-deployments#evm-order-books) |
 | `sellTokenSymbolOrAddress` | Token `symbol` or `address` | Wrapped native token symbol for the current network (for Mainnet: `WETH`) | Sell token `symbol` or `address`                                            |
-| `buyTokenSymbolOrAddress`  | Token `symbol` or `address` |                                                                           | Buy token `symbol` or `address`                                             |
-| `recipient`                | `address`                   | `undefined`                                                               | Recipient address or ENS name. URL-encode the value.                        |
+| `buyTokenSymbolOrAddress`  | Token `symbol` or `address` | Chain default (USDC where configured) | Buy token `symbol` or `address`                                             |
+| `recipient`                | Address or ENS name         | Connected account when omitted                                            | Recipient address or ENS name. URL-encode the value.                        |
 | `sellAmount`               | Integer or Float            | `undefined`                                                               | Sell-token amount in human units                                            |
 | `buyAmount`                | Integer or Float            | `undefined`                                                               | Buy-token amount in human units                                             |
 | `orderKind`                | `sell` or `buy`             | `sell` when both amounts are supplied                                     | For limit orders: fixes the sell amount or buy amount, respectively.        |
 
 :::caution
 
-Only one of `sellAmount` or `buyAmount` can be set for the `swap` page. If both are set, only `sellAmount` will be used.
+Set one amount on a market swap link. Use `sellAmount` to fix the input or `buyAmount` to fix the output. A limit-order link can supply both amounts to set a price. [Frontend URL handling](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/apps/cowswap-frontend/src/modules/trade/hooks/useSetupTradeAmountsFromUrl.ts)
 
 :::
 
 :::note Wrapped native token
 
-Each chain has a native token and it's wrapped version. Native tokens are needed to pay any applicable transaction fees.
+Each chain has a native token and its wrapped version. Native tokens are needed to pay any applicable transaction fees.
 
-Native and wrapped tokens per chain:
+Examples of native and wrapped tokens on EVM networks. Check current trading support in [Networks and deployments](/reference/networks-and-deployments).
 
 - Ethereum Mainnet: [`WETH`](https://etherscan.io/address/0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2) - wrapped `ETH`
 - Gnosis chain: [`WXDAI`](https://gnosisscan.io/address/0xe91D153E0b41518A2Ce8Dd3D7944Fa863463a97d) - wrapped `XDAI`
@@ -80,7 +94,6 @@ Native and wrapped tokens per chain:
 - Avalanche: [`WAVAX`](https://snowscan.xyz/address/0xb31f66aa3c1e785363f0875a1b74e27b85fd66c7) - wrapped `AVAX`
 - Polygon: [`WPOL`](https://polygonscan.com/address/0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270) - wrapped `POL`
 - BNB: [`WBNB`](https://bscscan.com/address/0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c) - wrapped `BNB`
-- Linea: [`WETH`](https://lineascan.build/token/0xe5D7C2a44FfDDf6b295A15c148167daaAf5Cf34f) - wrapped `ETH`
 - Plasma: [`WXPL`](https://plasmascan.to/token/0x6100E367285b01F48D07953803A2d8dCA5D19873) - wrapped `XPL`
 - Ink: [`WETH`](https://explorer.inkonchain.com/token/0x4200000000000000000000000000000000000006) - wrapped `ETH`
 - Robinhood: [`WETH`](https://robin.etherscan.io/token/0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73) - wrapped `ETH`

@@ -1,11 +1,12 @@
 ---
 id: competition-rules
 sidebar_position: 2
+description: "Look up how the settlement contract, off-chain protocol and governance enforce solver competition rules."
 ---
 
 # Solver competition rules
 
-All solvers participating in the solver competition must abide by certain rules. In this section, we outline all these rules. They naturally split into three classes:
+The rules fall into three classes:
 
 1. Those enforced explicitly by the [smart contract](#smart-contract)
 2. Those enforced by the [off-chain protocol](#off-chain-protocol) infrastructure
@@ -25,9 +26,9 @@ All solvers participating in the solver competition must abide by certain rules.
   - respects Uniform Directional Clearing Prices (UDCP): all orders trading the same tokens in the same direction must receive the same price (with an exception for orders containing hooks to account for the cost of gas). Importantly, each solution must respect UDCP, but there is no obligation to respect UDCP across solutions, even if submitted by the same solver.
 
 - Winner selection: The set of winning solutions (and corresponding winning solvers) is chosen using a _Fair Combinatorial Auction_ (see [CIP-67](https://snapshot.box/#/s:cow.eth/proposal/0xf9ecb08c4738f04c4525373d6b78085d16635f86adacd1b8ea77b2c176c99d32)) from all valid solutions. Each solution corresponds to a bid in the auction.
-  - The protocol first considers bids containing only orders on the same _directed token pair_, i.e., on the same token pair and in the same direction, and computes the best bid on each directed token pair, where the best bid is the one generating the highest score. The collection of these best bids is the reference outcome for each directed token pair, representing the best possible execution against outside liquidity.
-  - The protocol then uses the reference outcome to filter out _unfair_ bids from the remaining batched bids (batched because, by definition, they contain orders on multiple directed token pairs). A batched bid is filtered out whenever it generates lower score for a given directed token pair than the reference outcome.
-  - In the final step, the protocol considers all the batched bids that survived the filtering and the best bids on individual directed token pairs. It computes the collection of winning bids, under the constraint that all orders on the same directed token pair must be part of the same winning bid.
+  - The protocol first considers bids containing only orders on the same _directed token pair_, i.e., on the same token pair and in the same direction, and computes the best bid on each directed token pair, where the best bid is the one generating the highest score. The collection of these best bids is the reference outcome for each directed token pair, establishing the best score actually submitted in a single-direction bid for each pair.
+  - The protocol then uses the reference outcome to filter out _unfair_ bids from the remaining batched bids (batched because, by definition, they contain orders on multiple directed token pairs). A batched bid is filtered out when its score on any represented direction is below the available reference score for that direction.
+  - In the final step, the protocol considers all the batched bids that survived the filtering and the best bids on individual directed token pairs. It walks the remaining bids in descending score order. A bid can win if none of its score-contributing directed pairs is already covered by a winner and the configured winner limit has yet to be reached. JIT liquidity orders that do not contribute to score do not reserve a directed pair. EVM Autopilot shuffles eligible bids before sorting to break score ties randomly. [Bid collection and tie-breaking](https://github.com/cowprotocol/services/blob/a43632e1551cd53767703e62285b6ca9f235fdae/crates/autopilot/src/run_loop.rs#L672-L720) · [Winner selection](https://github.com/cowprotocol/services/blob/a43632e1551cd53767703e62285b6ca9f235fdae/crates/winner-selection/src/arbitrator.rs#L178-L222)
   Winning solvers are rewarded according to a second-price auction mechanism; for more information see the [rewards section](rewards).
 
 - Valid settlements: A settlement executed on-chain is _valid_ if:
@@ -51,12 +52,16 @@ All solvers participating in the solver competition must abide by certain rules.
   - Solvers are supposed to store _protocol and partner fees_ in the settlement contract.
   - Solvers are allowed to store funds to cover _network fees_ in the contract.
   - Solvers are allowed to use funds in the settlement contract to offset price variations on liquidity sources, also referred to as _slippage_.
-  - Solvers are allowed to use funds in the settlement contract for executing trades, also referred to as _internalizations_, if the token which accumulates in the contract is among marked as `"trusted": true` in the auction json, see the [API specification](../../apis/driver.mdx).
+  - Solvers are allowed to use funds in the settlement contract for executing trades, also referred to as _internalizations_, if the token which accumulates in the contract is marked as `"trusted": true` in the auction json, see the [API specification](../../apis/driver.mdx).
     Solvers bear responsibility for all changes to balances of the settlement contract. The concrete implementation of buffer accounting is described in the [accounting section](accounting).
 
 :::note
 
-The deadline for solutions depends on the network and is set as a specific number of blocks after the current block at the time of sending the settle request to the solver:
+For a regular EVM auction, the engine receives a UTC solving deadline. Later, Autopilot takes the current block after arbitration, adds the network’s configured submission window and passes the resulting absolute block number to the winning driver in `POST /settle`. Honor `submissionDeadlineLatestBlock` as the last block in which the transaction can land. Blocks may advance before the request arrives. [Autopilot calculation](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/autopilot/src/run_loop.rs#L413-L429) · [Driver request fields](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/openapi.yml#L622-L641)
+
+For example, if a driver receives an inclusion deadline of block 1,005 at block 1,003, it has two further blocks in which the settlement can land. Read the deadline from each request.
+
+Configured submission windows by network:
 
 - Mainnet: 1 block
 - Gnosis chain: 3 blocks

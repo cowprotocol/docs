@@ -1,299 +1,251 @@
-# API Integration
+---
+title: 'Quickstart: API'
+description: Place a Sepolia staging test order with curl and JavaScript through the Order Book API.
+---
 
-For scripts and agents that want to pay per quote without an API key, see
-[Paid quotes with x402](./x402.mdx). The guide covers prepaid funding, quote requests and withdrawals.
+<span id="overview" />
+<span id="when-to-use-the-api" />
 
-The CoW Protocol API provides direct access to the protocol's functionality through RESTful endpoints. This approach offers maximum flexibility and control for backend integrations and custom implementations.
+## Before you start {#quick-start-example-evm}
 
-## Overview
+<span id="2-prepare-a-sepolia-wallet" />
 
-The API integration allows you to interact with CoW Protocol at the lowest level, giving you complete control over order management, quote fetching, and trade execution. This is ideal for advanced integrations, backend services, and custom trading logic.
+- Node.js 22 or later.
+- A Sepolia RPC URL and a dedicated test wallet with test WETH and Sepolia ETH for approval gas.
+- Set `RPC_URL` and load the wallet’s `TEST_PRIVATE_KEY` through a local secret mechanism. Set `RECEIVER_ADDRESS` if proceeds should go to a different address.
 
-## Key APIs
+<span id="network-endpoints" />
 
-### Order Book API
+Use Sepolia (chain ID `11155111`) staging at `https://barn.api.cow.fi/sepolia`. Staging on a mainnet still uses real assets. [Networks and environments](/build/get-started/networks-and-environments)
 
-The primary API for creating and managing orders on CoW Protocol.
+<span id="1-install-dependencies" />
 
-- **Base URL**: `https://api.cow.fi/`
-- **Purpose**: Quote generation, order submission, order management
-- **Authentication**: No API key required for basic operations
+Install ethers in your working directory. Copy the JavaScript blocks from Steps 2–4 in order into `order.mjs` in that directory and run `node order.mjs`.
 
-### Key Endpoints
+```sh
+npm install --save-exact ethers@6.15.0
+```
 
-- `POST /api/v1/quote` - Get trading quotes
-- `POST /api/v1/quote/stream` - Stream progressively improving quotes as solvers respond (SSE, EVM only)
-- `POST /api/v1/orders` - Submit signed orders (EVM) or partially signed sponsored transactions (Solana)
-- `GET /api/v1/orders/{uid}` - Get order details
-- `GET /api/v1/orders/{uid}/status` - Get auction progress
-- `DELETE /api/v1/orders/{uid}` - Cancel orders (EVM only)
-- `GET /api/v1/trades` (EVM) or `GET /api/v2/trades` (Solana) - Get trade history
+## 1. Get a quote {#3-request-a-read-only-quote}
 
-On Solana, user-funded order creation and cancellation use on-chain transactions. See [Integrate on Solana](./solana.mdx) for both creation flows.
+<span id="1-get-a-quote" />
 
-## Quick Start Example (EVM)
-
-### 1. Get a Quote
+This request estimates selling 0.12 Sepolia WETH for test COW. Replace the illustrative `from` account with the intended order owner.
 
 ```bash
-curl -X POST "https://api.cow.fi/mainnet/api/v1/quote" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "sellToken": "0xA0b86a33E6411Ec5d0b9dd2E7dC15A9CAA6C1F8e",
-    "buyToken": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
-    "sellAmountBeforeFee": "1000000",
+curl --fail-with-body 'https://barn.api.cow.fi/sepolia/api/v1/quote' \
+  -H 'Content-Type: application/json' \
+  --data '{
+    "sellToken": "0xfff9976782d46cc05630d1f6ebab18b2324d6b14",
+    "buyToken": "0x0625afb445c3b6b7b929342a04a22599fd5dbb59",
+    "from": "0x0000000000000000000000000000000000000001",
     "kind": "sell",
-    "from": "0xYourWalletAddress"
+    "sellAmountBeforeFee": "120000000000000000",
+    "validFor": 1200,
+    "priceQuality": "fast",
+    "signingScheme": "eip712"
   }'
 ```
 
-### 2. Sign and Submit Order
+- Use integer **base units** as decimal strings. Both tokens have 18 decimals, so `120000000000000000` is 0.12 WETH.
+- `sellAmountBeforeFee` is the total input budget including fees. `validFor` is in seconds.
+- `fast` gives a price estimate without verified execution simulation. Token and solver availability can change. Use `verified` or `optimal` quotes to prepare orders, as specified in [Swagger](https://api.cow.fi/docs/).
+
+For another read-only request, [look up an existing order by UID](#5-resume-and-verify-settlement).
+
+## 2. Approve the sell token
+
+<span id="4-approve-sign-and-submit-explicitly" />
+
+Approve exactly 0.12 test WETH on the sell-token contract for the staging Vault Relayer. Review any existing allowance before replacing it. Wait for the approval transaction to be mined. [Approvals and balances](/build/concepts/approvals)
 
 ```javascript
-// After getting a quote, sign the order
+import {
+  Contract, JsonRpcProvider, Wallet, getAddress, id,
+  TypedDataEncoder, solidityPacked,
+} from 'ethers'
+import readline from 'node:readline/promises'
+
+const { RPC_URL, TEST_PRIVATE_KEY, RECEIVER_ADDRESS } = process.env
+if (!RPC_URL || !TEST_PRIVATE_KEY) {
+  throw new Error('Set RPC_URL and TEST_PRIVATE_KEY.')
+}
+const provider = new JsonRpcProvider(RPC_URL)
+const { chainId } = await provider.getNetwork()
+if (chainId !== 11155111n) throw new Error('Use a Sepolia RPC.')
+const wallet = new Wallet(TEST_PRIVATE_KEY, provider)
+const sellToken = '0xfff9976782d46cc05630d1f6ebab18b2324d6b14'
+const buyToken = '0x0625afb445c3b6b7b929342a04a22599fd5dbb59'
+const vaultRelayer = '0xC7242d167563352E2BCA4d71C043fbe542DB8FB2'
+const amount = 120000000000000000n
+const wethAbi = ['function approve(address, uint256) returns (bool)']
+const weth = new Contract(sellToken, wethAbi, wallet)
+await (await weth.approve(vaultRelayer, amount)).wait()
+```
+
+## 3. Sign the order {#build-and-authorize-the-http-request}
+
+<span id="3-run-a-verified-quote-with-javascript" />
+
+After approval, request a fresh verified quote with the wallet as the owner. The receive address defaults to the owner.
+
+```javascript
+const api = 'https://barn.api.cow.fi/sepolia'
+const receiver = getAddress(RECEIVER_ADDRESS || wallet.address)
+const slippageBps = 50
+const appData = JSON.stringify({
+  appCode: 'cow-docs-api',
+  metadata: {
+    orderClass: { orderClass: 'market' }, quote: { slippageBips: slippageBps },
+  },
+  version: '1.3.0',
+})
+const headers = { 'Content-Type': 'application/json' }
+const quoteResponse = await fetch(`${api}/api/v1/quote`, {
+  method: 'POST', headers,
+  signal: AbortSignal.timeout(15_000),
+  body: JSON.stringify({
+    sellToken, buyToken, from: wallet.address, receiver, kind: 'sell', appData,
+    sellAmountBeforeFee: String(amount), validFor: 1200,
+    priceQuality: 'verified', signingScheme: 'eip712',
+  }),
+})
+if (!quoteResponse.ok) throw Error(`Quote failed: HTTP ${quoteResponse.status}`)
+const { quote, verified, expiration, id: quoteId } = await quoteResponse.json()
+if (verified !== true) throw new Error('The quote could not be verified.')
+```
+
+<span id="turn-the-response-into-a-signed-order" />
+<span id="order-signing-evm" />
+
+Add the quoted sell amount and fee for the final debit. Apply slippage to the quoted buy amount to set the minimum output. Sign with a zero fee field and the hash of the full appData string. [Exact order fields and UID check](/reference/order-model/order-schema)
+
+```javascript
+const total = BigInt(quote.sellAmount) + BigInt(quote.feeAmount)
+const quotedBuy = BigInt(quote.buyAmount)
+if (total !== amount || quotedBuy <= 0n) throw Error('Invalid quote amounts.')
 const order = {
-  ...quoteResponse,
-  signature: await signOrder(quoteResponse, signer),
-  signingScheme: "eip712"
+  sellToken, buyToken, receiver, sellAmount: String(total),
+  buyAmount: String(quotedBuy - quotedBuy * BigInt(slippageBps) / 10_000n),
+  validTo: quote.validTo, appData: id(appData), feeAmount: '0',
+  kind: 'sell', partiallyFillable: false,
+  sellTokenBalance: 'erc20', buyTokenBalance: 'erc20',
 }
-
-// Submit the signed order
-const response = await fetch('https://api.cow.fi/mainnet/api/v1/orders', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(order)
-})
-
-const orderId = await response.text()
 ```
 
-### 3. Monitor Order Status
+Use the GPv2 domain for Sepolia staging and the full EIP-712 order type.
 
 ```javascript
-// Check order status
-const orderResponse = await fetch(
-  `https://api.cow.fi/mainnet/api/v1/orders/${orderId}`
-)
-const orderDetails = await orderResponse.json()
-
-console.log('Order status:', orderDetails.status)
-```
-
-## Quick Start Example (Solana)
-
-This example uses sponsored order creation.
-
-### 1. Get a Quote
-
-```bash
-curl -X POST "https://api.cow.fi/solana/api/v1/quote" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "sellToken": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-    "buyToken": "11111111111111111111111111111111",
-    "sellAmountBeforeFee": "1000000",
-    "kind": "sell",
-    "from": "YourSolanaWalletAddress"
-  }'
-```
-
-### 2. Sign and Submit Order
-
-Prepare `transaction` with delegate approval, a `CreateOrder` instruction, and a recent blockhash using the [SDK transaction builders](https://github.com/cowprotocol/cow-sdk/tree/main/packages/sdk-trading-solana#making-a-trade). Use the quote's `funder` as fee payer and order account rent payer. If `funder` is missing, use the [user-funded flow](./sdk.mdx#quick-start-example-solana).
-
-```javascript
-// Sign with the owner's wallet, leaving the sponsor's signature empty
-const signed = await wallet.signTransaction(transaction)
-const bytes = signed.serialize({ requireAllSignatures: false })
-const partiallySignedTx = btoa(String.fromCharCode(...bytes))
-
-// Submit the partially signed transaction
-const response = await fetch('https://api.cow.fi/solana/api/v1/orders', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ partiallySignedTx, quoteId: quoteResponse.id ?? undefined }),
-})
-const orderId = await response.json()
-```
-
-CoW adds the sponsor's signature and submits the transaction.
-
-### 3. Monitor Order Status
-
-```javascript
-const orderResponse = await fetch(
-  `https://api.cow.fi/solana/api/v1/orders/${orderId}`
-)
-const orderDetails = await orderResponse.json()
-
-console.log('Order status:', orderDetails.status)
-```
-
-See [Track an order](./solana.mdx#track-an-order) for statuses and fill amounts.
-
-## Streaming Quotes (EVM)
-
-`POST /api/v1/quote/stream` takes the same request body as `POST /api/v1/quote`, but returns a [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events) stream instead of a single response.
-The first event arrives as soon as the fastest solver responds, and after that a quote is only emitted when it ranks better than the best one already sent, so the client can show a price immediately and every update improves on the last.
-
-Each event's `data` is an `OrderQuoteResponse`, the same shape `POST /api/v1/quote` returns.
-The `id` on each event can be passed as `quoteId` when placing an order, the same as a quote from `POST /api/v1/quote`.
-The endpoint always queries all solvers and attempts verification (the request's `priceQuality` is ignored), and each event carries its own `verified` flag.
-A verified quote ranks above an unverified one regardless of the quoted amount, because unverified quotes often over-promise; a later event may therefore report a slightly worse price than an earlier one when it is the first verified quote.
-Solvers without a usable quote, and quotes that do not beat the best already sent, emit no event, so the stream may contain fewer events than there are solvers.
-Individual solver failures are not streamed; only if no solver returns a usable quote at all does the server send a final `error` event with a `PriceEstimationError` body (for example `NoLiquidity`), then close.
-
-Because every event improves on the previous one, the last event received when the stream closes is the best available quote — clients do not need to rank events themselves.
-
-```bash
-curl -N -X POST "https://api.cow.fi/mainnet/api/v1/quote/stream" \
-  -H "Content-Type: application/json" \
-  -H "Accept: text/event-stream" \
-  -d '{
-    "sellToken": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
-    "buyToken": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-    "sellAmountBeforeFee": "1000000000000000000",
-    "kind": "sell",
-    "from": "0xYourWalletAddress"
-  }'
-```
-
-### Choosing a timeout (EVM)
-
-The first quote is delivered as soon as the fastest solver responds, so a usable price arrives faster than with `POST /api/v1/quote`, which waits for the whole competition.
-Streaming does not make any solver compute faster, though.
-The final quote is only as good as the responses that arrived before the stream was closed, and the `timeout` sets that boundary.
-
-The stream stays open until the request `timeout` elapses or every solver has responded.
-Slower solvers sometimes return a better price, especially on thin or unusual pairs that only one or two solvers can quote.
-A short timeout returns sooner, but it can yield a worse quote or none at all.
-A longer timeout gives the competition time to find a better price.
-
-This tradeoff is controlled by the client through the `timeout`.
-The value is set (in milliseconds) on the request, or the connection is closed once a good-enough quote has arrived.
-
-The table below is a starting point, not a guarantee.
-The values should be measured against real traffic and raised for pairs that only slower solvers can price.
-Response times also differ by network, and these values shift as solver performance changes (guidance as of 2026-06).
-
-| Network | `timeout` (ms) |
-|---|---|
-| Base, Gnosis Chain, Linea | 1000 |
-| Mainnet, BNB Chain | 1800 |
-| Arbitrum, Polygon, Avalanche, Ink | 2500 |
-
-## Network Endpoints
-
-CoW Protocol APIs are available on multiple networks:
-
-- **Mainnet**: `https://api.cow.fi/mainnet/api/v1/`
-- **Gnosis Chain**: `https://api.cow.fi/xdai/api/v1/`
-- **Arbitrum**: `https://api.cow.fi/arbitrum_one/api/v1/`
-- **Base**: `https://api.cow.fi/base/api/v1/`
-- **Solana**: `https://api.cow.fi/solana/api/v1/`
-- **Sepolia (Testnet)**: `https://api.cow.fi/sepolia/api/v1/`
-
-## Order Signing (EVM)
-
-Orders must be cryptographically signed before submission. The signing process involves:
-
-1. **EIP-712 Domain**: Chain-specific domain separator
-2. **Order Struct**: Structured order data
-3. **Signature**: ECDSA signature or pre-signed order
-
-```javascript
-import { ethers } from 'ethers'
-
-// Example order signing with ethers.js
 const domain = {
-  name: 'Gnosis Protocol',
-  version: 'v2',
-  chainId: 1,
-  verifyingContract: '0x9008D19f58AAbD9eD0D60971565AA8510560ab41'
+  name: 'Gnosis Protocol', version: 'v2', chainId: 11155111,
+  verifyingContract: '0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13',
 }
-
 const types = {
   Order: [
     { name: 'sellToken', type: 'address' },
     { name: 'buyToken', type: 'address' },
     { name: 'receiver', type: 'address' },
-    // ... other order fields
-  ]
-}
-
-const signature = await signer._signTypedData(domain, types, orderData)
-```
-
-## Order Signing (Solana)
-
-Orders must be cryptographically signed before submission. The signing process involves:
-
-1. **Order Instruction**: A `CreateOrder` instruction built from the quote
-2. **Transaction**: The instruction, fee payer, and recent blockhash
-3. **Signature**: The owner's wallet signs the transaction
-
-```javascript
-import { Transaction } from '@solana/web3.js'
-
-// Use the owner's address or the quote's funder as feePayer
-const { blockhash } = await connection.getLatestBlockhash('confirmed')
-const transaction = new Transaction({
-  feePayer,
-  recentBlockhash: blockhash,
-}).add(createOrderInstruction)
-
-const signedTransaction = await wallet.signTransaction(transaction)
-```
-
-For [sponsored orders](./sdk.mdx#sponsored-orders), CoW adds the sponsor's signature and submits the transaction. For [user-funded orders](./sdk.mdx#user-funded-orders), the owner is also the fee payer and submits through Solana RPC.
-
-## Error Handling
-
-The API returns standard HTTP status codes:
-
-- **200**: Success
-- **400**: Bad Request (invalid parameters)
-- **404**: Order not found
-- **429**: Rate limited
-- **500**: Internal server error
-
-```javascript
-try {
-  const response = await fetch(apiUrl, requestOptions)
-
-  if (!response.ok) {
-    const error = await response.json()
-    throw new Error(`API Error: ${error.description}`)
-  }
-
-  return await response.json()
-} catch (error) {
-  console.error('Order submission failed:', error)
+    { name: 'sellAmount', type: 'uint256' },
+    { name: 'buyAmount', type: 'uint256' },
+    { name: 'validTo', type: 'uint32' },
+    { name: 'appData', type: 'bytes32' },
+    { name: 'feeAmount', type: 'uint256' },
+    { name: 'kind', type: 'string' },
+    { name: 'partiallyFillable', type: 'bool' },
+    { name: 'sellTokenBalance', type: 'string' },
+    { name: 'buyTokenBalance', type: 'string' },
+  ],
 }
 ```
 
-## When to Use the API
+Check [Signing and wallet types](/build/concepts/signing) before requesting authorization. If either side uses native currency, choose the applicable flow in [Trade native tokens](/build/guides/native-tokens). See [Place swap and limit orders](/build/guides/place-orders) for final terms and [appData](/build/concepts/app-data) for what to sign and send.
 
-- **Backend integration**: Server-side order management
-- **Custom trading logic**: Advanced order types and strategies
-- **High-frequency trading**: Programmatic order placement
-- **Multi-chain applications**: Cross-chain arbitrage and liquidity
-- **Analytics platforms**: Order and trade data analysis
+<span id="save-the-actual-signed-uid-before-post" />
 
-## Rate Limits
+Review the owner, receiver, token addresses, amounts, and expiry. The owner can decline before signing. Keep the UID printed before submission so you can look it up if the response is lost.
 
-See [API rate limits](./rate-limits.mdx) for the limits on `api.cow.fi` and how to get higher ones.
+```javascript
+console.log({ owner: wallet.address, ...order, quoteExpiresAt: expiration })
+const { stdin: input, stdout: output } = process
+const prompt = readline.createInterface({ input, output })
+const answer = await prompt.question('Sign and submit these terms? [y/N] ')
+  .finally(() => prompt.close())
+if (answer.trim().toLowerCase() !== 'y') throw new Error('Order declined.')
+const deadline = Math.min(Date.parse(expiration), order.validTo * 1000)
+if (!Number.isFinite(deadline)) throw new Error('Invalid quote deadline.')
+if (Date.now() >= deadline) throw new Error('Quote expired.')
+const signature = await wallet.signTypedData(domain, types, order)
+const digest = TypedDataEncoder.hash(domain, types, order)
+const uid = solidityPacked(
+  ['bytes32', 'address', 'uint32'], [digest, wallet.address, order.validTo],
+)
+console.log('Save this order UID:', uid)
+```
 
-## Next Steps
+## 4. Submit the order {#2-sign-and-submit-order}
 
-For complete API documentation including all endpoints, parameters, and response schemas, see:
+<span id="error-handling" />
 
-- **[Order Book API Reference](/cow-protocol/reference/apis/orderbook)** - Complete endpoint documentation
-- **[API Documentation](https://api.cow.fi/docs/)** - Interactive API explorer
+Send the signed order and full appData in one POST attempt. If the response is lost, times out, or indicates a duplicate, look up the saved UID in Step 5 before submitting again. [Recover an uncertain submission](/reference/errors#uncertain-submission)
 
-## Resources
+```javascript
+const submission = await fetch(`${api}/api/v1/orders`, {
+  method: 'POST', headers,
+  redirect: 'error',
+  signal: AbortSignal.timeout(30_000),
+  body: JSON.stringify({
+    ...order, signature, signingScheme: 'eip712',
+    from: wallet.address, appData, appDataHash: order.appData, quoteId,
+  }),
+})
+if (!submission.ok) throw Error(`HTTP ${submission.status}. Check UID ${uid}.`)
+const responseUid = await submission.json()
+if (responseUid !== uid) throw Error(`Unexpected UID. Look up ${uid}.`)
+console.log('Order accepted:', uid)
+```
 
-- **[Order Book API Reference](/cow-protocol/reference/apis/orderbook)** - Detailed API documentation
-- **[API Explorer](https://api.cow.fi/docs/)** - Interactive documentation
-- **[GitHub Examples](https://github.com/cowprotocol/cow-sdk/tree/main/examples)** - Code examples
-- **[Order Signing Guide](../reference/core/signing_schemes.mdx)** - Cryptographic signing details
+## 5. Check the order status {#5-resume-and-verify-settlement}
+
+<span id="3-monitor-order-status" />
+
+Replace the placeholder with an existing 56-byte order UID from the same environment.
+
+```bash
+curl --fail-with-body \
+  'https://barn.api.cow.fi/sepolia/api/v1/orders/0xYOUR_56_BYTE_ORDER_UID'
+```
+
+The response includes [indexed status and executed amounts](/reference/order-model/order-statuses#order-lifecycle). [Track an order](/build/guides/track-an-order) covers partial fills and settlement checks.
+
+<span id="rate-limits" />
+
+Set separate deadlines for quoting and submission. Honor `Retry-After` on throttled reads. [API access and rate limits](/build/get-started/api-access)
+
+## Next steps {#next-steps}
+
+<span id="resources" />
+<span id="order-book-api" />
+<span id="key-endpoints" />
+<span id="key-apis" />
+
+- Choose the matching server in the [Order Book Swagger API](https://api.cow.fi/docs/) and look up server URLs, payloads, and errors. Use the [EVM endpoint reference](/cow-protocol/reference/apis/orderbook#endpoint-reference) for request and response fields.
+- Find upstream setup and examples in the [SDK quickstart](./sdk.mdx). For pay-per-quote access, see [Paid quotes with x402](./x402.mdx).
+- Verify your own integration with [Test and go live](/build/ship/test-and-go-live).
+
+### Stream quotes {#streaming-quotes-evm}
+
+For successive solver quotes on a deployment that supports streaming, POST to `/api/v1/quote/stream` with `Accept: text/event-stream`. Use `optimal` or `verified` quality. [Stream quotes on a configured deployment](/cow-protocol/concepts/how-it-works/how-intents-are-formed#stream-quotes-on-a-configured-deployment)
+
+<span id="choosing-a-timeout-evm" />
+
+The stream closes when all solvers respond or the service reaches its quote timeout. If your client stops waiting earlier, you may miss later improvements. Review the amounts and expiry of the quote you select. [How to read streaming responses](/cow-protocol/concepts/how-it-works/how-intents-are-formed#stream-quotes-on-a-configured-deployment)
+
+### Solana quickstart {#quick-start-example-solana}
+
+<span id="order-signing-solana" />
+
+Follow the [Solana raw-API quickstart](/build/solana/quickstart-api) for the full flow.
+
+- <span id="1-get-a-quote-1" /> [Get a Solana quote](/build/solana/quickstart-api#get-a-quote).
+- <span id="2-sign-and-submit-order-1" /> [Sign a creation transaction](/build/solana/quickstart-api#sign-and-save) and choose [owner-funded RPC submission](/build/solana/quickstart-api#owner-funded-submission) or [conditional sponsored submission](/build/solana/quickstart-api#sponsored-submission).
+- <span id="3-monitor-order-status-1" /> [Track the order and verify fills](/build/solana/quickstart-api#verify-fills).

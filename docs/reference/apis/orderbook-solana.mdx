@@ -1,0 +1,62 @@
+---
+title: "Order Book API (Solana)"
+description: "Look up Solana Order Book operations, identifiers, request fields and response shapes."
+---
+
+<span id="this-page-will-cover" />
+
+Append the routes below to the selected **Solana API base**, including its `/solana` path. Use the same deployment for quotes, submissions and reads. This page follows the [Solana OpenAPI at `2475639`](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml). [Deployment directory](/reference/networks-and-deployments#solana-mainnet-beta) · [Solana trading SDK](../sdks/solana-trading.mdx)
+
+- An **order UID** is the `0x`-prefixed hex SHA-256 digest of the 213-byte intent. Owners, mint addresses and order PDAs are base58 public keys. Transaction signatures are base58 and identify individual transactions. [The intent model](/build/solana/concepts/intent-model#identify-the-order)
+- Token amounts are decimal strings in base units. Structured API errors use `errorType` and `description`. Use `errorType` for branching and the description for context. [Wire types](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L588-L627) · [Error schema](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L1344-L1355)
+
+## Quote and create {#quote-and-create}
+
+| Method and route | Request | Response and checks |
+| --- | --- | --- |
+| [`POST /api/v1/quote`](/reference/apis/orderbook-solana/post-api-v1-quote) | Send `from`, the two tokens and `kind`. For a sell, choose `sellAmountBeforeFee` for a gross budget or `sellAmountAfterFee` for a net amount with fee on top. For a buy, use `buyAmountAfterFee`. `receiver` can name a wallet or a token account for the buy mint. To choose the proposed order’s validity, send `validTo` in Unix seconds or `validFor` in seconds. Both are optional. | `200` returns `quote`, `expiration`, `verified`, and when available `id` and `funder`. The gross spend is `quote.sellAmount + quote.feeAmount`. For `sellAmountBeforeFee`, expected output is `quote.buyAmount` after costs. `verified` describes simulation. A `fast` quote expires immediately and has no stored ID. `404 NoLiquidity` can mean a missing route or native price. A successful mint lookup can reject an incompatible mint with `400 UnsupportedToken`. The quote can proceed unchecked when sponsoring is disabled or its mint lookup fails. |
+| [`POST /api/v1/orders`](/reference/apis/orderbook-solana/post-api-v1-orders) | For sponsored creation, send the base64 `partiallySignedTx`. The owner signs and the funder is both fee payer and `CreateOrder` rent payer, with its signature slot empty. `CreateOrder` goes last. The endpoint restricts preparation and disallows lookup tables and buy ATA creation. Include the matching `receiver` wallet when needed. An unexpired `quoteId` must match the order’s fixed amount. With a stale or mismatched ID, the service requests a fresh quote. | `201` returns the UID as a JSON string. Record it and reconcile chain creation. A transient fresh-quote failure can return `404 NoLiquidity`. A confirmed missing route or native price, or an amount that cannot cover fees, can leave the order accepted without a quote. Other rejections include `SponsoringDisabled`, `WrongFeePayer`, `WrongRentPayer`, `BlockhashExpired` and `DuplicatedOrder`. After an uncertain response, read by UID and check the PDA before retrying. |
+
+Use `optimal` or `verified` quotes for creation. If you supply `appData` in a sponsored POST, send the matching full JSON string or an already registered hash. Owner-funded creation and cancellation use Solana transactions. [QuoteRequest](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L1121-L1187) · [QuoteResponse and Costs](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L1188-L1343) · [Quote lookup and fallback](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/src/infra/api/routes/create_order/mod.rs#L629-L684) · [Sponsored appData fields](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L346-L363) · [Quote display and limits](/build/solana/concepts/quotes) · [Funding and recovery](/build/solana/concepts/sponsored-orders) · [On-chain cancellation](/build/solana/guides/cancel)
+
+## Read orders and fills {#read-orders-and-fills}
+
+| Method and route | Request | Response and checks |
+| --- | --- | --- |
+| [`GET /api/v1/account/{owner}/orders`](/reference/apis/orderbook-solana/get-api-v1-account-owner-orders) | Base58 owner, including the vault PDA for a vault-owned order. `offset` defaults to `0`. `limit` defaults to `10`, range `1–1000`. | `200` returns `Order[]`, newest creation first. Increment the offset by the returned count until a page is shorter than the limit. |
+| [`GET /api/v1/orders/{uid}`](/reference/apis/orderbook-solana/get-api-v1-orders-uid) | Order UID. | `200` returns one `Order` with lifecycle `status`, cumulative executed amounts and `orderPda`. Pending sponsored creation can be `open` and carry `lastValidBlockHeight`. `creationTxSignature` becomes available after indexing creation. A cancelled order can also carry `cancellationDate` and `cancellationTxSignature`. A `404` after chain creation can be indexing lag. |
+| [`GET /api/v1/orders/{uid}/status`](/reference/apis/orderbook-solana/get-api-v1-orders-uid-status) | Order UID. | `200` returns `CompetitionOrderStatus` with `type`. A fill takes precedence as `traded`, including after a partial fill. An untraded order can report `cancelled` or `expired`, and one without events can be `scheduled`. `value` can contain per-solver proposed amounts and may be empty until competition results are persisted. |
+| [`GET /api/v2/trades`](/reference/apis/orderbook-solana/get-api-v2-trades) | Exactly one query filter, `orderUid` or `owner`. `offset` and `limit` use the same defaults and bounds as order listing. | `200` returns `Trade[]`, newest first. Paginate for all fills. Within an order, `txSignature` identifies the settlement and `instructionIndex` is its zero-based top-level `BeginSettle` position. `slot` is optional. When present, `executedProtocolFees` lists the charged mint, amount and fee policy in application order. |
+
+Use the [Order](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L647-L773), [CompetitionOrderStatus](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L774-L818) and [Trade](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L823-L873) wire schemas for response types. Confirm fills through [tracking and settlement](/cow-protocol/integrate/solana#verify-executions-and-settlement).
+
+For example, build the URL for one order's trade page without dropping the base path. Pass the UID and an offset to this helper to inspect the URL locally.
+
+```js
+export function tradePageUrl(apiBase, orderUid, offset = 0) {
+  const url = new URL('api/v2/trades', apiBase.replace(/\/+$/, '') + '/')
+  url.search = new URLSearchParams({ orderUid, offset: String(offset), limit: '100' }).toString()
+  return url
+}
+```
+
+## Read solver competitions {#read-solver-competitions}
+
+All three operations return [`SolverCompetitionResponse`](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L980-L1120) on `200`. It includes the auction snapshot, ranked solutions, and settlement signatures attributed so far. Use `isWinner` and `filteredOut` to interpret the ranking. A solution's order amounts are proposals. The indexer reveals the competition after passing `auctionDeadlineSlot`; an in-flight settlement submitted by the deadline may land later.
+
+| Method and route | Identifier and boundary |
+| --- | --- |
+| [`GET /api/v2/solver_competition/{auction_id}`](/reference/apis/orderbook-solana/get-api-v2-solver-competition-auction-id) | Nonnegative integer auction ID. `404` can mean an unknown competition or one whose deadline the indexer has yet to pass. |
+| [`GET /api/v2/solver_competition/by_tx_hash/{tx_hash}`](/reference/apis/orderbook-solana/get-api-v2-solver-competition-by-tx-hash-tx-hash) | `tx_hash` takes a base58 **settlement transaction signature**. `404` can mean it is not attributed yet or the competition is still hidden. |
+| [`GET /api/v2/solver_competition/latest`](/reference/apis/orderbook-solana/get-api-v2-solver-competition-latest) | No identifier. Returns the most recent competition past the indexer's deadline gate, or `404` if there is none. |
+
+## Register metadata and identify the service build {#metadata-and-version}
+
+Use the exact JSON document string as `fullAppData`, inside a JSON request object. `app_data_hash` is its `0x`-prefixed Keccak-256 digest. Compare the returned hash with the bytes in the built intent. [AppData schemas](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L600-L622) · [Registration and recovery](/build/solana/concepts/intent-model#register-appdata)
+
+| Method and route | Request and response |
+| --- | --- |
+| [`GET /api/v1/app_data/{app_data_hash}`](/reference/apis/orderbook-solana/get-api-v1-app-data-app-data-hash) | Read by digest. `200` returns `{ fullAppData }`. `400` indicates an invalid hash and `404` means the document is unavailable under that key. |
+| [`PUT /api/v1/app_data/{app_data_hash}`](/reference/apis/orderbook-solana/put-api-v1-app-data-app-data-hash) | Supply the digest and `{ fullAppData }`. Returns the hash on `201` for a new document or `200` for one already present. The path must match the document's hash. |
+| [`PUT /api/v1/app_data`](/reference/apis/orderbook-solana/put-api-v1-app-data) | Supply `{ fullAppData }`. The server computes and returns the hash on `201` or `200`. Verify it before using the document with an intent. |
+| [`GET /api/v1/version`](/reference/apis/orderbook-solana/get-api-v1-version) | No parameters. `200` returns plain text in `<ref>@<sha>` form. This identifies the service build. Use the deployment directory and installed config to pair it with a settlement program. |

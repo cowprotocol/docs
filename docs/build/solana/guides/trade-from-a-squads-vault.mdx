@@ -1,0 +1,226 @@
+---
+title: Trade from a Squads vault
+description: Propose, inspect and execute a CoW limit order for a Squads v4 vault, then track fills or cancel the order.
+---
+
+Use the CoW test CLI to propose a fixed-sell order for an existing **Squads v4** vault. Members review the stored instructions, vote, and execute the approved transaction. This walkthrough uses existing WSOL and USDC token accounts on CoW staging. Staging runs on **mainnet-beta with real assets**. The example amounts illustrate a limit order. Choose terms you are prepared to execute. [Solana deployments](/reference/networks-and-deployments#solana-mainnet-beta)
+
+## 1. Prepare the vault and the proposer {#prepare-the-vault}
+
+Use the CoW CLI from [`solana-programs` at `2374764`](https://github.com/cowprotocol/solana-programs/tree/2374764558959dedfdb5a34abafbe55e72dcb4a8/test-cli) and the Squads CLI from [v4 at `3a39735`](https://github.com/Squads-Protocol/v4/tree/3a39735d0c56249bf2ce4b16b3229d7be87ad55f/cli). Set `COW_SOURCE` and `SQUADS_SOURCE` to the corresponding checkout roots, `RPC_URL` to your mainnet-beta RPC, `MULTISIG` to the Squads multisig address, and `VAULT_INDEX` to the chosen vault index.
+
+```sh
+SQUADS_PROGRAM=SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf
+COW_PROGRAM=EzHqcdJssenE2R8xogJ8wpL66PRQet9M6ubpsX4QxpPb
+squads() {
+  cargo run --locked --manifest-path "$SQUADS_SOURCE/Cargo.toml" \
+    -p squads-multisig-cli -- "$@"
+}
+
+squads display-vault --program-id "$SQUADS_PROGRAM" \
+  --multisig-address "$MULTISIG" --vault-index "$VAULT_INDEX"
+```
+
+The CLI command derives the vault locally. Read the multisig account on the checked mainnet-beta RPC before proposing. Install `@sqds/multisig@2.1.4` and `@solana/web3.js@1.98.4`. Save the following as `inspect-multisig.mjs`. Run `node inspect-multisig.mjs "$MULTISIG" "$PROPOSER" "$VOTER" "$EXECUTOR"` with public member addresses. List all intended voters to check the threshold. One member can hold multiple permissions. [Squads account decoder](https://github.com/Squads-Protocol/v4/blob/3a39735d0c56249bf2ce4b16b3229d7be87ad55f/sdk/multisig/src/generated/accounts/Multisig.ts) · [Permission flags](https://github.com/Squads-Protocol/v4/blob/3a39735d0c56249bf2ce4b16b3229d7be87ad55f/sdk/multisig/src/types.ts)
+
+```js
+import { Connection, PublicKey } from '@solana/web3.js'
+import { accounts, PROGRAM_ID, types } from '@sqds/multisig'
+
+const [address, ...members] = process.argv.slice(2)
+if (!members.length) throw Error('Supply multisig and member public keys.')
+const rpc = new Connection(process.env.RPC_URL, 'confirmed')
+const genesis = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d'
+if (await rpc.getGenesisHash() !== genesis) throw Error('Use mainnet-beta.')
+const { context, value } = await rpc.getAccountInfoAndContext(
+  new PublicKey(address), 'confirmed',
+)
+const discriminator = Buffer.from(accounts.multisigDiscriminator)
+if (!value || !value.owner.equals(PROGRAM_ID) || value.executable ||
+    !value.data.subarray(0, 8).equals(discriminator)) {
+  throw new Error('Expected a Squads v4 multisig account.')
+}
+const [multisig] = accounts.Multisig.fromAccountInfo(value)
+const roles = [...new Set(members)].map(address => {
+  const key = new PublicKey(address)
+  const member = multisig.members.find(m => m.key.equals(key))
+  const has = permission =>
+    Boolean(member && types.Permissions.has(member.permissions, permission))
+  return {
+    address, member: Boolean(member), initiate: has(types.Permission.Initiate),
+    vote: has(types.Permission.Vote), execute: has(types.Permission.Execute),
+  }
+})
+console.log({
+  slot: context.slot, threshold: multisig.threshold,
+  timeLockSeconds: multisig.timeLock, roles,
+})
+```
+
+Confirm the proposer can initiate, the distinct intended voters can meet the displayed threshold and an executor is available after the time lock.
+
+- **Vault PDA.** It owns the order, supplies the sell tokens, receives the proceeds and funds order-account rent as `created_by`. Set `SELL_ATA` and `BUY_ATA` to the vault's existing classic SPL WSOL and USDC accounts. Check the exact addresses, mints, token program, vault authority, balance and freeze state. Check the USDC settlement buffer and the vault's SOL for order rent. The CLI sets the settlement state PDA as delegate for the exact sell amount. Review existing delegates and open orders sharing that account before replacing the allowance. [Account and buffer checks](../concepts/approvals.mdx) · [CLI instruction builder](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/test-cli/src/cmd/create_order.rs#L155-L205)
+- **Proposer.** Set `PROPOSER_KEYPAIR` to the authorized member's local keypair path. That member needs `Initiate` permission and pays the outer proposal transaction fee and rent for the Squads proposal and vault transaction accounts. The CLI also casts the member's approval if they have `Vote` permission. Use an Initiate-only member when instruction review must precede the first vote. [CoW Squads proposal builder](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/test-cli/src/utils/squads/mod.rs#L101-L175)
+
+## 2. Propose the limit order {#propose-the-order}
+
+Agree on the sell amount, minimum receive amount, and expiry before submitting. Set `VALID_TO` to a future Unix timestamp in seconds that allows for member review, the time lock and a settlement window. The CLI defaults to five minutes. The command below sends the proposal and uses an explicit minimum of 0.199001 USDC for 0.001 WSOL. It builds the intent from the supplied terms and uses zero appData. [CLI argument parsing and expiry](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/test-cli/src/cmd/create_order.rs#L16-L25)
+
+```sh
+cargo run --locked --manifest-path "$COW_SOURCE/Cargo.toml" -p cow-test-cli -- \
+  --rpc-url "$RPC_URL" --program-id "$COW_PROGRAM" \
+  --keypair "$PROPOSER_KEYPAIR" \
+  --squads-multisig "$MULTISIG" --squads-vault-index "$VAULT_INDEX" \
+  sell --valid-to "$VALID_TO" 0.001 "$SELL_ATA" for 0.199001 "$BUY_ATA"
+```
+
+Save the output `signature` as the **proposal creation** signature. Save `squadsTransactionIndex`, `squadsTransaction`, `squadsProposal`, `squadsVault`, `orderPda` and `orderUid` with the cluster, program IDs and reviewed terms. Use `squadsTransaction` as `SQUADS_TRANSACTION` and the exact saved index as `TX_INDEX`. The `squadsApproved` field records the proposer's own vote. Read the proposal state to check the threshold. Prefix the CLI's hex `orderUid` with `0x` for Order Book reads. [CLI output](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/test-cli/src/cmd/mod.rs#L229-L239)
+
+## 3. Inspect the stored instructions {#inspect-the-proposal}
+
+```sh
+squads display-transaction --rpc-url "$RPC_URL" \
+  --transaction-address "$SQUADS_TRANSACTION"
+squads display-proposals --rpc-url "$RPC_URL" --program-id "$SQUADS_PROGRAM" \
+  --multisig-pubkey "$MULTISIG"
+```
+
+Check that the stored vault transaction and proposal are owned by the Squads program and match the saved multisig, vault index, transaction index and PDAs. The read-only `display-transaction` command prints the stored message's creator, programs, ordered accounts and base58 instruction data. For these existing token accounts, expect exactly two inner instructions. Stop on any mismatch. [Squads transaction inspection](https://github.com/Squads-Protocol/v4/blob/3a39735d0c56249bf2ce4b16b3229d7be87ad55f/cli/src/command/display_transaction.rs#L47-L136) · [Canonical Squads PDA derivations](https://github.com/Squads-Protocol/v4/blob/3a39735d0c56249bf2ce4b16b3229d7be87ad55f/sdk/multisig/src/pda.ts#L40-L114)
+
+1. **SPL `Approve`.** Check the classic Token Program, sell account, deployment's state PDA, vault signer and allowance of `1000000` WSOL atoms.
+2. **CoW `CreateOrder`.** Check the CoW program, vault as both owner and rent payer, derived order PDA and System Program. Decode the intent and compare its vault, accounts, mints, amounts (`1000000` WSOL atoms and a minimum of `199001` USDC atoms), flags (`0` for fill-or-kill sell), `validTo` and zero appData with the agreed terms. The hash of those bytes gives the UID and binds the order PDA. Changing the terms requires a new proposal. [CreateOrder wire format](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/instruction/create_order.rs#L16-L46) · [Intent layout](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/data/intent.rs#L214-L248)
+
+Install `bs58@6.0.0` and `@solana/web3.js@1.98.4`. Save this as `inspect-order.mjs`. Set `APPROVE_DATA` and `CREATE_ORDER_DATA` to the two `Data` values from `display-transaction`, then run `node inspect-order.mjs "$COW_PROGRAM" "$APPROVE_DATA" "$CREATE_ORDER_DATA"`. Compare the output and the instruction account lists with your review.
+
+```js
+import { createHash } from 'node:crypto'
+import { PublicKey } from '@solana/web3.js'
+import bs58 from 'bs58'
+
+const [programAddress, approveData, createData] = process.argv.slice(2)
+const program = new PublicKey(programAddress)
+const approve = Buffer.from(bs58.decode(approveData))
+const create = Buffer.from(bs58.decode(createData))
+if (approve.length !== 9 || approve[0] !== 4 ||
+    create.length !== 214 || create[0] !== 2) {
+  throw Error('Expected SPL Approve and CoW v0.5 CreateOrder data.')
+}
+const intent = create.subarray(1)
+const key = offset =>
+  new PublicKey(intent.subarray(offset, offset + 32)).toBase58()
+const uid = createHash('sha256').update(intent).digest()
+const seed = Buffer.from('settlement v0.5    ')
+const [delegate] = PublicKey.findProgramAddressSync([seed], program)
+const [pda] = PublicKey.findProgramAddressSync([
+  seed, uid, Buffer.from('order'),
+], program)
+console.log(JSON.stringify({
+  allowance: approve.readBigUInt64LE(1).toString(),
+  delegate: delegate.toBase58(), owner: key(0),
+  sellAccount: key(32), sellMint: key(64),
+  buyAccount: key(96), buyMint: key(128),
+  sellAmount: intent.readBigUInt64LE(160).toString(),
+  buyAmount: intent.readBigUInt64LE(168).toString(),
+  validTo: intent.readUInt32LE(176), flags: intent[180],
+  appData: intent.subarray(181).toString('hex'),
+  orderUid: '0x' + uid.toString('hex'), orderPda: pda.toBase58(),
+}, null, 2))
+```
+
+## 4. Approve, wait and execute {#approve-and-execute}
+
+Authorized voters review the same stored message and vote while the proposal is `Active`. When the current threshold is reached, Squads records an `Approved` timestamp. The time lock runs from that timestamp and is checked against the current multisig time-lock setting at execution. Use `display-proposals` to check readiness, and recheck the vault accounts and order `validTo` before execution. The CoW program checks expiry at settlement, so executing an expired intent can still create its account and replace the delegate allowance. Leave time to fill, and stop if the reviewed terms or account state changed. [Proposal threshold](https://github.com/Squads-Protocol/v4/blob/3a39735d0c56249bf2ce4b16b3229d7be87ad55f/programs/squads_multisig_program/src/state/proposal.rs#L43-L63) · [Time-lock and executor checks](https://github.com/Squads-Protocol/v4/blob/3a39735d0c56249bf2ce4b16b3229d7be87ad55f/programs/squads_multisig_program/src/instructions/vault_transaction_execute.rs#L48-L82) · [CoW expiry check](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/src/processor/begin_settle.rs#L278-L293)
+
+Use `VOTER_KEYPAIR` for each authorized voter who has yet to approve, and stop voting once the proposal is `Approved`. A member with `Execute` permission uses `EXECUTOR_KEYPAIR` and pays the outer execution transaction fee in this command. Squads uses the vault PDA to sign the inner instructions. [Squads vote command](https://github.com/Squads-Protocol/v4/blob/3a39735d0c56249bf2ce4b16b3229d7be87ad55f/cli/src/command/proposal_vote.rs#L28-L64) · [Squads execution and fee payer](https://github.com/Squads-Protocol/v4/blob/3a39735d0c56249bf2ce4b16b3229d7be87ad55f/cli/src/command/vault_transaction_execute.rs#L158-L211)
+
+```sh
+squads proposal-vote --rpc-url "$RPC_URL" --program-id "$SQUADS_PROGRAM" \
+  --keypair "$VOTER_KEYPAIR" --multisig-pubkey "$MULTISIG" \
+  --transaction-index "$TX_INDEX" --action Approve
+
+squads vault-transaction-execute --rpc-url "$RPC_URL" \
+  --program-id "$SQUADS_PROGRAM" --keypair "$EXECUTOR_KEYPAIR" \
+  --multisig-pubkey "$MULTISIG" --transaction-index "$TX_INDEX"
+```
+
+## 5. Verify creation, then track fills {#verify-and-recover}
+
+Save the execution signature separately. Read the execution transaction with `getTransaction` and a client that supports its version. The pinned web3.js client reads legacy and version-0 transactions. On RPC error `-32015`, retain the signature and inspect the finalized execution with a [version-aware reader](/cow-protocol/integrate/solana#unsupported-settlement-version). Check `meta.err` is null and the inner CoW `CreateOrder` names the expected PDA. Read that PDA to verify the CoW program owner, stored intent and vault as `created_by`. That confirms order creation. For fills, read the matching Order Book by UID and verify each trade against its own settlement transaction. Indexing can lag creation. [Track the order and verify fills](/cow-protocol/integrate/solana#verify-executions-and-settlement)
+
+If proposal submission or execution times out, check the saved signature and proposal, transaction and order PDAs before retrying. If the CLI returned no signature, search `getSignaturesForAddress` on the multisig or known PDAs and match the creator, index and stored instructions. The latest index can belong to another member, and `display-proposals` lists only recent outstanding proposals. Retry a failed execution at the same approved index only after reconciling the original attempt and rechecking expiry and terms. [Recover an order attempt](../troubleshooting.mdx#confirmed-creation-but-order-book-returns-404)
+
+To retire a superseded creation proposal before execution, eligible voters run `proposal-vote` at the original `TX_INDEX` with `--action Reject` on a non-stale `Active` proposal or `--action Cancel` on an `Approved` proposal, then reread the proposal PDA to confirm `Rejected` or `Cancelled` after the applicable vote cutoff or threshold before replacing it. Even a stale approved vault proposal can still execute. If execution created the CoW order first, use the new proposal below. [Squads cancellation vote](https://github.com/Squads-Protocol/v4/blob/3a39735d0c56249bf2ce4b16b3229d7be87ad55f/programs/squads_multisig_program/src/instructions/proposal_vote.rs#L53-L82) · [Cancellation threshold](https://github.com/Squads-Protocol/v4/blob/3a39735d0c56249bf2ce4b16b3229d7be87ad55f/programs/squads_multisig_program/src/state/proposal.rs#L89-L104) · [Execution of stale approvals](https://github.com/Squads-Protocol/v4/blob/3a39735d0c56249bf2ce4b16b3229d7be87ad55f/programs/squads_multisig_program/src/instructions/vault_transaction_execute.rs#L67-L82)
+
+## 6. Cancel an existing vault order {#cancel-an-existing-vault-order}
+
+Create a **new Squads proposal** with one CoW `CancelOrder` instruction. Start from the saved UID, order PDA, vault and original deployment. Use the [read-only order inspector](/cow-protocol/integrate/solana#inspect-the-order-account) with the vault PDA as the expected intent owner. Compare the vault against the multisig and vault index. Stop on a mismatch. If the account is missing or the remainder has already filled, expired or been cancelled, reconcile the order before spending on a proposal. [Cancel orders and reconcile fills](./cancel.mdx#reconcile-cancellation)
+
+Use the [SDK quickstart dependencies](../quickstart-sdk.mdx#quick-start-example-solana) with `@cowprotocol/sdk-trading-solana@2.0.0` and `@solana/web3.js@1.98.4`, plus `@sqds/multisig@2.1.4` from Step 1. Save this as `build-vault-cancel.mjs`. Set `COW_ENV` to the saved environment (`staging` or `prod`), `SQUADS_VAULT` to the saved `squadsVault`, and `ORDER_UID` and `ORDER_PDA` to the saved order identifiers. The script checks the program and derived addresses and prints the compact Squads message as decimal bytes. It takes only public inputs and makes no RPC calls. The compact message stores one instruction without address lookups or a blockhash. [CoW SDK release](https://www.npmjs.com/package/@cowprotocol/sdk-trading-solana/v/2.0.0) · [Pinned Squads message layout](https://github.com/Squads-Protocol/v4/blob/3a39735d0c56249bf2ce4b16b3229d7be87ad55f/programs/squads_multisig_program/src/instructions/vault_transaction_create.rs#L134-L160)
+
+```js
+import {
+  SolanaTradingSdk, findOrderPda, getSolanaSettlementProgramId,
+} from '@cowprotocol/sdk-trading-solana'
+import { PublicKey, TransactionMessage } from '@solana/web3.js'
+import { getVaultPda, utils } from '@sqds/multisig'
+
+const [env, cow, squads, multisig, index, savedVault, uid, order] =
+  process.argv.slice(2)
+const vaultIndex = Number(index)
+const hex = uid?.replace(/^0x/i, '')
+if (!['staging', 'prod'].includes(env) || !/^\d+$/.test(index) ||
+    vaultIndex > 255 || !/^[0-9a-f]{64}$/i.test(hex ?? '')) {
+  throw Error('Check the environment, vault index (0–255), and 32-byte UID.')
+}
+const program = getSolanaSettlementProgramId(env)
+const [orderPda] = findOrderPda(program, Buffer.from(hex, 'hex'), env)
+if (!program.equals(new PublicKey(cow)) ||
+    !orderPda.equals(new PublicKey(order))) {
+  throw Error('Saved program or order PDA does not match the UID and network.')
+}
+const [vault] = getVaultPda({
+  multisigPda: new PublicKey(multisig), index: vaultIndex,
+  programId: new PublicKey(squads),
+})
+if (!vault.equals(new PublicKey(savedVault))) {
+  throw Error('Derived vault does not match the saved vault.')
+}
+const cancel = new SolanaTradingSdk({ env }).cancelOrder({
+  ownerAddress: vault, orderPda,
+})
+const message = new TransactionMessage({
+  payerKey: vault, recentBlockhash: PublicKey.default.toBase58(),
+  instructions: [cancel],
+})
+const bytes = utils.transactionMessageToMultisigTransactionMessageBytes({
+  message, vaultPda: vault,
+})
+console.log([...bytes].join('\n'))
+```
+
+In Bash, pass the unsigned message to the pinned Squads CLI. The command below prompts and, if confirmed, submits the proposal. The member with `Initiate` permission pays the outer fee and Squads account rent in this command. Voting is separate. [Squads CLI creation and fee payer](https://github.com/Squads-Protocol/v4/blob/3a39735d0c56249bf2ce4b16b3229d7be87ad55f/cli/src/command/vault_transaction_create.rs#L93-L152)
+
+```bash
+MESSAGE_BYTES=$(node build-vault-cancel.mjs \
+  "$COW_ENV" "$COW_PROGRAM" "$SQUADS_PROGRAM" "$MULTISIG" "$VAULT_INDEX" \
+  "$SQUADS_VAULT" "$ORDER_UID" "$ORDER_PDA") && {
+  message_args=()
+  while IFS= read -r byte; do
+    message_args+=(--transaction-message "$byte")
+  done <<< "$MESSAGE_BYTES"
+  squads vault-transaction-create --rpc-url "$RPC_URL" \
+    --program-id "$SQUADS_PROGRAM" --keypair "$PROPOSER_KEYPAIR" \
+    --multisig-pubkey "$MULTISIG" --vault-index "$VAULT_INDEX" \
+    "${message_args[@]}"
+}
+```
+
+Save the creation signature, the new index printed by the CLI as `CANCEL_TX_INDEX`, and its [transaction and proposal PDAs](https://github.com/Squads-Protocol/v4/blob/3a39735d0c56249bf2ce4b16b3229d7be87ad55f/sdk/multisig/src/pda.ts#L77-L114) alongside the original order record. Inspect the new transaction with `display-transaction`. Match the multisig, vault index, proposer and new index. Expect exactly one instruction for the saved CoW program with base58 data `C` (the single byte `11`). The accounts in order are the vault signer, the same vault in the unused `created_by` slot, the exact writable order PDA and the System Program. Both vault entries display as writable signers because the message shares one key for them. The instruction changes the cancellation flag without funding another order account or altering the token delegate. Signer authority comes from the vault during execution. [CoW wire format](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/instruction/cancel_order.rs#L33-L75)
+
+Use the [vote and execution commands](#approve-and-execute) with `CANCEL_TX_INDEX` in place of `TX_INDEX`. Check that the new proposal reaches the current approval threshold and wait out the time lock from its `Approved` timestamp. The executor pays the outer execution fee. A fill can land while the proposal is pending. Reread the order before execution and reconcile any fills before replacing the remainder. After execution save its signature and verify both a successful inner CoW cancellation for the target PDA and the stored cancellation flag, if the account still exists. [Settlement and fill evidence](./cancel.mdx#reconcile-cancellation)
+
+If submission or execution times out, check the expected proposal and transaction PDAs, signature history and order state. Match the stored creator and instructions in case another proposer took the index. Submit again only after ruling out a landed or still-pending attempt. Retry a failed execution at the same approved index only if the account still exists and needs cancellation. The cancellation fails if the PDA has been closed. Use the order's transaction history to reconcile fills and verify rent payout.
+
+### Recover the vault order's rent {#recover-the-vault-orders-rent}
+
+Save the order state and fills before closing the PDA. The rent goes to its stored `created_by`, which is the vault for this walkthrough. Anyone can pay and submit the reclaim once the order is fully filled or on-chain time is strictly greater than `validTo`. For a cancelled order with an unexpired remainder, the vault must authorize early reclaim. If you need that path, the pinned CoW test CLI's `reclaim "$ORDER_PDA"` with the same `--squads-multisig` and `--squads-vault-index` flags opens a separate proposal with the vault as signer and the stored rent recipient. It also votes if the proposer has permission. Inspect and execute it at its own saved index. Wait until expiry if a prior creation attempt could still recreate the order after closure. [Reclaim roles and unsigned instruction](./cancel.mdx#reclaim-rent) · [Pinned CoW reclaim CLI](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/test-cli/src/cmd/reclaim.rs#L32-L80)

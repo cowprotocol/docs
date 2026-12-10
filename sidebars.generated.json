@@ -1,0 +1,1524 @@
+{
+  "protocol": [
+    {
+      "type": "category",
+      "label": "Introduction",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "cow-protocol/README",
+          "label": "What is CoW Protocol"
+        },
+        {
+          "type": "doc",
+          "id": "tutorials/README",
+          "label": "Tutorials"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Core ideas",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "cow-protocol/concepts/introduction/intents",
+          "label": "Intents"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/concepts/introduction/fair-combinatorial-auction",
+          "label": "Batch auctions and the solver competition"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/concepts/introduction/solvers",
+          "label": "Solvers"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/concepts/how-it-works/coincidence-of-wants",
+          "label": "Coincidence of wants"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/concepts/how-it-works/flow-of-an-order",
+          "label": "Life of an order"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Why it matters",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "cow-protocol/concepts/benefits/mev-protection",
+          "label": "MEV protection"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/concepts/benefits/price-improvement",
+          "label": "Price improvement and surplus"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Trading",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "protocol/order-types",
+          "label": "Order types and capabilities"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/concepts/order-types/market-orders",
+          "label": "Market orders"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/concepts/order-types/limit-orders",
+          "label": "Limit orders"
+        },
+        {
+          "type": "doc",
+          "id": "governance/fees/fees",
+          "label": "Fees"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Architecture",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "cow-protocol/tutorials/arbitrate/README",
+          "label": "Overview"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/tutorials/arbitrate/orderbook",
+          "label": "Order book"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/tutorials/arbitrate/autopilot",
+          "label": "Autopilot"
+        },
+        {
+          "type": "doc",
+          "id": "protocol/architecture/smart-contracts",
+          "label": "Smart contracts at a glance"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Security",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "protocol/security",
+          "label": "Security and guarantees"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Apps",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "category",
+          "label": "CoW Swap",
+          "collapsible": true,
+          "collapsed": true,
+          "items": [
+            {
+              "type": "doc",
+              "id": "cow-protocol/tutorials/cow-swap/README",
+              "label": "Overview and supported wallets"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/tutorials/cow-swap/swap",
+              "label": "Swap"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/tutorials/cow-swap/limit",
+              "label": "Limit orders"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/tutorials/cow-swap/twap",
+              "label": "TWAP orders"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/tutorials/cow-swap/native",
+              "label": "Native tokens"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/tutorials/cow-swap/swap-and-bridge",
+              "label": "Cross-chain swaps"
+            }
+          ]
+        },
+        {
+          "type": "category",
+          "label": "CoW Explorer",
+          "collapsible": true,
+          "collapsed": true,
+          "items": [
+            {
+              "type": "doc",
+              "id": "cow-protocol/tutorials/cow-explorer/README",
+              "label": "Viewing orders"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/tutorials/cow-explorer/order",
+              "label": "By order"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/tutorials/cow-explorer/address",
+              "label": "By user address"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/tutorials/cow-explorer/batch-auction",
+              "label": "By batch auction"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "build": [
+    {
+      "type": "html",
+      "defaultStyle": false,
+      "className": "cow-chain-switch-item",
+      "value": "<!-- Rendered by the chain-switch sidebar component. -->",
+      "customProps": {
+        "chainSwitch": {
+          "active": "evm",
+          "tracks": {
+            "evm": {
+              "label": "EVM",
+              "href": "/build"
+            },
+            "solana": {
+              "label": "Solana",
+              "href": "/build/solana"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "category",
+      "label": "Get started",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "build/README",
+          "label": "Overview"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/integrate/sdk",
+          "label": "Quickstart: SDK"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/integrate/api",
+          "label": "Quickstart: API"
+        },
+        {
+          "type": "doc",
+          "id": "build/get-started/networks-and-environments",
+          "label": "Networks and environments"
+        },
+        {
+          "type": "doc",
+          "id": "build/get-started/api-access",
+          "label": "API access and rate limits"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/tutorials/building",
+          "label": "Building on CoW Protocol"
+        },
+        {
+          "type": "doc",
+          "id": "build/get-started/examples",
+          "label": "Example projects"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Core concepts",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "cow-protocol/reference/core/intents/README",
+          "label": "Anatomy of an order"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/concepts/how-it-works/how-intents-are-formed",
+          "label": "Quotes, fees and slippage"
+        },
+        {
+          "type": "doc",
+          "id": "build/concepts/signing",
+          "label": "Signing and wallet types"
+        },
+        {
+          "type": "doc",
+          "id": "build/concepts/approvals",
+          "label": "Approvals and balances"
+        },
+        {
+          "type": "doc",
+          "id": "build/concepts/app-data",
+          "label": "appData"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Trading guides",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "build/guides/place-orders",
+          "label": "Place swap and limit orders"
+        },
+        {
+          "type": "doc",
+          "id": "build/guides/track-an-order",
+          "label": "Track an order: lifecycle and statuses"
+        },
+        {
+          "type": "doc",
+          "id": "build/guides/cancel-or-replace",
+          "label": "Cancel or replace an order"
+        },
+        {
+          "type": "doc",
+          "id": "build/guides/native-tokens",
+          "label": "Trade native tokens"
+        },
+        {
+          "type": "doc",
+          "id": "build/guides/trade-from-a-safe",
+          "label": "Trade from a Safe"
+        },
+        {
+          "type": "doc",
+          "id": "build/guides/trade-from-a-contract",
+          "label": "Trade from a smart contract"
+        },
+        {
+          "type": "doc",
+          "id": "governance/fees/partner-fee",
+          "label": "Partner fees"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Advanced features",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "build/advanced/choose-a-mechanism",
+          "label": "Choose a mechanism"
+        },
+        {
+          "type": "category",
+          "label": "CoW Hooks",
+          "link": {
+            "type": "doc",
+            "id": "cow-protocol/concepts/order-types/cow-hooks"
+          },
+          "collapsible": true,
+          "collapsed": true,
+          "items": [
+            {
+              "type": "doc",
+              "id": "cow-protocol/tutorials/hook-dapp/hook-dapp",
+              "label": "Build a Hook dApp"
+            }
+          ]
+        },
+        {
+          "type": "category",
+          "label": "Programmatic orders",
+          "link": {
+            "type": "doc",
+            "id": "cow-protocol/concepts/order-types/programmatic-orders"
+          },
+          "collapsible": true,
+          "collapsed": true,
+          "items": [
+            {
+              "type": "doc",
+              "id": "cow-protocol/concepts/order-types/twap-orders",
+              "label": "TWAP orders"
+            },
+            {
+              "type": "doc",
+              "id": "build/advanced/programmatic-orders/stop-loss",
+              "label": "Build an oracle stop-loss order"
+            },
+            {
+              "type": "doc",
+              "id": "build/advanced/programmatic-orders/custom-conditional-order",
+              "label": "Write a custom conditional order"
+            },
+            {
+              "type": "doc",
+              "id": "build/advanced/programmatic-orders/relay-and-monitor",
+              "label": "Relay and monitor conditional orders"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/concepts/order-types/milkman-orders",
+              "label": "Milkman orders"
+            }
+          ]
+        },
+        {
+          "type": "category",
+          "label": "Flash loans",
+          "link": {
+            "type": "doc",
+            "id": "cow-protocol/concepts/flash-loans/Introduction"
+          },
+          "collapsible": true,
+          "collapsed": true,
+          "items": [
+            {
+              "type": "doc",
+              "id": "cow-protocol/concepts/flash-loans/how-it-works",
+              "label": "How flash loans work"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/concepts/order-types/pay-debt-flash-loans",
+              "label": "Lender authorization"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/tutorials/cow-swap/flash-loans",
+              "label": "Repay Aave debt with collateral"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/concepts/flash-loans/integrators",
+              "label": "Make your lending protocol compatible"
+            }
+          ]
+        },
+        {
+          "type": "category",
+          "label": "Atomic bundles",
+          "link": {
+            "type": "doc",
+            "id": "cow-protocol/concepts/order-types/wrappers"
+          },
+          "collapsible": true,
+          "collapsed": true,
+          "items": [
+            {
+              "type": "doc",
+              "id": "cow-protocol/integrate/wrappers",
+              "label": "Build a bundle contract"
+            },
+            {
+              "type": "doc",
+              "id": "build/advanced/atomic-bundles/use-in-an-order",
+              "label": "Use a bundle in an order"
+            }
+          ]
+        },
+        {
+          "type": "doc",
+          "id": "build/advanced/cross-chain-swaps",
+          "label": "Cross-chain swaps"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/concepts/order-types/fast-path-orders",
+          "label": "Fast-path orders"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Widget",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "cow-protocol/integrate/widget",
+          "label": "Embed the widget"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/tutorials/widget/widget",
+          "label": "Configure"
+        },
+        {
+          "type": "doc",
+          "id": "build/widget/events-and-wallet-provider",
+          "label": "Events and wallet provider"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/tutorials/swap-in-safe-app/README",
+          "label": "Safe App starter"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Ship",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "build/ship/test-and-go-live",
+          "label": "Test and go live"
+        },
+        {
+          "type": "doc",
+          "id": "build/ship/troubleshooting",
+          "label": "Troubleshooting and support"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "More ways to integrate",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "cow-protocol/tutorials/cow-swap/custom-links",
+          "label": "Deep links to CoW Swap"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/tutorials/solvers/routes_integration",
+          "label": "Get your liquidity routed"
+        },
+        {
+          "type": "category",
+          "label": "Pay per quote with x402",
+          "link": {
+            "type": "doc",
+            "id": "cow-protocol/integrate/x402"
+          },
+          "collapsible": true,
+          "collapsed": true,
+          "items": [
+            {
+              "type": "doc",
+              "id": "cow-protocol/integrate/x402-recovery",
+              "label": "Recovery and withdrawals"
+            }
+          ]
+        },
+        {
+          "type": "doc",
+          "id": "build/more/protocol-data",
+          "label": "Query protocol data"
+        },
+        {
+          "type": "doc",
+          "id": "llms",
+          "label": "Build with AI"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Reference",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "ref",
+          "id": "cow-protocol/reference/apis/orderbook",
+          "label": "Order Book API",
+          "className": "cow-ref-shortcut"
+        },
+        {
+          "type": "ref",
+          "id": "reference/order-model/order-statuses",
+          "label": "Order statuses and settlement",
+          "className": "cow-ref-shortcut"
+        },
+        {
+          "type": "ref",
+          "id": "cow-protocol/reference/core/signing-schemes",
+          "label": "Signing schemes",
+          "className": "cow-ref-shortcut"
+        },
+        {
+          "type": "ref",
+          "id": "cow-protocol/reference/core/intents/app-data",
+          "label": "appData schema",
+          "className": "cow-ref-shortcut"
+        },
+        {
+          "type": "ref",
+          "id": "reference/errors",
+          "label": "Errors",
+          "className": "cow-ref-shortcut"
+        },
+        {
+          "type": "ref",
+          "id": "cow-protocol/reference/core/tokens",
+          "label": "Supported tokens",
+          "className": "cow-ref-shortcut"
+        },
+        {
+          "type": "ref",
+          "id": "reference/networks-and-deployments",
+          "label": "Networks and deployments",
+          "className": "cow-ref-shortcut"
+        },
+        {
+          "type": "ref",
+          "id": "cow-protocol/reference/sdks/cow-sdk/README",
+          "label": "TypeScript SDK",
+          "className": "cow-ref-shortcut"
+        }
+      ]
+    }
+  ],
+  "buildSolana": [
+    {
+      "type": "html",
+      "defaultStyle": false,
+      "className": "cow-chain-switch-item",
+      "value": "<!-- Rendered by the chain-switch sidebar component. -->",
+      "customProps": {
+        "chainSwitch": {
+          "active": "solana",
+          "tracks": {
+            "evm": {
+              "label": "EVM",
+              "href": "/build"
+            },
+            "solana": {
+              "label": "Solana",
+              "href": "/build/solana"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "category",
+      "label": "Get started",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "build/solana/README",
+          "label": "Build on Solana"
+        },
+        {
+          "type": "doc",
+          "id": "build/solana/quickstart-sdk",
+          "label": "Quickstart: SDK"
+        },
+        {
+          "type": "doc",
+          "id": "build/solana/quickstart-api",
+          "label": "Quickstart: API"
+        },
+        {
+          "type": "doc",
+          "id": "build/solana/environments",
+          "label": "Environments"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Core concepts",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "build/solana/concepts/intent-model",
+          "label": "The intent model"
+        },
+        {
+          "type": "doc",
+          "id": "build/solana/concepts/sponsored-orders",
+          "label": "Sponsored and user-funded orders"
+        },
+        {
+          "type": "doc",
+          "id": "build/solana/concepts/approvals",
+          "label": "Approvals and settlement buffers"
+        },
+        {
+          "type": "doc",
+          "id": "build/solana/concepts/quotes",
+          "label": "Quotes, fees and slippage"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Trading guides",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "build/solana/guides/place-orders",
+          "label": "Place swap and limit orders"
+        },
+        {
+          "type": "doc",
+          "id": "build/solana/guides/trade-from-a-squads-vault",
+          "label": "Trade from a Squads vault"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/integrate/solana",
+          "label": "Track an order: lifecycle and statuses"
+        },
+        {
+          "type": "doc",
+          "id": "build/solana/guides/cancel",
+          "label": "Cancel orders and reclaim rent"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Ship",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "build/solana/test-and-go-live",
+          "label": "Test and go live"
+        },
+        {
+          "type": "doc",
+          "id": "build/solana/troubleshooting",
+          "label": "Troubleshooting and support"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Reference",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "ref",
+          "id": "reference/apis/orderbook-solana",
+          "label": "Order Book API (Solana)",
+          "className": "cow-ref-shortcut"
+        },
+        {
+          "type": "ref",
+          "id": "reference/sdks/solana-trading",
+          "label": "Solana trading SDK",
+          "className": "cow-ref-shortcut"
+        },
+        {
+          "type": "ref",
+          "id": "cow-protocol/reference/core/tokens",
+          "label": "Supported tokens",
+          "className": "cow-ref-shortcut"
+        },
+        {
+          "type": "ref",
+          "id": "reference/errors",
+          "label": "Errors",
+          "className": "cow-ref-shortcut"
+        }
+      ]
+    }
+  ],
+  "solvers": [
+    {
+      "type": "category",
+      "label": "Get started",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "solvers/README",
+          "label": "Overview"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/tutorials/solvers/onboard",
+          "label": "Join the EVM solver competition"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/tutorials/solvers/local_test",
+          "label": "Run a solver locally"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "How solving works",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "cow-protocol/reference/core/auctions/the-problem",
+          "label": "The solving problem"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/reference/core/auctions/fast-path",
+          "label": "Fast-path flow"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/tutorials/arbitrate/solver/driver",
+          "label": "Driver"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/tutorials/arbitrate/solver/solver-engine",
+          "label": "Solver engine"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Build and optimise",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "cow-protocol/tutorials/solvers/optimal-bidding",
+          "label": "Bidding strategy"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/tutorials/solvers/flashloans_support",
+          "label": "Flash-loan orders"
+        },
+        {
+          "type": "doc",
+          "id": "solvers/build/atomic-bundle-orders",
+          "label": "Atomic-bundle orders"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/tutorials/solvers/solver-7702-delegate",
+          "label": "Parallel settlement submission"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Competition",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "cow-protocol/reference/core/auctions/competition-rules",
+          "label": "Rules"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/reference/core/auctions/rewards",
+          "label": "Rewards"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/reference/core/auctions/accounting",
+          "label": "Accounting and payouts"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/reference/core/auctions/bonding-pools",
+          "label": "Bonding pools"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Reference",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "cow-protocol/reference/apis/driver",
+          "label": "Driver API"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/reference/apis/solver",
+          "label": "Solver API"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/reference/core/auctions/schema",
+          "label": "Auction instance and solution schema"
+        },
+        {
+          "type": "ref",
+          "id": "cow-protocol/reference/contracts/core/README",
+          "label": "Smart contracts",
+          "className": "cow-ref-shortcut"
+        },
+        {
+          "type": "ref",
+          "id": "reference/networks-and-deployments",
+          "label": "Networks and deployments",
+          "className": "cow-ref-shortcut"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Help",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "solvers/faq",
+          "label": "FAQ"
+        }
+      ]
+    }
+  ],
+  "reference": [
+    {
+      "type": "doc",
+      "id": "reference/README",
+      "label": "Overview"
+    },
+    {
+      "type": "category",
+      "label": "APIs",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "category",
+          "label": "Order Book API (EVM)",
+          "link": {
+            "type": "doc",
+            "id": "cow-protocol/reference/apis/orderbook"
+          },
+          "collapsible": true,
+          "collapsed": true,
+          "items": [
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/post-api-v1-orders",
+              "label": "Create a new order"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/delete-api-v1-orders",
+              "label": "Cancel multiple orders by marking them invalid with a timestamp"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/post-api-v1-orders-by-uids",
+              "label": "Read orders by UID list"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-api-v1-orders-uid",
+              "label": "Read an order by UID"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/delete-api-v1-orders-uid",
+              "label": "Cancel an order by marking it invalid with a timestamp"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-api-v1-orders-uid-status",
+              "label": "Read order competition status"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-api-v1-transactions-txhash-orders",
+              "label": "Get orders by settlement transaction hash"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-api-v2-trades",
+              "label": "Get existing trades (paginated)"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-api-v1-auction",
+              "label": "Get the current batch auction"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-api-v1-account-owner-orders",
+              "label": "Get orders of one user paginated"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-api-v1-token-token-native-price",
+              "label": "Get native price for the given token"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/post-api-v1-quote",
+              "label": "Quote a price and fee for the specified order parameters"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/post-api-v1-quote-stream",
+              "label": "Stream progressively improving quotes as solvers respond"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-api-v2-solver-competition-auction-id",
+              "label": "Read a competition by auction ID"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-api-v2-solver-competition-by-tx-hash-tx-hash",
+              "label": "Read a competition by settlement hash"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-api-v2-solver-competition-latest",
+              "label": "Read the latest competition"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-api-v1-version",
+              "label": "Read the service version"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-api-v1-app-data-app-data-hash",
+              "label": "Get the full `appData` from contract `appDataHash`"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/put-api-v1-app-data-app-data-hash",
+              "label": "Register appData at an expected hash"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/put-api-v1-app-data",
+              "label": "Register appData and compute its hash"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-api-v1-users-address-total-surplus",
+              "label": "Get the total surplus earned by the user"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/post-restricted-api-v1-debug-simulation",
+              "label": "Simulate an arbitrary order"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-restricted-api-v1-debug-simulation-uid",
+              "label": "Get Tenderly simulation request for an order"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-restricted-api-v1-debug-order-uid",
+              "label": "Debug an order's lifecycle"
+            }
+          ]
+        },
+        {
+          "type": "category",
+          "label": "Order Book API (Solana)",
+          "link": {
+            "type": "doc",
+            "id": "reference/apis/orderbook-solana"
+          },
+          "collapsible": true,
+          "collapsed": true,
+          "items": [
+            {
+              "type": "doc",
+              "id": "reference/apis/orderbook-solana/get-api-v1-account-owner-orders",
+              "label": "List orders by owner"
+            },
+            {
+              "type": "doc",
+              "id": "reference/apis/orderbook-solana/get-api-v1-orders-uid",
+              "label": "Read an order by UID"
+            },
+            {
+              "type": "doc",
+              "id": "reference/apis/orderbook-solana/get-api-v1-orders-uid-status",
+              "label": "Read order competition status"
+            },
+            {
+              "type": "doc",
+              "id": "reference/apis/orderbook-solana/get-api-v2-trades",
+              "label": "List trades by order or owner"
+            },
+            {
+              "type": "doc",
+              "id": "reference/apis/orderbook-solana/get-api-v2-solver-competition-auction-id",
+              "label": "Read a competition by auction ID"
+            },
+            {
+              "type": "doc",
+              "id": "reference/apis/orderbook-solana/get-api-v2-solver-competition-by-tx-hash-tx-hash",
+              "label": "Read a competition by settlement signature"
+            },
+            {
+              "type": "doc",
+              "id": "reference/apis/orderbook-solana/get-api-v2-solver-competition-latest",
+              "label": "Read the latest competition"
+            },
+            {
+              "type": "doc",
+              "id": "reference/apis/orderbook-solana/post-api-v1-orders",
+              "label": "Submit a sponsored order"
+            },
+            {
+              "type": "doc",
+              "id": "reference/apis/orderbook-solana/post-api-v1-quote",
+              "label": "Request an order quote"
+            },
+            {
+              "type": "doc",
+              "id": "reference/apis/orderbook-solana/get-api-v1-app-data-app-data-hash",
+              "label": "Read appData by hash"
+            },
+            {
+              "type": "doc",
+              "id": "reference/apis/orderbook-solana/put-api-v1-app-data-app-data-hash",
+              "label": "Register appData at an expected hash"
+            },
+            {
+              "type": "doc",
+              "id": "reference/apis/orderbook-solana/put-api-v1-app-data",
+              "label": "Register appData and compute its hash"
+            },
+            {
+              "type": "doc",
+              "id": "reference/apis/orderbook-solana/get-api-v1-version",
+              "label": "Read the service version"
+            }
+          ]
+        },
+        {
+          "type": "doc",
+          "id": "reference/errors",
+          "label": "Errors"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "SDKs",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "category",
+          "label": "TypeScript SDK",
+          "link": {
+            "type": "doc",
+            "id": "cow-protocol/reference/sdks/cow-sdk/README"
+          },
+          "collapsible": true,
+          "collapsed": true,
+          "items": [
+            {
+              "type": "doc",
+              "id": "reference/sdks/trading",
+              "label": "Trading (EVM)"
+            },
+            {
+              "type": "doc",
+              "id": "reference/sdks/solana-trading",
+              "label": "Solana trading"
+            },
+            {
+              "type": "doc",
+              "id": "reference/sdks/order-book",
+              "label": "Order book client"
+            },
+            {
+              "type": "doc",
+              "id": "reference/sdks/order-signing",
+              "label": "Order signing"
+            },
+            {
+              "type": "doc",
+              "id": "reference/sdks/app-data",
+              "label": "appData"
+            },
+            {
+              "type": "doc",
+              "id": "reference/sdks/composable",
+              "label": "Composable orders"
+            },
+            {
+              "type": "doc",
+              "id": "reference/sdks/bridging",
+              "label": "Bridging"
+            },
+            {
+              "type": "doc",
+              "id": "reference/sdks/flash-loans",
+              "label": "Flash loans"
+            },
+            {
+              "type": "doc",
+              "id": "reference/sdks/cow-shed",
+              "label": "CoW Shed"
+            },
+            {
+              "type": "doc",
+              "id": "reference/sdks/subgraph",
+              "label": "Subgraph"
+            },
+            {
+              "type": "doc",
+              "id": "reference/sdks/adapters",
+              "label": "Adapters"
+            },
+            {
+              "type": "doc",
+              "id": "reference/sdks/low-level",
+              "label": "Low-level packages"
+            }
+          ]
+        },
+        {
+          "type": "doc",
+          "id": "reference/sdks/widget-parameters",
+          "label": "Widget parameters"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Order model",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "reference/order-model/order-schema",
+          "label": "Order schema and UID"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/reference/core/signing-schemes",
+          "label": "Signing schemes"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/reference/core/intents/app-data",
+          "label": "appData schema"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/reference/core/intents/hooks",
+          "label": "Hook parameters"
+        },
+        {
+          "type": "doc",
+          "id": "reference/order-model/order-statuses",
+          "label": "Order statuses"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Smart contracts",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "category",
+          "label": "Core",
+          "collapsible": true,
+          "collapsed": true,
+          "items": [
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/contracts/core/README",
+              "label": "Overview"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/contracts/core/settlement",
+              "label": "GPv2Settlement"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/contracts/core/vault-relayer",
+              "label": "GPv2VaultRelayer"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/contracts/core/allowlist",
+              "label": "GPv2AllowlistAuthentication"
+            }
+          ]
+        },
+        {
+          "type": "category",
+          "label": "Periphery",
+          "collapsible": true,
+          "collapsed": true,
+          "items": [
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/contracts/periphery/README",
+              "label": "Overview"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/contracts/periphery/eth_flow",
+              "label": "Eth-flow"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/contracts/periphery/hooks-trampoline",
+              "label": "HooksTrampoline"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/contracts/periphery/composable-cow",
+              "label": "ComposableCoW"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/contracts/periphery/cow-uid-generator",
+              "label": "CoWUidGenerator"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/contracts/periphery/flashloans",
+              "label": "Flash loan router"
+            },
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/contracts/periphery/wrapper",
+              "label": "Atomic bundles"
+            }
+          ]
+        },
+        {
+          "type": "category",
+          "label": "Programmatic order types",
+          "collapsible": true,
+          "collapsed": true,
+          "items": [
+            {
+              "type": "doc",
+              "id": "cow-protocol/reference/contracts/programmatic/twap",
+              "label": "TWAP"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Networks and tokens",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "reference/networks-and-deployments",
+          "label": "Networks and deployments"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/reference/core/tokens",
+          "label": "Supported tokens"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Resources",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "reference/changelog",
+          "label": "Changelog and migrations"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/reference/core/definitions",
+          "label": "Glossary"
+        }
+      ]
+    }
+  ],
+  "governance": [
+    {
+      "type": "category",
+      "label": "CoW DAO",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "governance/README",
+          "label": "Governance"
+        },
+        {
+          "type": "doc",
+          "id": "governance/mission",
+          "label": "Mission statement"
+        },
+        {
+          "type": "doc",
+          "id": "governance/token",
+          "label": "Token"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Process",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "governance/process/README",
+          "label": "Governance process"
+        },
+        {
+          "type": "doc",
+          "id": "governance/process/template",
+          "label": "CIP template"
+        },
+        {
+          "type": "doc",
+          "id": "governance/snapshot",
+          "label": "Snapshot (voting)"
+        },
+        {
+          "type": "doc",
+          "id": "governance/multisigs",
+          "label": "Multisigs"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Grants",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "governance/grants/README",
+          "label": "Overview"
+        },
+        {
+          "type": "doc",
+          "id": "governance/grants/how-to-apply",
+          "label": "How to apply"
+        },
+        {
+          "type": "doc",
+          "id": "governance/grants/grant-types",
+          "label": "Grant types"
+        },
+        {
+          "type": "doc",
+          "id": "governance/grants/program-structure",
+          "label": "Program structure"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Affiliate program",
+      "collapsible": true,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "doc",
+          "id": "cow-protocol/affiliate-program/README",
+          "label": "Overview"
+        },
+        {
+          "type": "doc",
+          "id": "cow-protocol/affiliate-program/faq",
+          "label": "FAQ"
+        }
+      ]
+    }
+  ]
+}

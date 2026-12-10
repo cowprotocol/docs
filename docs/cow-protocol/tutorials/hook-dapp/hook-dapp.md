@@ -1,117 +1,107 @@
 ---
+title: "Build a Hook dApp"
+description: "Build a Hook dApp that adds an action before or after a swap in CoW Swap."
 sidebar_position: 5
 ---
 
-# CoW Hook dApp
+# Build a Hook dApp
 
-### [What are CoW Hooks?](/cow-protocol/concepts/order-types/cow-hooks)
+A Hook dApp lets a trader add a contract call before or after a swap. CoW Swap embeds the app in an [iframe](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/iframe).
 
-### [Technical specification](/cow-protocol/reference/core/intents/hooks)
+<span id="what-are-cow-hooks" />
+<span id="technical-specification" />
 
-| <img alt="Demo" src="/img/tutorials/hooks-store.png" width="300"/> | <img alt="Demo" src="/img/tutorials/hooks-store-list.png" width="300"/> |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-
-**Hook dApp** - is an application that allows you to conveniently program an order to perform any action before or after a swap.
-
-In the CoW Swap interface you can find several hooks for different tasks. For example, you can claim GNO from Gnosis validators before your swap. You can also specify an arbitrary call to a smart contract before or after your swap using the "Build your own hooks" dApp.
-
-But that's not all. You can also develop your own application that will install a hook in CoW Swap!
-For this purpose, there is a custom application based on [iframe](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/iframe).
-
-In order to add a custom hook, you need to:
-
-- Click "add Pre/Post-Hook Action"
-- Go to "My Custom Hooks" tab
-- Paste a URL of the hook dApp
-
-<img alt="Demo" src="/img/tutorials/hooks-store-custom-hooks.png" width="300"/>
-
-:::note
-
-CoW Hooks are still under development!   
-But you can test it by switching "Enable hooks" toggle ON in the Swap settings. 
-
-:::
+For background, see [CoW Hooks](/cow-protocol/concepts/order-types/cow-hooks) and the [technical specification](/cow-protocol/reference/core/intents/hooks).
 
 ## How to develop CoW Hook dApps
 
-CoW Hook dApp is a web application that communicates with CoW Swap using [post-messages](https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage).  
-For your convenience there is a npm library [`@cowprotocol/hook-dapp-lib`](https://www.npmjs.com/package/@cowprotocol/hook-dapp-lib) which provides everything necessary to get started with your hook dApp development.
+Use [`@cowprotocol/hook-dapp-lib`](https://www.npmjs.com/package/@cowprotocol/hook-dapp-lib) to exchange [messages](https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage) with CoW Swap.
 
 ### Install
 
-```bash
-yarn add @cowprotocol/hook-dapp-lib
-```
+In an empty directory with Node.js 24, install the hook library and Vite. The example uses the library's iframe context and its `addHook` and `editHook` actions. [Library entry point](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/libs/hook-dapp-lib/src/initCoWHookDapp.ts)
 
 ```bash
-npm install @cowprotocol/hook-dapp-lib
+npm init -y
+npm install --save-exact @cowprotocol/hook-dapp-lib@2.2.14
+npm install --save-dev --save-exact vite@8.1.4
 ```
-
-It provides:
-
-- [`EIP-1193`](https://eips.ethereum.org/EIPS/eip-1193) provider to interact with a user wallet
-- `HookDappContext` which contains environment parameters (chainId, account, etc.) and current order parameters (sell token, validTo, etc.)
-
-And it expects calling following callbacks:
-
-- `addHook` when a hook data is ready and can be added to an order
-- `editHook` when hook parameters were changed (edit mode)
-- `setSellToken / setBuyToken` if you want to change the trade assets
 
 ### Quick start
 
-Let's create a simple hook dApp that checks the COW token balance of the order creator.
+Create `index.html` at the root of that directory. Its module entry lets Vite compile TypeScript and resolve the library import.
 
 ```html
-<html>
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8"><title>COW balance hook</title></head>
   <body>
-    <button id="actionButton">Add or edit hook</button>
-
-    <script>
-      import { initCoWHookDapp, HookDappContext } from '@cowprotocol/hook-dapp-lib'
-
-      // Encoded call of ERC20.balanceOf(account)
-      const CALL_DATA = account => `0x70a08231000000000000000000000000${account.slice(2)}`
-
-      let context: HookDappContext | null = null
-
-      const { actions, provider } = initCoWHookDapp({ onContext: (_context) => context = _context })
-
-      provider.request({ method: 'eth_chainId' }).then(chainId => {
-          console.log(`User is connected to a network with id=${chainId}`)
-      })
-
-      document.getElementById('actionButton').addEventListener('click', () => {
-        if (!context) {
-          console.log('App is not loaded yet, please wait a bit.')
-          return
-        }
-
-        // Edit a hook
-        if (context.hookToEdit) {
-            actions.editHook({
-                ...context.hookToEdit,
-                hook: {
-                    ...context.hookToEdit.hook,
-                    gasLimit: '40000'
-                }
-            })
-        } else {
-            // Create a hook
-            actions.addHook({
-                hook: {
-                    target: '0xdef1ca1fb7fbcdc777520aa7f396b4e015f497ab', // COW token
-                    callData: CALL_DATA(context.account),
-                    gasLimit: '32000'
-                }
-            })
-        }
-      })
-    </script>
+    <button id="actionButton" type="button" disabled>Add or edit hook</button>
+    <p id="status" role="status">Waiting for CoW Swap.</p>
+    <script type="module" src="/main.ts"></script>
   </body>
 </html>
 ```
+
+Create `main.ts` next to it. This example constructs a read-only call to the Ethereum mainnet COW token's `balanceOf(account)`. The token returns a balance when the hook executes. The example does not compare it with a minimum or enforce a swap condition.
+
+```typescript
+import { initCoWHookDapp, type HookDappContext } from '@cowprotocol/hook-dapp-lib'
+
+const button = document.querySelector<HTMLButtonElement>('#actionButton')!
+const status = document.querySelector<HTMLElement>('#status')!
+const cowToken = '0xdef1ca1fb7fbcdc777520aa7f396b4e015f497ab'
+let context: HookDappContext | undefined
+
+const { actions } = initCoWHookDapp({
+  onContext(next) {
+    context = next
+    button.disabled = next.chainId !== 1 || next.isSmartContract === true ||
+      !/^0x[0-9a-f]{40}$/i.test(next.account ?? '')
+    button.textContent = next.hookToEdit ? 'Update hook' : 'Add hook'
+    status.textContent = button.disabled
+      ? 'Select an Ethereum mainnet EOA in CoW Swap.'
+      : 'Ready to add the balance call to the order.'
+  },
+})
+
+button.addEventListener('click', () => {
+  if (button.disabled || !context?.account) return
+  const hook = {
+    target: cowToken,
+    callData: '0x70a08231' + context.account.slice(2).padStart(64, '0'),
+    gasLimit: '40000',
+  }
+  if (context.hookToEdit) {
+    actions.editHook({ ...context.hookToEdit, hook })
+  } else {
+    actions.addHook({ hook })
+  }
+})
+```
+
+Run `npx vite` and open the local address it prints. The standalone page shows **Waiting for CoW Swap** with a disabled button. The host supplies the chain and account when it embeds the app. Run `npx vite build` to generate the static site in `dist/`. For a custom-hook integration, save the [manifest](#manifest) as `public/manifest.json` before building. Serve `dist/` at your HTTPS app origin. Serve its `/manifest.json` with `Content-Type: application/json` and allow the CoW Swap origin to read it with CORS (for production, `Access-Control-Allow-Origin: https://swap.cow.fi`). Allow CoW Swap to frame the app.
+
+:::note
+
+In the CoW Swap settings, turn on **Enable Hooks** to open the hook selector when the selected trade supports hooks. [CoW Swap settings](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/apps/cowswap-frontend/src/modules/tradeWidgetAddons/containers/SettingsDropdown/SettingsDropdown.container.tsx#L119-L135)
+
+:::
+
+<figure>
+  <img alt="Pre- and post-hook actions in the swap form" src="/img/tutorials/hooks-store.png" width="300" />
+  <img alt="Hook selector with available apps" src="/img/tutorials/hooks-store-list.png" width="300" />
+  <figcaption>Open the hook selector from the swap form to choose an app, such as the GNO claim hook, or build your own contract call.</figcaption>
+</figure>
+
+In **Add Pre-Hook Action → My Custom Hooks**, enter the app’s base URL. In the CoW Swap tab’s Network panel, verify the manifest request succeeds from that origin, returns JSON with the expected CORS header, and the form shows your app name. A direct visit to the manifest only checks reachability. The loader checks the media type before it parses the manifest. [Pinned custom dApp loader](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/apps/cowswap-frontend/src/modules/hooksStore/pure/AddCustomHookForm/CustomDappLoader/index.tsx#L76-L106)
+
+<figure>
+  <img alt="My Custom Hooks tab with an app URL field" src="/img/tutorials/hooks-store-custom-hooks.png" width="300" />
+  <figcaption>Enter your app URL in My Custom Hooks.</figcaption>
+</figure>
+
+In the embedded app, select an Ethereum mainnet EOA, add the hook, then reopen it in edit mode to update the same entry. Inspect the target and calldata in the draft order before signing.
 
 ### Types specification
 
@@ -144,28 +134,28 @@ const { actions, provider } = initCoWHookDapp({ onContext(context: HookDappConte
 | Parameter                    | Type                                   | Description                                                         |
 | ---------------------------- | -------------------------------------- | ------------------------------------------------------------------- |
 | `addHook`                    | `(payload: CowHookCreation) => void`   | The callback should be executed once the hook is ready to be added. |
-| `editHook`                   | `(payload: CowHookDetails) => void`    | The callback should be executed when the hook data is changed.      |
+| `editHook`                   | `(payload: CowHookToEdit) => void`    | Call with the existing hook’s `uuid` and the updated hook. The updated hook does not need a `dappId`.      |
 | `setSellToken / setBuyToken` | `(token: { address: string }) => void` | Optionally you can change the asset for sell/buy.                   |
 
 ### Manifest
 
 As stated at the beginning of this document, in the CoW Swap interface you can add your application as a custom application.  
-To do this, the application must contain `manifest.json` file with following structure:
+Use your own app name, identifier, HTTPS website and icon URL. This example ID is Keccak-256 of the UTF-8 text `COW balance hook`, written without the leading `0x`. Keep your ID stable so orders can reopen the app that created their hook.
 
 ```json
 {
   "cow_hook_dapp": {
-    "id": "06a2747d08f0026f47aebb91ac13172a318eb3f6116f742751e2d83cc61b8753",
-    "name": "Your Hook Dapp",
-    "descriptionShort": "Your Hook Dapp short description",
-    "description": "Your Hook Dapp full description",
+    "id": "a8fd5f66928c9471907a627bf5ea250a7666eeb95b43b7af37d4313d8726fec8",
+    "name": "COW balance hook",
+    "descriptionShort": "Read your COW balance before a swap",
+    "description": "Add an Ethereum mainnet COW balanceOf call for your account.",
     "version": "0.0.1",
     "website": "https://your-cow-hook.dapp",
-    "image": "http://your-cow-hook.dapp/logo.png",
+    "image": "https://your-cow-hook.dapp/logo.png",
     "conditions": {
       "position": "pre",
-      "smartContractWalletSupported": false,
-      "supportedNetworks": [1, 100, 42161]
+      "walletCompatibility": ["EOA"],
+      "supportedNetworks": [1]
     }
   }
 }
@@ -173,7 +163,7 @@ To do this, the application must contain `manifest.json` file with following str
 
 | Parameter                        | Type                            | Description                                                                                                                                                                                                            |
 | -------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                             | `string`                        | 64-bit hex application identifier `(keccak256(YOUR_APP_NAME))`. This value is used to match hooks in an order with the dApp that generated the hook.                                                                   |
+| `id`                             | `string`                        | 32-byte application identifier encoded as 64 hexadecimal characters without `0x`. This value is used to match hooks in an order with the dApp that generated the hook.                                                                   |
 | `name`                           | `string`                        | The name of the Hook Dapp.                                                                                                                                                                                             |
 | `descriptionShort`               | `string`                        | A short description.                                                                                                                                                                                                   |
 | `description`                    | `string`                        | A full, detailed description of the Hook Dapp.                                                                                                                                                                         |
@@ -184,7 +174,7 @@ To do this, the application must contain `manifest.json` file with following str
 | `conditions.walletCompatibility` | `HookDappWalletCompatibility[]` | Indicates whether the Hook Dapp supports smart contract wallets or EOAs.                                                                                                                                               |
 | `conditions.supportedNetworks`   | `array` of `integers`           | List of supported network IDs (e.g., `1` for Ethereum mainnet, `100` for Gnosis chain, `42161` for Arbitrum, `8453` for Base). If not set, then the Hook Dapp will be available for any network supported by CoW Swap. |
 
-## Advanced Hook Dapps
+## Advanced Hook dApps
 
 For more complex scenarios, such as transferring the buy amount to another smart-contract or other smart-contract related actions, you will probably need CoW Shed:
 

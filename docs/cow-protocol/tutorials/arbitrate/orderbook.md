@@ -1,12 +1,13 @@
 ---
 sidebar_position: 1
+description: "See how the order book serves quotes, validates orders and stores them for the auction."
 ---
 
 # Order book
 
 The orderbook is the main API that traders, UIs and other integrations use to interact with CoW Protocol.
 
-Its implementation can be found [here](https://github.com/cowprotocol/services/tree/main/crates/orderbook). The API is documented in detail [here](../../reference/apis/orderbook). 
+See the [Order book implementation](https://github.com/cowprotocol/services/tree/main/crates/orderbook) and the [Order Book API](../../reference/apis/orderbook).
 
 ## Overview
 
@@ -22,7 +23,7 @@ sequenceDiagram
     actor User
     participant Order book
     participant Solver1
-    User->>Order book: POST /quote
+    User->>Order book: POST /api/v1/quote
     activate Order book
     Order book->>SolverN: quote?
     activate SolverN
@@ -34,13 +35,13 @@ sequenceDiagram
     deactivate Solver1
     SolverN-->>Order book: result
     deactivate SolverN
-    Order book->>Order book: simulate quote
+    Order book->>Order book: verify estimates when requested and possible
     Order book->>Order book: pick best result
     Order book->>Database: store quote
     Order book-->>User: quote
     deactivate Order book
     User->>User: 🖊 Sign order
-    User->>Order book: POST /order
+    User->>Order book: POST /api/v1/orders
     activate Order book
     Order book->>Order book: verify order
     Order book->>Database: fetch quote
@@ -55,27 +56,26 @@ sequenceDiagram
     Order book-->>User: order UID
     deactivate Order book
     User->>User: ⏳ Wait for happy moo
-    User->>Order book: GET /trades
+    User->>Order book: GET /api/v2/trades?orderUid=UID
     activate Order book
     Order book->>Database: lookup order
-    Database-->>Order book: order & trades
+    Database-->>Order book: matching fills
     Order book-->>User: trades
     deactivate Order book
 ```
 
-After selecting the parameters of their trade, most traders want to see an estimate of how much tokens they will receive in order to pick a reasonable limit price.
+After selecting the parameters of their trade, most traders want to see an estimate of how many tokens they will receive in order to pick a reasonable limit price.
 For that they send a `/quote` request to the orderbook. 
 The orderbook is connected to a subset of solvers that are participating in the competitions (technically their [**drivers**](./solver/driver)) and creates price estimates by sending these solvers a request to solve a batch auction containing just a single order.
 
-The orderbook may simulate quotes if possible to make sure their proposed solution would pass given the current state of the chain and picks the one maximizing the traders' output (the solver winning the quote is rewarded by the protocol). 
-The quote is turned into an order that is returned to the trader and is ready to be signed by the user.
+The Order Book ranks estimates according to the requested price quality. The response contains quoted order fields and estimated fees. Before signing, the client applies the intended costs, fees and slippage to the variable side to calculate the protected amounts. [Quote amounts and signed limits](/cow-protocol/concepts/how-it-works/how-intents-are-formed#display-estimates-and-protected-amounts)
 
 Once signed, the trader will post the order for inclusion in the next batch.
-At this stage the orderbook will verify the order is valid and either fetch the existing quote or create a new one (the "expected" out amount at order placement time is relevant for order classification and fee policies).
-Finally it stores the order in the database, so that the autopilot can index it, and returns the uniquer identifier to the trader.
+At this stage the Order Book validates the order and can look up or estimate a quote to check whether the signed limit is outside the market.
+Finally it stores the order in the database, so that the autopilot can index it, and returns the unique identifier to the trader.
 
 Now it's the protocol's and solvers' turn to distribute and match the order.
-During this time, the trader may request status updates about their order from the orderbook and finally request information about the executed trade and solver competition.
+Use the same EVM deployment for [the quote](/cow-protocol/reference/apis/orderbook/post-api-v1-quote), [order creation](/cow-protocol/reference/apis/orderbook/post-api-v1-orders) and reads. To find the order’s fills, call `GET /api/v2/trades?orderUid=UID`, replacing `UID` with the returned order UID. The endpoint takes exactly one of `owner` or `orderUid`. To inspect the ranked proposals for a known auction, call `GET /api/v2/solver_competition/{auction_id}`. Match a winning proposal’s transaction hash to the fill and receipt to verify execution. [Trade lookup](/cow-protocol/reference/apis/orderbook/get-api-v2-trades) · [Competition lookup](/cow-protocol/reference/apis/orderbook/get-api-v2-solver-competition-auction-id)
 
 ## Methodology
 
@@ -86,34 +86,33 @@ However, there are some more involved operations, which are worth explaining in 
 ### Getting quotes
 
 The quoting process piggy-backs on the solver competition.
-Solver are tasked in finding a matching for an auction instance including only one order (the order to be quoted).
+Solvers are tasked with finding a matching for an auction instance including only one order (the order to be quoted).
 These quote auctions have a _significantly_ shorter deadline to solve "quote" auctions as they are fundamentally simpler to solve.
 
-Quotes can be requested using either the _fast_ or _optimal_ quality type.
+The EVM quote API offers three `priceQuality` modes. For sell orders the trader seeks a larger buy amount. For buy orders the trader seeks a smaller sell amount.
 
-- **Optimal quotes**: wait for all connected solvers to either return a response or time out before yielding a result
-- **Fast quotes**: return the best estimate as soon as a threshold of solvers (i.e. two) have returned a successful estimate
+- **`fast`** ranks a subset of the fastest estimates without simulation.
+- **`optimal`** ranks the available estimates by promised price without simulation.
+- **`verified`** (default) attempts simulation and prefers verified estimates, even if another promises a better price. Check the response’s `verified` field.
 
-The API also exposes another price-related route, `/native_price`, which can be used to get an approximate estimate of the dollar (or ETH) value for a given amount of tokens.
-These price estimates use fixed amounts and are more heavily cached allowing for faster response times.
+Use `verified` or `optimal` when building an order. The [native-price endpoint](/cow-protocol/reference/apis/orderbook/get-api-v1-token-token-native-price) returns the estimated number of native currency base units per base unit of the requested token. [EVM quote endpoint](/cow-protocol/reference/apis/orderbook/post-api-v1-quote)
 
 ### Placing orders
 
 Before an order is accepted in the database it is validated.
 Validation steps include
 - Asserting the order is well formed and all fields are properly encoded
-- The user has sufficient balance/allowance to place this order
+- Transfer simulation or balance and allowance checks according to the order and validation options. Funds can change again before settlement.
 - The [signature type](/cow-protocol/reference/core/signing-schemes) is supported and the signature is valid
-- The pre-image for the order's [appData](/cow-protocol/reference/core/intents/app-data) hash is either provided in the request or publicly available on IPFS (to ensure any additional information about the order can be properly interpreted by the orderbook)
+- The service can resolve and validate the [appData document](/build/concepts/app-data) supplied inline or registered for the specified hash.
 
-Each order is also associated with a quote for classification as either in or out of market price. This may have an effect on the fee policy used.
-For this either the trader provided `quoteId` is looked up or a fresh quote is created.
+The Order Book compares the price against an associated quote for admission checks. The EVM API’s legacy `class` field always returns `limit`; interfaces can use [appData](/build/concepts/app-data) for display labels. [API order class](https://github.com/cowprotocol/services/blob/a43632e1551cd53767703e62285b6ca9f235fdae/crates/orderbook/openapi.yml#L934-L941) It can look up the supplied `quoteId` or request a fresh quote. An otherwise valid order may be accepted as out of market when no liquidity is available for a quote. [Order validation](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/shared/src/order_validation.rs#L1084-L1101)
 
 ## Considerations
 
 The orderbook synchronizes state with the autopilot via a shared database.
 It communicates with solvers to produce price estimates.
-It uses IPFS to update and fetch [appData](/cow-protocol/reference/core/intents/app-data) documents.
+The Order Book exposes endpoints for registering and retrieving [appData](/cow-protocol/reference/core/intents/app-data) documents by hash.
 It also depends on on-chain state for:
 - checking the trader has sufficient balance/approval to place the order
 - simulate smart contract signatures and hooks

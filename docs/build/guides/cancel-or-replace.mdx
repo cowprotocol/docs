@@ -1,0 +1,280 @@
+---
+title: Cancel or replace an order
+description: Cancel EVM EOA orders through the SDK or raw API, verify on-chain invalidation, and replace without losing track of fills.
+---
+
+Stop an order in the order book with a signed cancellation, or revoke its ability to execute by invalidating its UID on-chain. **Either action can lose a race with settlement.** Always reconcile actual fills before deciding what to trade next.
+
+This guide covers EVM orders owned by an EOA. For contract-owned orders, use the [Safe guide’s cancellation procedure](/build/guides/trade-from-a-safe#stop-or-cancel-a-safe-order) and [Signing and wallet types](/build/concepts/signing). A controller’s EOA signature is not the Safe’s authorization.
+
+## Choose the action {#this-page-will-cover}
+
+| You need to… | Action | What success establishes |
+| --- | --- | --- |
+| Remove one or several ECDSA orders from the book without a gas transaction | Sign a batch cancellation, even for one UID | The service accepted cancellation; the signed on-chain authorization still exists. |
+| Prevent later execution of a specific UID on-chain | Have its owner call settlement `invalidateOrder(uid)` | After successful canonical confirmation, that UID cannot fill in that chain history. Earlier fills remain. |
+| Change price, size, receiver, expiry or appData | Authorize a new order with a new UID | The new conditions are separately authorized. A normal order POST does not cancel the old order. |
+| Replace an eligible order within the service | Submit the new signed order with `metadata.replacedOrder.uid` in full appData | The service cancels the old record and inserts the new one in one database transaction, not one blockchain transaction. |
+
+Cancellation does not revoke token allowances, undo trades or automatically refund escrow. Ordinary ERC-20 CoW orders use allowances rather than depositing the sell amount into escrow.
+
+## Save and verify the order first
+
+The TypeScript and JavaScript examples below use **Sepolia (`11155111`), staging**, with settlement **`0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13`**. Start by verifying the order and reading its status. Use a dedicated test account for signing tests.
+
+1. Load each UID from the intended environment’s API. A UID contains a digest, owner and expiry, **not a chain identifier**. Check the API owner against the owner embedded in the 56-byte UID. If you verify the full UID locally, use the chain and settlement domain to recompute its order digest.
+2. Read status, executed amounts and trades. A partially filled order can still have an open remainder; cancelled or expired orders can still have trades.
+3. Save the environment, owner, UIDs and intended action before a write. Keep old and new UIDs, complete replacement payloads and any invalidation transaction hash/nonce across restarts.
+
+Use the [SDK](/cow-protocol/integrate/sdk) or [Order Book API](/cow-protocol/integrate/api) entry point for order creation. These cancellation examples do not create another order or change its conditions.
+
+## Off-chain: TypeScript SDK
+
+### 1. Set up the SDK
+
+Use Node.js 22 or later. Copy the blocks into one `cancel.mjs` file in order. Set `ORDER_UIDS` to the comma-separated UIDs and supply the Sepolia EOA's `TEST_PRIVATE_KEY` through your local secret mechanism. Keep the key out of source and shell history.
+
+```sh
+npm install --save-exact @cowprotocol/sdk-order-book@4.6.1 \
+  @cowprotocol/sdk-order-signing@1.1.25 @cowprotocol/sdk-common@0.14.8 \
+  @cowprotocol/sdk-ethers-v5-adapter@0.4.24 ethers@5.7.2
+```
+
+```typescript
+import { createInterface } from 'node:readline/promises'
+import { OrderBookApi } from '@cowprotocol/sdk-order-book'
+import { OrderSigningUtils } from '@cowprotocol/sdk-order-signing'
+import { setGlobalAdapter } from '@cowprotocol/sdk-common'
+import { EthersV5Adapter } from '@cowprotocol/sdk-ethers-v5-adapter'
+import { Wallet } from 'ethers'
+
+const chainId = 11155111, env = 'staging'
+const wallet = new Wallet(process.env.TEST_PRIVATE_KEY ?? '')
+const adapter = new EthersV5Adapter({ signer: wallet })
+setGlobalAdapter(adapter)
+const book = new OrderBookApi({
+  chainId, env, backoffOpts: { numOfAttempts: 1 },
+})
+const orderUids = (process.env.ORDER_UIDS ?? '').toLowerCase().split(',')
+```
+
+### 2. Review the orders
+
+Review 1–128 distinct UIDs, including a one-element batch for one order. Check that they are open ECDSA orders owned by this wallet on the intended deployment. Review the current trades and save the cancellation intent before signing.
+
+```typescript
+for (const uid of orderUids) {
+  console.log(await book.getOrder(uid), await book.getTrades({ orderUid: uid }))
+}
+console.log({ owner: wallet.address, chainId, env, orderUids })
+const input = createInterface({ input: process.stdin, output: process.stdout })
+const answer = await input.question('Cancel these EOA orders? [y/N] ')
+input.close()
+if (answer !== 'y') throw Error('Cancellation declined')
+```
+
+### 3. Sign and send
+
+Keep the SDK's returned `signingScheme` because it can fall back from EIP-712 to `ethsign`. The Order Book verifies the signature against the order owner. If the response is uncertain, reconcile status and fills by UID before another write.
+
+```typescript
+const signed = await OrderSigningUtils.signOrderCancellations(
+  orderUids, chainId, adapter.signer, { env },
+)
+console.log(await book.sendSignedOrderCancellations({ ...signed, orderUids }))
+```
+
+Run with `node cancel.mjs`. An acknowledgement applies to the order book. Check the status and trades for the saved UIDs.
+
+## Off-chain: raw HTTP and JavaScript {#off-chain-raw-http-and-python}
+
+### Set up the test wallet
+
+Use Node.js 22 or later. Install ethers in your working directory. Set `RPC_URL` to a Sepolia RPC URL and load the dedicated wallet’s `TEST_PRIVATE_KEY` through a local secret mechanism. Set `ORDER_UIDS` to a comma-separated list of UIDs.
+
+```sh
+npm install --save-exact ethers@6.15.0
+```
+
+For an off-chain cancellation, copy the JavaScript from this section into one `cancel.mjs` file and run `node cancel.mjs`.
+
+```javascript
+import { JsonRpcProvider, Wallet, getAddress, isHexString } from 'ethers'
+import readline from 'node:readline/promises'
+const { RPC_URL, TEST_PRIVATE_KEY, ORDER_UIDS = '' } = process.env
+if (!RPC_URL) throw Error('Set RPC_URL.')
+const provider = new JsonRpcProvider(RPC_URL)
+const chainId = Number((await provider.getNetwork()).chainId)
+if (chainId !== 11155111) throw Error('Use a Sepolia RPC.')
+const wallet = new Wallet(TEST_PRIVATE_KEY, provider)
+const settlement = '0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13'
+```
+
+```javascript
+const orderUids = ORDER_UIDS.toLowerCase().split(',').map(uid => uid.trim())
+if (orderUids.length > 128 || new Set(orderUids).size !== orderUids.length ||
+    orderUids.some(uid => !isHexString(uid, 56))) {
+  throw Error('Use 1–128 distinct 56-byte UIDs.')
+}
+const ownerFromUid = uid => getAddress(`0x${uid.slice(66, 106)}`)
+
+async function confirm(question) {
+  const { stdin: input, stdout: output } = process
+  const prompt = readline.createInterface({ input, output })
+  const answer = await prompt.question(question).finally(() => prompt.close())
+  return answer.trim().toLowerCase() === 'y'
+}
+```
+
+### Review the orders
+
+Read each order in Sepolia staging. Use open orders with ECDSA authorization. Review the UID, owner, status, and executed amounts. Save the UIDs and record the attempt before answering the prompt.
+
+```javascript
+const ordersUrl = 'https://barn.api.cow.fi/sepolia/api/v1/orders'
+for (const uid of orderUids) {
+  const lookup = await fetch(`${ordersUrl}/${uid}`)
+  if (!lookup.ok) throw Error(`Order lookup failed: HTTP ${lookup.status}`)
+  const order = await lookup.json()
+  const owner = ownerFromUid(uid)
+  if (owner !== wallet.address || owner !== getAddress(order.owner)) {
+    throw Error('Order owner does not match the test wallet.')
+  }
+  const { status, executedSellAmount, executedBuyAmount } = order
+  console.log({ uid, owner, status, executedSellAmount, executedBuyAmount })
+  if (status !== 'open') throw Error('Use open orders.')
+}
+if (!await confirm('Cancel these orders? [y/N] ')) throw Error('Declined.')
+```
+
+### Sign and send the cancellation
+
+Sign the batch even for a single UID. Submit one DELETE and use the saved UIDs to check its outcome.
+
+```javascript
+const domain = {
+  name: 'Gnosis Protocol', version: 'v2', chainId,
+  verifyingContract: settlement,
+}
+const types = { OrderCancellations: [{ name: 'orderUids', type: 'bytes[]' }] }
+const signature = await wallet.signTypedData(domain, types, { orderUids })
+console.log('Cancellation attempted for UIDs:', orderUids)
+```
+
+```javascript
+const unknown = 'Cancellation outcome unknown. Read the saved UIDs.'
+const response = await fetch(ordersUrl, {
+  method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+  redirect: 'error',
+  signal: AbortSignal.timeout(30_000),
+  body: JSON.stringify({ orderUids, signature, signingScheme: 'eip712' }),
+}).catch(() => { throw Error(unknown) })
+if (!response.ok) {
+  const { status } = response
+  if (status < 400 || status >= 500) throw Error(unknown)
+  const error = await response.json().catch(() => null)
+  if (typeof error?.errorType !== 'string') throw Error(unknown)
+  throw Error(`Cancellation rejected: HTTP ${status} ${error.errorType}`)
+}
+const result = await response.json().catch(() => null)
+if (result !== 'Cancelled') throw Error(unknown)
+console.log('Cancellation acknowledged. Read the orders and trades.')
+```
+
+### Endpoint and signature formats
+
+Send a JSON body to **`DELETE /api/v1/orders`** with these fields.
+
+- `orderUids`: array of 1–128 distinct UIDs;
+- `signature`: owner’s ECDSA signature;
+- `signingScheme`: `"eip712"` or `"ethsign"`.
+
+Its complete primary type is **`OrderCancellations(bytes[] orderUids)`**, including the plural field. For EIP-712, the domain is `name: "Gnosis Protocol"`, `version: "v2"`, the order’s chain ID and settlement address as `verifyingContract`. Each dynamic bytes element is hashed, then the array’s concatenated element hashes are hashed under EIP-712. Signing the original order or a list encoded as `bytes32[]` is not equivalent.
+
+The deprecated **`DELETE /api/v1/orders/{UID}`** endpoint instead takes just `signature` and `signingScheme`. It verifies **`OrderCancellation(bytes orderUid)`**, a different primary type and digest. Use the batch endpoint for new integrations, including a one-element batch. The SDK convenience helper named `signOrderCancellation` signs a one-element **batch**, so do not send its signature to the legacy endpoint.
+
+For `ethsign`, sign the **32-byte cancellation typed-data digest** using the Ethereum signed-message prefix, not the UTF-8 hex string. The example above uses EIP-712. The API cancellation endpoints accept ECDSA schemes; use owner-authenticated on-chain calls for pre-sign/ERC-1271 orders instead of substituting an owner/controller signature.
+
+### Rejection versus an unknown outcome
+
+Save the UIDs and record the cancellation as **attempted before DELETE**. The HTTP example expects the JSON string `"Cancelled"` in a successful response. For SDK integration, have your app record the attempt and outcome. When the service returns a structured 4xx rejection, record its HTTP status and error type. Treat a redirect, timeout, unexpected response body, or server failure as unresolved. Reconcile the saved UIDs before sending again.
+
+| Result | Next action |
+| --- | --- |
+| `InvalidSignature` / `WrongOwner` | Check cancellation schema, chain/settlement domain, scheme and actual order owner. Do not retry the same bad payload. |
+| `AlreadyCancelled`, `OrderFullyExecuted`, `OrderExpired` | Re-read that UID and its trades. Terminal does not mean unfilled. |
+| `OnChainOrder` | Use the owning account’s on-chain procedure. |
+| `OrderNotFound` / 404 | Check environment and saved UID. Do not interpret missing/indexing-delayed data as a successful cancellation. |
+| Timeout / 5xx / unreadable response | Retain the attempted state; retry **reads** with a bounded budget. If still unknown, pause replacement and reconcile API plus chain evidence. |
+
+Batch validation rejects the request if any member cannot be cancelled or has a different owner. Inspect all UIDs, remove already-terminal members only after reconciliation, and explicitly prepare a new reviewed operation if needed. An `open` read after an ambiguous write can be stale. Keep the record of the attempt and reconcile the outcome before sending again.
+
+## On-chain: invalidate the authorization
+
+Call **`invalidateOrder(bytes orderUid)` on the settlement contract**, from the owner embedded in the UID, on the correct chain. It costs native-token gas and does not require changing ERC-20 allowance. A Safe must execute this call through the Safe; its controller cannot send it as the owner.
+
+Invalidate one UID per transaction. Set `ORDER_UIDS` to that UID. Copy the two JavaScript blocks from [Set up the test wallet](#set-up-the-test-wallet) and then the two below into one `invalidate.mjs` file. Run `node invalidate.mjs` to review and authorize the transaction.
+
+```javascript
+import { Contract, MaxUint256, keccak256 } from 'ethers'
+const [uid] = orderUids
+if (orderUids.length !== 1 || ownerFromUid(uid) !== wallet.address) {
+  throw Error('Use one UID owned by the test wallet.')
+}
+const contract = new Contract(settlement, [
+  'function invalidateOrder(bytes orderUid)',
+  'function filledAmount(bytes orderUid) view returns (uint256)',
+], wallet)
+const draft = await contract.invalidateOrder.populateTransaction(uid)
+const tx = await wallet.populateTransaction(draft)
+console.log({ uid, owner: wallet.address, chainId, to: settlement })
+if (!await confirm('Invalidate this UID? [y/N] ')) throw Error('Declined.')
+const signed = await wallet.signTransaction(tx)
+console.log('Before broadcast:', { hash: keccak256(signed), nonce: tx.nonce })
+```
+
+The example prints the locally computed hash and nonce before broadcast. Keep both in your terminal log. A returned hash alone does not establish inclusion or success.
+
+```javascript
+const sent = await provider.broadcastTransaction(signed)
+const receipt = await sent.wait(2, 120_000)
+if (receipt?.status !== 1) throw Error('Invalidation did not succeed.')
+const marker = await contract.filledAmount(uid)
+if (marker !== MaxUint256) throw Error('Invalidation marker missing.')
+console.log('Invalidation confirmed at block', receipt.blockNumber)
+```
+
+If broadcasting or waiting for a receipt gives an uncertain result, check the saved hash and nonce before taking another action. Do not broadcast again while the result is unknown. Check the receipt’s status, sender and settlement address. Confirm that its hash identifies the signed transaction, including the exact calldata.
+
+Two confirmations are the example’s policy. A missing receipt or reorg makes a prior confirmation uncertain. If another transaction consumed the nonce, investigate that transaction before deciding what to do. The example reads the latest marker. To reconcile historical state at the receipt block, you may need an archival RPC.
+
+The contract sets `filledAmount[uid]` to **`MaxUint256`**. This is an invalidation marker, **not an executed amount**. Never calculate a remainder from it. Reconcile earlier/concurrent settlements using trades and successful settlement receipts; wait for API indexing without treating lag as a failed invalidation. Recheck canonical evidence before relying on it after a restart. See the [settlement contract reference](/cow-protocol/reference/contracts/core/settlement) and [order tracking guide](/build/guides/track-an-order).
+
+## Reconcile partial fills before replacing
+
+For a sell order, nominal unfilled sell quantity is `sellAmount - executedSellAmountBeforeFees`; for a buy order, reconcile the outstanding buy target against `executedBuyAmount`. Use integer base units and refreshed evidence after cancellation/invalidation. Validate that executed amounts are within the signed amounts before subtracting.
+
+`executedSellAmount` is the total sell-token debit. `executedSellAmountBeforeFees` removes the **separate signed fee**, not every economic cost. New orders in the API path use signed `feeAmount: "0"`, while execution costs/fees still affect their economics. For an older nonzero signed fee, reconcile both executed fee and principal; do not subtract total debit from signed principal or blindly carry the old fee into a fresh quote. Also check current balance and allowance against the **new** total debit.
+
+**Hypothetical example:** an order sells `1,000,000` base units for at least `2,000,000` buy units, with signed fee zero. Confirmed trades consumed `400,000` sell units and delivered `800,000` buy units. After stopping the remainder and reconciling the final fills, at most `600,000` sell units remain from the original principal. Replacing with another `1,000,000` would oversell the intended total.
+
+To preserve the original minimum exchange rate on that remaining principal, the new minimum would be at least `ceil(600000 × 2000000 / 1000000) = 1,200,000` buy units. Round minimum output **up** in base units; do not silently loosen it to make a new quote fill. Obtain a fresh quote, review its fees and final signed bound, and explicitly approve any changed price policy. There is no guaranteed fill at the old rate.
+
+## Replace: choose the boundary you need
+
+**For on-chain exclusion of further old-order fills**, invalidate the old UID, confirm canonical effect, reconcile fills, then obtain and authorize a fresh order for the intended remaining quantity. Normal `POST /api/v1/orders` is a separate operation; save the new full signed payload and locally computed UID before POST and recover by that UID after a lost response, as in the quickstarts. Use this sequence when the application must not keep both authorizations executable. Expiry is another option, but an API expiry label alone is not proof that no earlier transaction filled.
+
+**For a service-level replacement**, the official order-book implementation also supports the following:
+
+1. While the old order remains eligible for off-chain cancellation, build a fresh quote/order from the same owner. Include `metadata.replacedOrder: { uid: oldUid }` in the full appData document **before final hashing/signing**; preserve other intended metadata and use a supported appData schema. The exact appData bytes/hash are part of the newly authorized order.
+2. Submit that new ECDSA-signed order through ordinary `POST /api/v1/orders`, supplying the full appData document (and matching hash when supplied). A hash without resolvable full appData does not convey the replacement instruction. There is no separate replacement HTTP endpoint. In the SDK, appData advanced settings carry this metadata; compute the UID from the **final merged** payload, not from a quote predating an appData override.
+3. The service requires the old order to pass its cancellation eligibility checks, the new scheme to be ECDSA, and the owners to match. It rejects an old order actively bid on with `OldOrderActivelyBidOn`. Do not fall back to an ordinary new order POST when replacement is rejected.
+4. The cancel-old/insert-new/appData writes occur in one SQL transaction. Eligibility and active-bid checks are service checks; this is **not atomic with settlement on-chain**, and neither the old signature nor its allowance is revoked.
+
+Use service replacement only if your application can handle that residual settlement race and possible coexistence of on-chain authorizations. After an ambiguous POST, look up **both saved UIDs**, reconcile trades and chain evidence, and do not sign a different replacement or repeat a POST blindly. `DuplicatedOrder` is a reason to recover the same UID, not create a new one. If the book is cancelled but the old signature remains executable, creating a replacement still requires accounting for that risk; token balance alone is not a mutual-exclusion mechanism.
+
+## Check before enabling this flow
+
+With mock responses, test owner and domain mismatches, an expired order, an order with partial fills, and a lost DELETE response. Assert that recovery uses the same saved UID. In a local EVM test, verify that the owner can invalidate the UID and a different account cannot.
+
+In your test environment, verify the selected chain/API/settlement, owner and signing method; exercise terminal/partial orders, an interrupted response, receipt failure and indexing delay. Keep cancellation and settlement identifiers visible in the application, use bounded read retries, and require explicit review of every replacement bound. Follow [Test and go live](/build/ship/test-and-go-live) and [track the resulting UID](/build/guides/track-an-order).
