@@ -4,16 +4,15 @@
  * Loaded after custom.css. It keeps the CoW colours (navy and cyan) but moves them
  * from surfaces to accents: neutral backgrounds, hairline borders, one accent.
  *
- * Sections: tokens · base · header · sidebar · article · content elements ·
- *           table of contents · footer · landing components
+ * Sections: tokens · base · sidebar · article · content elements ·
+ *           table of contents · landing components
  *
  * Selectors that still depend on Docusaurus internals, to re-check on an upgrade:
  *   [class*='codeBlockTitle_']        the title bar of a code block has no stable hook
  *   .theme-admonition > div:first-child   the heading of a callout
- *   .cow-nav__search > div            the wrapper Docusaurus puts around the search button
  *   [class*='docsWrapper_']           the desktop docs shell
  *   [class*='docMainContainer_'] > .container > .row  the document and TOC columns
- * The header (src/theme/Navbar/Content) imports from @docusaurus/theme-common/internal.
+ * The header (src/theme/Navbar) imports from @docusaurus/theme-common/internal.
  */
 
 /* ───────────────────────────────────────────────────────────── Tokens */
@@ -35,7 +34,6 @@
   --cow-cyan: #65d9ff;
   --cow-code-bg: #f6f8fb;
   --cow-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 8px 24px rgba(16, 24, 40, 0.06);
-  --cow-shell-gutter: clamp(1.5rem, 2.75vw, 4rem);
   --cow-doc-gap: clamp(1.25rem, 2.35vw, 2.5rem);
   --cow-toc-width: clamp(9rem, 12.5vw, 12rem);
   --cow-reading-width: 78ch;
@@ -99,13 +97,6 @@ html[data-theme='dark']:root {
   --ifm-heading-font-weight: 600;
   --ifm-font-weight-semibold: 600;
 
-  --ifm-navbar-height: 6.5rem;
-  --ifm-navbar-padding-horizontal: 0;
-  --ifm-navbar-padding-vertical: 0;
-  --ifm-navbar-shadow: none;
-  --ifm-navbar-link-color: var(--cow-text-muted);
-  --ifm-navbar-link-hover-color: var(--cow-heading);
-
   --doc-sidebar-width: clamp(13rem, 18vw, 16rem);
   --ifm-menu-color: var(--cow-text-muted);
   --ifm-menu-color-active: var(--cow-accent);
@@ -127,21 +118,8 @@ html[data-theme='dark']:root {
   --ifm-table-head-color: var(--cow-heading);
   --ifm-table-cell-padding: 0.7rem 1rem 0.7rem 0;
 
-  --ifm-footer-background-color: transparent;
-  --ifm-footer-color: var(--cow-text-muted);
-  --ifm-footer-link-color: var(--cow-text-muted);
-  --ifm-footer-link-hover-color: var(--cow-heading);
-  --ifm-footer-title-color: var(--cow-heading);
-
   --docsearch-primary-color: var(--cow-link);
   --docsearch-highlight-color: var(--cow-link);
-}
-
-@media (max-width: 996px) {
-  html:root,
-  html[data-theme='dark']:root {
-    --ifm-navbar-height: 3.75rem;
-  }
 }
 
 /* ───────────────────────────────────────────────────────────── Base */
@@ -165,279 +143,6 @@ body {
   *::after {
     transition: none !important;
     scroll-behavior: auto !important;
-  }
-}
-
-/* ───────────────────────────────────────────────────────────── Header */
-
-.navbar,
-html[data-theme='light'] .navbar {
-  height: var(--ifm-navbar-height);
-  padding: 0;
-  border-bottom: 1px solid var(--cow-border);
-  background: var(--cow-bg);
-  background: color-mix(in srgb, var(--cow-bg) 86%, transparent);
-  box-shadow: none;
-  -webkit-backdrop-filter: saturate(180%) blur(14px);
-  backdrop-filter: saturate(180%) blur(14px);
-}
-
-.cow-nav {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-}
-
-.cow-nav__top {
-  display: grid;
-  grid-template-columns: var(--doc-sidebar-width) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--cow-doc-gap);
-  height: 3.75rem;
-  padding: 0 var(--cow-shell-gutter);
-}
-
-.cow-nav__brand {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-html .navbar__brand {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  width: auto;
-  margin: 0;
-  padding: 0;
-}
-
-.navbar__logo {
-  height: 1.5rem;
-  margin: 0;
-}
-
-.navbar__title {
-  padding: 0.05rem 0.5rem;
-  border: 1px solid var(--cow-border-strong);
-  border-radius: 999px;
-  color: var(--cow-text-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-.cow-nav__search > div {
-  position: static;
-  padding: 0;
-}
-
-.cow-nav__search .DocSearch-Button {
-  width: 22rem;
-  max-width: 34vw;
-  height: 2.375rem;
-  margin: 0;
-  padding: 0 0.7rem;
-  border: 1px solid var(--cow-border-strong);
-  border-radius: 10px;
-  background: var(--cow-bg);
-  box-shadow: none;
-  color: var(--cow-text-faint);
-  font-weight: 400;
-  transition: border-color 0.15s ease;
-}
-
-.cow-nav__search .DocSearch-Button:hover {
-  border-color: var(--cow-text-faint);
-  background: var(--cow-bg);
-  box-shadow: none;
-  color: var(--cow-text-muted);
-}
-
-.cow-nav__search .DocSearch-Button-Container {
-  flex: 1;
-}
-
-.cow-nav__search .DocSearch-Search-Icon {
-  width: 1rem;
-  height: 1rem;
-  color: var(--cow-text-faint);
-  stroke-width: 2;
-}
-
-.cow-nav__search .DocSearch-Button-Placeholder {
-  padding: 0 0.6rem;
-  font-size: 0.875rem;
-}
-
-html .cow-nav__search .DocSearch-Button-Keys {
-  min-width: 0;
-  gap: 2px;
-}
-
-html .cow-nav__search .DocSearch-Button-Key,
-html .cow-nav__search .DocSearch-Button-Key:first-child {
-  top: 0;
-  width: auto !important;
-  min-width: 0;
-  height: auto;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--cow-text-faint);
-  font-family: var(--ifm-font-family-base);
-  font-size: 0.75rem;
-}
-
-/* The ⌘ glyph sits in a 20px box with empty margins; trim it so it reads as "⌘K" */
-html .cow-nav__search .DocSearch-Button-Key svg {
-  width: 16px;
-  height: 16px;
-  margin: 0 -3px 0 0;
-}
-
-.cow-nav__actions {
-  display: flex;
-  align-items: center;
-  justify-self: end;
-  gap: 0.25rem;
-}
-
-.cow-nav__actions .navbar__item {
-  padding: 0.35rem 0.7rem;
-  font-size: 0.875rem;
-  font-weight: 500;
-}
-
-.cow-nav__actions .navbar__item svg {
-  display: none; /* the external-link glyph */
-}
-
-.cow-nav__actions .navbar__item.cow-nav-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin: 0 0.5rem;
-  padding: 0.45rem 0.9rem;
-  border-radius: 10px;
-  background: var(--cow-accent);
-  color: var(--cow-on-accent);
-  font-weight: 600;
-  transition: opacity 0.15s ease;
-}
-
-/* CoW Swap is another site: the external-link arrow, drawn as a mask so it does not
-   depend on the font having the glyph */
-.cow-nav__actions .navbar__item.cow-nav-cta::after {
-  width: 0.85em;
-  height: 0.85em;
-  background: currentColor;
-  content: '';
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7h10v10'/%3E%3Cpath d='M7 17 17 7'/%3E%3C/svg%3E") center / contain no-repeat;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7h10v10'/%3E%3Cpath d='M7 17 17 7'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-
-/* Forced colours paint the mask's background the same as the button, so the arrow
-   would vanish; a text arrow takes the system text colour instead */
-@media (forced-colors: active) {
-  .cow-nav__actions .navbar__item.cow-nav-cta::after {
-    width: auto;
-    height: auto;
-    background: none;
-    content: '↗';
-    mask: none;
-    -webkit-mask: none;
-  }
-}
-
-.cow-nav__actions .navbar__item.cow-nav-cta:hover {
-  color: var(--cow-on-accent);
-  opacity: 0.88;
-}
-
-/* Tabs: one per audience */
-.cow-nav__sections {
-  width: 100%;
-  border-top: 1px solid var(--cow-border);
-}
-
-.cow-nav__tabs {
-  display: flex;
-  align-items: stretch;
-  gap: 1.75rem;
-  height: calc(2.75rem - 1px);
-  padding: 0 var(--cow-shell-gutter);
-}
-
-.cow-nav__tabs > .navbar__item {
-  display: inline-flex;
-  align-items: center;
-  margin-bottom: -1px;
-  padding: 0;
-  border-bottom: 2px solid transparent;
-  color: var(--cow-text-muted);
-  font-size: 0.875rem;
-  font-weight: 500;
-  white-space: nowrap;
-  transition: color 0.15s ease;
-}
-
-.cow-nav__tabs > .navbar__item:hover {
-  color: var(--cow-heading);
-}
-
-.cow-nav__tabs > .navbar__link--active {
-  border-bottom-color: var(--cow-accent);
-  color: var(--cow-heading);
-  font-weight: 600;
-}
-
-@media (max-width: 996px) {
-  /* Blur makes fixed descendants use the navbar as their containing block,
-     clipping Docusaurus's mobile drawer/backdrop to the header height. */
-  .navbar,
-  html[data-theme='light'] .navbar {
-    background: var(--cow-bg);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-
-  .navbar-sidebar__brand {
-    padding-inline: 1rem;
-  }
-
-  /* Keep the inactive panel out of layout so a rapid tap cannot scroll to it. */
-  .navbar-sidebar .navbar-sidebar__items {
-    display: block;
-    transform: none;
-  }
-
-  .navbar-sidebar__item {
-    width: 100%;
-    height: 100%;
-    overflow-y: auto;
-  }
-
-  .navbar-sidebar__item[inert] {
-    display: none;
-  }
-
-  .cow-nav__top {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 1rem;
-    padding: 0 1rem;
-  }
-
-  .cow-nav__sections,
-  .cow-nav__actions {
-    display: none;
-  }
-
-  .cow-nav__search .DocSearch-Button {
-    width: auto;
-    max-width: none;
   }
 }
 
@@ -624,7 +329,13 @@ html.docs-doc-page main > .container {
 @media (min-width: 997px) {
   .main-wrapper > [class*='docsWrapper_'] {
     width: 100%;
-    padding-inline: var(--cow-shell-gutter);
+    max-width: 1792px;
+    margin-inline: auto;
+    padding-inline: 16px;
+  }
+
+  html.docs-doc-page main[class*='docMainContainer_'] > .container:has(.cow-landing) {
+    padding-inline: 0;
   }
 
   .theme-doc-sidebar-container .menu {
@@ -679,7 +390,7 @@ html.docs-doc-page main > .container {
 
 @media (max-width: 996px) {
   html.docs-doc-page main > .container {
-    padding: 1.75rem 1.25rem 3rem;
+    padding: 1.75rem 1rem 3rem;
   }
 }
 
@@ -935,13 +646,25 @@ html .cow-page-head button.cow-page-action svg {
   overflow-wrap: anywhere;
 }
 
-.theme-code-block {
+html .theme-code-block {
   margin-bottom: 1.5rem;
   border: 1px solid var(--cow-border);
   border-radius: 12px;
-  background: var(--cow-code-bg) !important;
+  background: var(--prism-background-color, var(--cow-code-bg)) !important;
   box-shadow: none;
   font-size: 0.8125rem;
+}
+
+html[data-theme='dark'][data-has-hydrated='false'] .theme-code-block {
+  background: var(--cow-code-bg) !important;
+}
+
+html[data-theme='dark'][data-has-hydrated='false'] .theme-code-block :is(pre, .token-line, .token) {
+  color: var(--cow-text) !important;
+}
+
+html[data-theme='light'] .theme-code-block [class*='copyButtonSuccessIcon'] {
+  color: #15803d;
 }
 
 pre.theme-code-block,
@@ -1112,7 +835,9 @@ pre.theme-code-block,
 /* Display math and tutorial figures */
 .theme-doc-markdown .katex-display {
   max-inline-size: 100%;
+  padding-block: 0.25rem;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .theme-doc-markdown .katex-display > .katex {
@@ -1184,6 +909,41 @@ pre.theme-code-block,
   font-size: 0.8125rem;
   letter-spacing: 0.01em;
   text-transform: none;
+}
+
+.theme-admonition [class*='admonitionIcon'] svg {
+  fill: currentColor;
+}
+
+.theme-doc-markdown details.alert {
+  --ifm-alert-background-color: var(--cow-surface, var(--cow-bg-subtle));
+  --ifm-alert-background-color-highlight: var(--cow-bg-subtle);
+  --ifm-alert-foreground-color: var(--cow-text);
+  --ifm-alert-border-color: var(--cow-border-strong);
+  border-radius: 12px;
+}
+
+.json-schema-viewer {
+  --ifm-color-danger: #b81100;
+  --ifm-color-info-darker: #014b7a;
+  --ifm-color-warning: #8a4300;
+  --ifm-color-secondary-darkest: var(--cow-text-muted);
+}
+
+.json-schema-viewer .badge--info {
+  --ifm-badge-background-color: var(--cow-accent-soft);
+  --ifm-badge-border-color: var(--cow-border-strong);
+  --ifm-badge-color: var(--cow-heading);
+}
+
+html[data-theme='dark'] .json-schema-viewer {
+  --ifm-background-surface-color: var(--cow-surface, var(--cow-bg-subtle));
+  --ifm-color-emphasis-100: var(--cow-bg-muted);
+  --ifm-color-emphasis-200: var(--cow-border);
+  --ifm-color-emphasis-300: var(--cow-border-strong);
+  --ifm-color-danger: #ff8a80;
+  --ifm-color-info-darker: #7fdcff;
+  --ifm-color-warning: #fbbf24;
 }
 
 .theme-admonition a {
@@ -1273,67 +1033,6 @@ html[data-theme='dark'] .theme-admonition-danger {
 .table-of-contents__link--active code {
   color: var(--cow-link);
   font-weight: 600;
-}
-
-/* ───────────────────────────────────────────────────────────── Footer */
-
-.footer,
-.footer--dark {
-  padding: 2rem 1.5rem 1.5rem;
-  border-top: 1px solid var(--cow-border);
-  background: transparent;
-  color: var(--cow-text-muted);
-  font-size: 0.875rem;
-}
-
-.footer > .container {
-  max-width: 56rem;
-  padding-inline: 0;
-}
-
-.footer__links.row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.25rem 1.5rem;
-  margin: 0 0 1.5rem;
-}
-
-.footer__links > .footer__col {
-  margin: 0;
-  padding: 0;
-}
-
-@media (max-width: 680px) {
-  .footer__links.row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.footer__title {
-  margin-bottom: 0.6rem;
-  color: var(--cow-heading);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-.footer__link-item {
-  max-width: 100%;
-  color: var(--cow-text-muted);
-  line-height: 1.9;
-}
-
-.footer__link-item:hover {
-  color: var(--cow-heading);
-  text-decoration: none;
-}
-
-.footer__link-item svg {
-  display: none;
-}
-
-.footer__copyright {
-  color: var(--cow-text-faint);
-  font-size: 0.78rem;
 }
 
 .theme-back-to-top-button {
@@ -1459,17 +1158,33 @@ html[data-theme='dark'] .theme-admonition-danger {
 
 .cow-btn--solid,
 .cow-btn--solid:hover {
+  background: var(--cow-accent);
+  color: var(--cow-on-accent);
+}
+
+.cow-hero .cow-btn--solid,
+.cow-hero .cow-btn--solid:hover {
   background: #ffffff;
   color: #052b65;
 }
 
 .cow-btn--ghost,
 .cow-btn--ghost:hover {
+  border-color: var(--cow-border-strong);
+  color: var(--cow-heading);
+}
+
+.cow-btn--ghost:hover {
+  background: var(--cow-bg-subtle);
+}
+
+.cow-hero .cow-btn--ghost,
+.cow-hero .cow-btn--ghost:hover {
   border-color: rgba(255, 255, 255, 0.38);
   color: #ffffff;
 }
 
-.cow-btn--ghost:hover {
+.cow-hero .cow-btn--ghost:hover {
   border-color: rgba(255, 255, 255, 0.7);
   background: rgba(255, 255, 255, 0.08);
 }
@@ -1847,6 +1562,10 @@ ol.cow-steps > li:last-child::after {
   border-top: 1px solid var(--cow-border);
   color: var(--cow-text-muted);
   font-size: 0.9375rem;
+}
+
+.cow-footnote > p {
+  margin: 0;
 }
 
 /* Old homepage section links take readers to the corresponding guide. */

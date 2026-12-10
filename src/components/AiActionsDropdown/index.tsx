@@ -40,10 +40,37 @@ interface Props {
 
 export default function AiActionsDropdown({ docId }: Props) {
   const [open, setOpen] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
   const ref = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const statusTimerRef = useRef<number | null>(null)
   const menuId = useId()
+
+  const closeMenu = (restoreFocus = false) => {
+    setOpen(false)
+    if (restoreFocus) {
+      triggerRef.current?.focus()
+    }
+  }
+
+  const announceCopyStatus = (status: 'copied' | 'failed') => {
+    if (statusTimerRef.current !== null) {
+      window.clearTimeout(statusTimerRef.current)
+    }
+    setCopyStatus(status)
+    statusTimerRef.current = window.setTimeout(() => {
+      setCopyStatus('idle')
+      statusTimerRef.current = null
+    }, 2000)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (statusTimerRef.current !== null) {
+        window.clearTimeout(statusTimerRef.current)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     const onClickOutside = (e: MouseEvent) => {
@@ -74,67 +101,96 @@ export default function AiActionsDropdown({ docId }: Props) {
 
   const openInChatGPT = () => {
     const q = encodeURIComponent(`Read from ${pageUrl} so I can ask questions about it`)
-    window.open(`https://chatgpt.com/?q=${q}`, '_blank')
-    setOpen(false)
+    window.open(`https://chatgpt.com/?q=${q}`, '_blank', 'noopener,noreferrer')
+    closeMenu(true)
   }
 
   const openInClaude = () => {
     const q = encodeURIComponent(`Read from ${pageUrl} so I can ask questions about it`)
-    window.open(`https://claude.ai/new?q=${q}`, '_blank')
-    setOpen(false)
+    window.open(`https://claude.ai/new?q=${q}`, '_blank', 'noopener,noreferrer')
+    closeMenu(true)
   }
 
   const copyPage = async () => {
-    try {
-      if (!rawUrl) throw new Error()
-      const res = await fetch(rawUrl)
-      if (!res.ok) throw new Error()
-      const md = await res.text()
-      await navigator.clipboard.writeText(md)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // Fallback: copy article text if fetch fails
-      const article = document.querySelector('article')
-      if (article) {
-        await navigator.clipboard.writeText(article.innerText)
-        setCopied(true)
-        setTimeout(() => setCopied(false), 2000)
+    const loadMarkdown = async () => {
+      try {
+        if (!rawUrl) throw new Error('Missing raw source')
+        const res = await fetch(rawUrl)
+        if (!res.ok) throw new Error('Failed to fetch markdown')
+        return await res.text()
+      } catch {
+        const article = document.querySelector('article')
+        if (!article) throw new Error('No article to copy')
+        return article.innerText
       }
     }
-    setOpen(false)
+
+    try {
+      if (!navigator.clipboard) {
+        throw new Error('Clipboard unavailable')
+      }
+      if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
+        const blobPromise = loadMarkdown().then((text) => new Blob([text], { type: 'text/plain' }))
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blobPromise })])
+      } else {
+        const text = await loadMarkdown()
+        await navigator.clipboard.writeText(text)
+      }
+      announceCopyStatus('copied')
+    } catch {
+      announceCopyStatus('failed')
+    } finally {
+      closeMenu(true)
+    }
   }
 
   const viewMarkdown = () => {
     if (rawUrl) {
-      window.open(rawUrl, '_blank')
+      window.open(rawUrl, '_blank', 'noopener,noreferrer')
     }
-    setOpen(false)
+    closeMenu(true)
   }
 
+  const statusText =
+    copyStatus === 'copied'
+      ? 'Page markdown copied to clipboard.'
+      : copyStatus === 'failed'
+        ? 'Could not copy page to clipboard.'
+        : ''
+
   return (
-    <div className={styles.wrapper} ref={ref}>
+    <div
+      className={styles.wrapper}
+      ref={ref}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
+          setOpen(false)
+        }
+      }}
+    >
       <button
         ref={triggerRef}
         type="button"
         className={`${styles.trigger} cow-page-action`}
         onClick={() => setOpen(!open)}
-        aria-haspopup="true"
         aria-expanded={open}
         aria-controls={menuId}
       >
         <svg className={styles.triggerIcon} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M7 17L17 7M17 7H8M17 7v9" />
         </svg>
-        <strong>Use with LLM</strong>
+        <strong>{copyStatus === 'copied' ? 'Copied!' : copyStatus === 'failed' ? 'Copy failed' : 'Use with LLM'}</strong>
         <svg className={`${styles.chevron} ${open ? styles.chevronOpen : ''}`} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
           <path d="M6 9l6 6 6-6" />
         </svg>
       </button>
+      <span className={styles.srOnly} role="status" aria-live="polite">
+        {statusText}
+      </span>
 
       {open && (
         <div className={styles.dropdown} id={menuId}>
-          <button className={styles.item} onClick={openInChatGPT}>
+          <button type="button" className={styles.item} onClick={openInChatGPT}>
             <ChatGPTIcon />
             <span className={styles.itemText}>
               <span className={styles.itemLabel}>Open in ChatGPT <ExternalIcon /></span>
@@ -142,7 +198,7 @@ export default function AiActionsDropdown({ docId }: Props) {
             </span>
           </button>
 
-          <button className={styles.item} onClick={openInClaude}>
+          <button type="button" className={styles.item} onClick={openInClaude}>
             <ClaudeIcon />
             <span className={styles.itemText}>
               <span className={styles.itemLabel}>Open in Claude <ExternalIcon /></span>
@@ -150,16 +206,16 @@ export default function AiActionsDropdown({ docId }: Props) {
             </span>
           </button>
 
-          <button className={`${styles.item} ${copied ? styles.copied : ''}`} onClick={copyPage}>
+          <button type="button" className={`${styles.item} ${copyStatus === 'copied' ? styles.copied : ''}`} onClick={copyPage}>
             <CopyIcon />
             <span className={styles.itemText}>
-              <span className={styles.itemLabel}>{copied ? 'Copied!' : 'Copy page'}</span>
+              <span className={styles.itemLabel}>{copyStatus === 'copied' ? 'Copied!' : 'Copy page'}</span>
               <span className={styles.itemDesc}>Copy page as Markdown for LLMs</span>
             </span>
           </button>
 
           {rawUrl && (
-            <button className={styles.item} onClick={viewMarkdown}>
+            <button type="button" className={styles.item} onClick={viewMarkdown}>
               <MarkdownIcon />
               <span className={styles.itemText}>
                 <span className={styles.itemLabel}>View as Markdown <ExternalIcon /></span>

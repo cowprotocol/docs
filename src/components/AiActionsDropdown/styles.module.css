@@ -51,9 +51,9 @@
   z-index: 100;
   min-width: 260px;
   padding: 6px;
-  border: 1px solid var(--ifm-color-emphasis-200);
+  border: 1px solid var(--cow-border-strong, var(--ifm-color-emphasis-200));
   border-radius: 10px;
-  background: var(--ifm-background-color);
+  background: var(--cow-surface, var(--ifm-background-color));
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
 
@@ -74,7 +74,7 @@
 }
 
 .item:hover {
-  background: var(--ifm-background-surface-color);
+  background: var(--cow-bg-muted, var(--ifm-background-surface-color));
   color: var(--ifm-color-emphasis-900);
   text-decoration: none;
 }
@@ -104,5 +104,17 @@
 }
 
 .copied .itemLabel {
-  color: #16a34a;
+  color: #15803d;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }

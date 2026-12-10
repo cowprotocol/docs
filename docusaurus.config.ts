@@ -10,21 +10,62 @@ import rehypeKatex from 'rehype-katex'
 // builds the neutral alternative into build-neutral/.
 const brandPalette = process.env.DOCS_PALETTE !== 'neutral'
 
+const baseUrl = '/'
+const withBaseUrl = (assetPath: string) => `${baseUrl}${assetPath.replace(/^\/+/, '')}`
+
 const config: Config = {
   title: 'CoW Protocol Documentation',
   tagline: 'Intent-based trading with batch auctions',
-  favicon: 'img/favicon.png',
+  headTags: [
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'icon',
+        type: 'image/png',
+        href: withBaseUrl('img/favicon-light-mode.png'),
+      },
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'icon',
+        type: 'image/png',
+        href: withBaseUrl('img/favicon-dark-mode.png'),
+        media: '(prefers-color-scheme: dark)',
+      },
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'apple-touch-icon',
+        sizes: '180x180',
+        href: withBaseUrl('img/apple-touch-icon.png'),
+      },
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'mask-icon',
+        href: withBaseUrl('img/safari-pinned-tab.svg'),
+        color: '#23191A',
+      },
+    },
+  ],
 
   // Set the production url of your site here
   url: 'https://docs.cow.fi',
   // Set the /<baseUrl>/ pathname under which your site is served
   // For GitHub pages deployment, it is often '/<projectName>/'
-  baseUrl: '/',
+  baseUrl,
 
   // GitHub pages deployment config.
   // If you aren't using GitHub pages, you don't need these.
   organizationName: 'cowprotocol', // Usually your GitHub org/user name.
   projectName: 'docs', // Usually your repo name.
+
+  customFields: {
+    buildYear: new Date().getFullYear(),
+  },
 
   onBrokenLinks: 'throw',
   onBrokenMarkdownLinks: 'throw',
@@ -148,16 +189,6 @@ const config: Config = {
     // Replace with your project's social card
     image: 'img/og-meta-cowprotocol.png',
     navbar: {
-      title: 'Docs',
-      logo: {
-        alt: 'Documentation - CoW DAO',
-        src: 'img/cow-logo.svg',
-        srcDark: 'img/cow-logo-dark.svg',
-        href: '/',
-        target: '_self',
-        width: 128,
-        height: 24,
-      },
       // One navbar tab per audience. Each tab has its own sidebar (see sidebars.ts).
       items: [
         { type: 'docSidebar', sidebarId: 'protocol', label: 'Protocol', position: 'left' },
@@ -165,68 +196,18 @@ const config: Config = {
         { type: 'docSidebar', sidebarId: 'solvers', label: 'Solvers', position: 'left' },
         { type: 'docSidebar', sidebarId: 'reference', label: 'Reference', position: 'left' },
         { type: 'docSidebar', sidebarId: 'governance', label: 'Governance', position: 'left' },
-        { href: 'https://github.com/cowprotocol', label: 'GitHub', position: 'right' },
-        { href: 'https://swap.cow.fi', label: 'Open CoW Swap', position: 'right', className: 'cow-nav-cta' },
       ],
-    },
-    footer: {
-      style: 'light',
-      links: [
-        {
-          title: 'Docs',
-          items: [
-            { label: 'Protocol', to: '/cow-protocol' },
-            { label: 'Build', to: '/build' },
-            { label: 'Solvers', to: '/solvers' },
-            { label: 'Reference', to: '/reference' },
-            { label: 'Governance', to: '/governance' },
-          ],
-        },
-        {
-          title: 'Developers',
-          items: [
-            { label: 'GitHub', href: 'https://github.com/cowprotocol' },
-            { label: 'Order Book Swagger', href: 'https://api.cow.fi/docs/' },
-            { label: 'Build with AI', to: '/llms' },
-          ],
-        },
-        {
-          title: 'Community',
-          items: [
-            {
-              label: 'Forum',
-              href: 'https://forum.cow.fi',
-            },
-            {
-              label: 'Discord',
-              href: 'https://discord.com/invite/cowprotocol',
-            },
-            {
-              label: 'Twitter',
-              href: 'https://twitter.com/CoWSwap',
-            },
-          ],
-        },
-        {
-          title: 'More',
-          items: [
-            {
-              label: 'Website',
-              href: 'https://cow.fi',
-            },
-            {
-              label: 'Snapshot',
-              href: 'https://snapshot.org/#/cow.eth',
-            },
-          ],
-        },
-      ],
-      copyright: `Copyright © ${new Date().getFullYear()} CoW Protocol`,
     },
     prism: {
       theme: githubTheme,
       darkTheme: nightOwlTheme,
       additionalLanguages: ['solidity', 'json', 'toml'],
+    },
+    mermaid: {
+      theme: { light: 'neutral', dark: 'dark' },
+      options: {
+        fontFamily: "'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif",
+      },
     },
     colorMode: {
       defaultMode: 'light',

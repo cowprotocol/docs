@@ -1,24 +1,19 @@
 import React from 'react'
-import {useHistory, useLocation} from '@docusaurus/router'
+import {useQueryString} from '@docusaurus/theme-common'
+import useIsBrowser from '@docusaurus/useIsBrowser'
 import Layout from '@theme/Layout'
 import Search from '../search/Search'
 import styles from '../search/styles.module.css'
 
 export default function SearchPage() {
-  const history = useHistory()
-  const {search, pathname} = useLocation()
-  const query = new URLSearchParams(search).get('q') ?? ''
-  function updateQuery(value: string) {
-    const params = new URLSearchParams(search)
-    if (value) params.set('q', value)
-    else params.delete('q')
-    history.replace({pathname, search: params.toString()})
-  }
+  const [query, setQuery] = useQueryString('q')
+  const isBrowser = useIsBrowser()
+
   return (
     <Layout title="Search documentation" noFooter>
       <main className={styles.page}>
         <h1>Search documentation</h1>
-        <Search query={query} onQuery={updateQuery} />
+        <Search query={query} onQuery={setQuery} readOnly={!isBrowser} />
       </main>
     </Layout>
   )
