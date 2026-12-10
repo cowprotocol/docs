@@ -412,6 +412,41 @@
   overscroll-behavior: contain;
 }
 
+@supports (-moz-appearance: none) {
+  .drawerContent {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 248, 247, 0.24) transparent;
+  }
+}
+
+.drawerContent::-webkit-scrollbar {
+  width: 8px;
+}
+
+.drawerContent::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.drawerContent::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(255, 248, 247, 0.24);
+  background-clip: content-box;
+}
+
+.drawerContent::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 248, 247, 0.4);
+  background-clip: content-box;
+}
+
+.drawerContent::-webkit-scrollbar-button {
+  display: none;
+}
+
+.drawerContent::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 .drawerLinks {
   display: grid;
   gap: 4px;

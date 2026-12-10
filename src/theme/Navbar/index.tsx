@@ -301,8 +301,10 @@ function MobileDrawer({
   close: () => void
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const drawerContentRef = useRef<HTMLDivElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const backdropPointerDown = useRef(false)
+  const pendingRevealCleanup = useRef<(() => void) | null>(null)
   const { content: docsMenu } = useNavbarSecondaryMenu()
 
   useEffect(() => {
@@ -319,10 +321,70 @@ function MobileDrawer({
     style.overflow = 'hidden'
 
     return () => {
+      pendingRevealCleanup.current?.()
+      pendingRevealCleanup.current = null
       dialog.close()
       style.overflow = previousOverflow
     }
   }, [shown])
+
+  function handleDrawerContentClick(event: React.MouseEvent<HTMLDivElement>) {
+    const target = event.target instanceof Element ? event.target : null
+    const trigger = target?.closest('.menu__list-item-collapsible, .menu__link--sublist')
+    const item = trigger?.closest('li.menu__list-item')
+    const container = drawerContentRef.current
+    if (!item || !container || !item.classList.contains('menu__list-item--collapsed')) {
+      return
+    }
+
+    pendingRevealCleanup.current?.()
+
+    const reveal = () => {
+      if (!container.isConnected || !item.isConnected || item.classList.contains('menu__list-item--collapsed')) {
+        return
+      }
+      const containerRect = container.getBoundingClientRect()
+      const itemRect = item.getBoundingClientRect()
+      if (itemRect.bottom <= containerRect.bottom) {
+        return
+      }
+      const overflow = itemRect.bottom - containerRect.bottom + 16
+      const maxShift = Math.max(0, itemRect.top - containerRect.top - 12)
+      const delta = Math.min(overflow, maxShift)
+      if (delta > 0) {
+        container.scrollTop += delta
+      }
+    }
+
+    let cleanedUp = false
+    let timerId = 0
+    let observer: ResizeObserver | null = null
+
+    const stopOnUserScroll = () => cleanup()
+
+    const cleanup = () => {
+      if (cleanedUp) return
+      cleanedUp = true
+      if (timerId) window.clearTimeout(timerId)
+      observer?.disconnect()
+      container.removeEventListener('wheel', stopOnUserScroll)
+      container.removeEventListener('touchstart', stopOnUserScroll)
+      pendingRevealCleanup.current = null
+    }
+
+    pendingRevealCleanup.current = cleanup
+
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(reveal)
+      observer.observe(item)
+    }
+    container.addEventListener('wheel', stopOnUserScroll, { passive: true, once: true })
+    container.addEventListener('touchstart', stopOnUserScroll, { passive: true, once: true })
+    timerId = window.setTimeout(() => {
+      reveal()
+      cleanup()
+    }, 550)
+  }
 
   return (
     <dialog
@@ -375,7 +437,11 @@ function MobileDrawer({
             </button>
           </div>
         </div>
-        <div className={styles.drawerContent}>
+        <div
+          ref={drawerContentRef}
+          className={styles.drawerContent}
+          onClickCapture={handleDrawerContentClick}
+        >
           <nav className={styles.drawerLinks} aria-label="Documentation sections">
             <NavigationLinks pathname={pathname} onNavigate={close} />
           </nav>

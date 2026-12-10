@@ -33,6 +33,8 @@
   --cow-link: #0a5fd6;
   --cow-cyan: #65d9ff;
   --cow-code-bg: #f6f8fb;
+  --cow-scrollbar-thumb: rgba(31, 43, 64, 0.24);
+  --cow-scrollbar-thumb-hover: rgba(31, 43, 64, 0.42);
   --cow-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 8px 24px rgba(16, 24, 40, 0.06);
   --cow-doc-gap: clamp(1.25rem, 2.35vw, 2.5rem);
   --cow-toc-width: clamp(9rem, 12.5vw, 12rem);
@@ -55,6 +57,8 @@ html[data-theme='dark']:root {
   --cow-accent-soft: rgba(101, 217, 255, 0.1);
   --cow-link: #7fdcff;
   --cow-code-bg: #111722;
+  --cow-scrollbar-thumb: rgba(213, 220, 232, 0.24);
+  --cow-scrollbar-thumb-hover: rgba(213, 220, 232, 0.44);
   --cow-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.35);
 }
 
@@ -123,6 +127,50 @@ html[data-theme='dark']:root {
 }
 
 /* ───────────────────────────────────────────────────────────── Base */
+
+html {
+  color-scheme: light;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+@supports (-moz-appearance: none) {
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: var(--cow-scrollbar-thumb) transparent;
+  }
+}
+
+html::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--cow-scrollbar-thumb);
+  background-clip: content-box;
+}
+
+html::-webkit-scrollbar-thumb:hover {
+  background: var(--cow-scrollbar-thumb-hover);
+  background-clip: content-box;
+}
+
+html::-webkit-scrollbar-button {
+  display: none;
+}
+
+html::-webkit-scrollbar-corner {
+  background: transparent;
+}
 
 body {
   -webkit-font-smoothing: antialiased;
@@ -342,12 +390,40 @@ html.docs-doc-page main > .container {
     --cow-scroll-thumb: color-mix(in srgb, var(--cow-text-muted) 20%, transparent);
 
     padding-inline-start: 0;
-    scrollbar-width: thin;
-    scrollbar-color: var(--cow-scroll-thumb) transparent;
   }
 
   .theme-doc-sidebar-container .menu:is(:hover, :focus-within) {
     --cow-scroll-thumb: color-mix(in srgb, var(--cow-text-muted) 58%, transparent);
+  }
+
+  @supports (-moz-appearance: none) {
+    .theme-doc-sidebar-container .menu {
+      scrollbar-width: thin;
+      scrollbar-color: var(--cow-scroll-thumb) transparent;
+    }
+  }
+
+  .theme-doc-sidebar-container .menu::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .theme-doc-sidebar-container .menu::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .theme-doc-sidebar-container .menu::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: var(--cow-scroll-thumb);
+    background-clip: content-box;
+  }
+
+  .theme-doc-sidebar-container .menu::-webkit-scrollbar-button {
+    display: none;
+  }
+
+  .theme-doc-sidebar-container .menu::-webkit-scrollbar-corner {
+    background: transparent;
   }
 
   html.docs-doc-page main[class*='docMainContainer_'] {
@@ -1599,7 +1675,51 @@ ol.cow-steps > li:last-child::after {
   font-weight: 600;
 }
 
-.cow-step__body {
+.cow-step__html {
+  color-scheme: light;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+@supports (-moz-appearance: none) {
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: var(--cow-scrollbar-thumb) transparent;
+  }
+}
+
+html::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--cow-scrollbar-thumb);
+  background-clip: content-box;
+}
+
+html::-webkit-scrollbar-thumb:hover {
+  background: var(--cow-scrollbar-thumb-hover);
+  background-clip: content-box;
+}
+
+html::-webkit-scrollbar-button {
+  display: none;
+}
+
+html::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+body {
   display: block;
   margin-top: 0.15rem;
   color: var(--cow-text-muted);

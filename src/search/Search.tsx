@@ -55,7 +55,7 @@ export default function Search({query, onQuery, compact, readOnly, onNavigate}: 
   else if (results.length) status = `${results.length} matching ${results.length === 1 ? 'page' : 'pages'} shown.`
 
   return (
-    <div onKeyDown={navigateResults}>
+    <div className={compact ? styles.compactRoot : undefined} onKeyDown={navigateResults}>
       <label className={styles.field}>
         <SearchIcon size={18} aria-hidden="true" />
         <input ref={input} type="search" aria-label="Search documentation" placeholder="Search documentation"

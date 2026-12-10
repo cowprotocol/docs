@@ -32,6 +32,8 @@
   --cow-link: #23191a;
   --cow-cyan: #65d9ff;
   --cow-code-bg: #ffffff;
+  --cow-scrollbar-thumb: #d4c3c2;
+  --cow-scrollbar-thumb-hover: #9c8d8d;
   --cow-shadow: 0 1px 2px rgba(35, 25, 26, 0.05), 0 8px 24px rgba(35, 25, 26, 0.07);
 }
 
@@ -52,6 +54,8 @@ html[data-theme='dark']:root {
   --cow-link: #fff8f7;
   --cow-cyan: #65d9ff;
   --cow-code-bg: #1e1617;
+  --cow-scrollbar-thumb: #504444;
+  --cow-scrollbar-thumb-hover: #766666;
   --cow-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 12px 32px rgba(0, 0, 0, 0.4);
 }
 
@@ -240,7 +244,12 @@ html .theme-code-block {
   background: var(--cow-bg-subtle);
 }
 
+html[data-theme='dark'] .pagination-nav__link {
+  border-color: var(--cow-border-strong);
+}
+
 html[data-theme='dark'] .pagination-nav__link:hover {
+  border-color: #685b5b;
   background: var(--cow-bg-muted);
 }
 
@@ -265,6 +274,10 @@ html .theme-doc-toc-mobile {
   border: 1px solid var(--cow-border);
   border-radius: 12px;
   background-color: var(--cow-surface);
+}
+
+html[data-theme='dark'] .theme-doc-toc-mobile {
+  border-color: var(--cow-border-strong);
 }
 
 /* Callouts */
