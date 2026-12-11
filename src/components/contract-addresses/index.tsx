@@ -10,9 +10,7 @@ export const explorerByChain = {
   "Avalanche": "https://snowscan.xyz",
   "Polygon": "https://polygonscan.com",
   "BNB": "https://bscscan.com",
-  "Linea": "https://lineascan.build",
   "Plasma": "https://plasmascan.to",
-  "Optimism": "https://optimistic.etherscan.io",
   "Ink": "https://explorer.inkonchain.com",
   "Robinhood": "https://robin.etherscan.io",
 } as const;

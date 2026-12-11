@@ -44,7 +44,7 @@ The performance reward is capped from above and below using the function $$\text
 The upper cap $$c_u$$ is equal to a chain-specific fraction $$\beta$$ of the protocol fee (excluding partner fees) that the protocol earned from the trades in all solutions successfully executed on-chain by the solver in that auction. $$\beta$$ is determined by the following values:
 
 - Ethereum mainnet, Arbitrum, Base chain, and BNB: $$\beta = 50\%$$
-- Gnosis Chain, Avalanche, Polygon, Linea, Ink, Plasma, and Robinhood: $$\beta = 100\%$$
+- Gnosis Chain, Avalanche, Polygon, Ink, Plasma, and Robinhood: $$\beta = 100\%$$
 
 The parameter $$\beta$$, which naturally corresponds to a revenue-sharing parameter between protocol and solvers, is set to 50% by default. The core team has a mandate to change this parameter for individual networks, if needed, to a value in the interval [50%, 100%], given that the network has a total revenue less than 5% of the total protocol revenue.
 
@@ -75,7 +75,6 @@ The fraction $$\phi_o$$ depends on the chain and on whether the two tokens trade
 - Avalanche: $$2 \;\textrm{bps}$$
 - Polygon: $$3 \;\textrm{bps}$$
 - BNB: $$1 \;\textrm{bps}$$
-- Linea: $$2 \;\textrm{bps}$$
 - Ink: $$1 \;\textrm{bps}$$
 - Plasma: $$1 \;\textrm{bps}$$
 - Robinhood: $$1 \;\textrm{bps}$$
