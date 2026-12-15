@@ -68,6 +68,7 @@ const connection = new Connection(process.env.RPC_URL, 'confirmed')
 const api = new OrderBookApi({
   chainId: SupportedChainId.SOLANA, env: 'staging',
   bearerToken: process.env.COW_API_BEARER_TOKEN,
+  backoffOpts: { numOfAttempts: 1 },
 })
 const sdk = new SolanaTradingSdk({ env: 'staging', orderBookApi: api })
 const sellToken = 'So11111111111111111111111111111111111111112'
@@ -178,18 +179,29 @@ if (!sponsored) {
 
 The quote's distinct funder pays fees and rent. The owner signs and the
 funder slot stays empty. The SDK sends the sponsored bundle to the Order
-Book for countersigning and submission.
+Book for countersigning and submission. The client in Step 2 makes one
+attempt per request so a lost response cannot trigger an automatic POST retry.
 
 ```javascript
 if (sponsored) {
   const bytes = tx.serialize({ requireAllSignatures: false })
-  const returnedUid = await quote.postSponsoredOrder(bytes.toString('base64'))
-  if (returnedUid !== uid) throw Error('Look up the saved UID.')
+  try {
+    const returnedUid = await quote.postSponsoredOrder(bytes.toString('base64'))
+    if (returnedUid !== uid) throw Error('Unexpected order UID.')
+  } catch (error) {
+    const [indexed, account] = await Promise.allSettled([
+      api.getOrder(uid), connection.getAccountInfo(order.orderPda),
+    ])
+    console.log({ uid, orderPda, indexed, account })
+    throw error
+  }
 }
 ```
 
-A timeout, disconnect, or duplicate can follow an accepted POST. Recover by
-UID and PDA. Match any successful creation to the saved intent, funder, and
+A timeout, disconnect, or duplicate can follow an accepted POST. The example
+checks the saved UID and PDA, then stops. A 404 or missing account can be
+temporary. Reconcile the attempt before sending again.
+Match any successful creation to the saved intent, funder, and
 blockhash before saving its actual fee-payer signature. The owner's partial
 signature cannot identify the transaction.
 [Recover a sponsored attempt](/cow-protocol/integrate/solana#track-an-order)

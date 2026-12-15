@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import readline from 'node:readline/promises'
@@ -168,7 +168,7 @@ async function arrange(t, {
       else process.env.CHANNEL = oldChannel
     }
   }
-  return { requests, logs, writes, withdraw, prompts,
+  return { requests, logs, writes, withdraw, prompts, viem,
     quote: () => run(quote, viem), payload: () => payload,
     wait: () => { timestamp += 3600n } }
 }
@@ -194,6 +194,41 @@ test('buys once, records the charge, and submits each withdrawal action separate
   assert.deepEqual(f.writes.map(write => write.functionName),
     ['initiateWithdraw', 'finalizeWithdraw'])
   assert.equal(f.prompts.length, 4)
+})
+
+test('a mismatched channel file stops status and withdrawals before RPC or wallet access', async t => {
+  const f = await arrange(t)
+  await f.quote()
+  const file = `./x402-channels/${f.payload().voucher.channelId}.json`
+  const saved = JSON.parse(await readFile(file, 'utf8'))
+  saved.channelId = '0x' + 'ff'.repeat(32)
+  await writeFile(file, JSON.stringify(saved))
+  const rpc = t.mock.method(f.viem, 'createPublicClient')
+  const wallet = t.mock.method(f.viem, 'createWalletClient')
+  const before = f.logs.length
+  for (const action of ['status', 'initiate', 'finalize']) {
+    await assert.rejects(f.withdraw(action), /Channel configuration mismatch/)
+  }
+  assert.equal(f.logs.length, before)
+  assert.equal(rpc.mock.callCount(), 0)
+  assert.equal(wallet.mock.callCount(), 0)
+  assert.equal(f.prompts.length, 1) // Only the original purchase.
+  assert.deepEqual(f.writes, [])
+})
+
+test('legacy files derive the ID and check the original filename against the configuration', async t => {
+  const f = await arrange(t)
+  await f.quote()
+  const id = f.payload().voucher.channelId
+  const file = `./x402-channels/${id}.json`
+  const saved = JSON.parse(await readFile(file, 'utf8'))
+  delete saved.channelId
+  await writeFile(file, JSON.stringify(saved))
+  await f.withdraw('status')
+  assert.equal(f.logs.at(-1).channelId, id)
+  saved.channelConfig.withdrawDelay += 1
+  await writeFile(file, JSON.stringify(saved))
+  await assert.rejects(f.withdraw('status'), /Channel configuration mismatch/)
 })
 
 test('does not turn a corrective 402 into another purchase', async t => {
