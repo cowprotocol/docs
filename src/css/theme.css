@@ -1541,7 +1541,7 @@ html[data-theme='dark'] .theme-admonition-danger {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 1.25rem;
   margin-top: 1.25rem;
   padding: 1.15rem 1.5rem;
@@ -1595,8 +1595,9 @@ html[data-theme='dark'] .theme-admonition-danger {
   flex: none;
   gap: 0.45rem;
   height: 2.5rem;
-  padding: 0 1.2rem;
+  padding: 0 1.125rem 0 1.275rem;
   font-weight: 600;
+  line-height: 1;
   white-space: nowrap;
 }
 
