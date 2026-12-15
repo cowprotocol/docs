@@ -1450,6 +1450,17 @@
         "Read the service version"
       ]
     },
+    "cow-protocol/reference/apis/orderbook/get-api-v1-canonical-batch-schedule": {
+      "kind": "real",
+      "type": "Reference",
+      "tab": "reference",
+      "trail": [
+        "Reference",
+        "APIs",
+        "Order Book API (EVM)",
+        "Read the canonical batch schedule"
+      ]
+    },
     "cow-protocol/reference/apis/orderbook/get-api-v1-app-data-app-data-hash": {
       "kind": "real",
       "type": "Reference",
@@ -2422,7 +2433,8 @@
     "solvers/README": "Overview",
     "solvers/build/atomic-bundle-orders": "Atomic-bundle orders",
     "solvers/faq": "FAQ",
-    "tutorials/README": "Tutorials"
+    "tutorials/README": "Tutorials",
+    "cow-protocol/reference/apis/orderbook/get-api-v1-canonical-batch-schedule": "Read the canonical batch schedule"
   },
   "tabLabels": {
     "protocol": "Protocol",

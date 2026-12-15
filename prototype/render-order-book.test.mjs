@@ -14,13 +14,13 @@ const map = JSON.parse(readFileSync(new URL('../src/prototype/map.json', import.
 
 const references = [
   {
-    chain: 'EVM', count: 24, docId: ORDER_BOOK_DOC_ID, snapshot: 'orderbook-evm.yml',
-    pinPath: '5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml',
+    chain: 'EVM', count: 25, docId: ORDER_BOOK_DOC_ID, snapshot: 'orderbook-evm.yml',
+    pinPath: '627883488010e3503180d79e512abd7af6dd43da/crates/orderbook/openapi.yml',
     render: renderOrderBookReference,
   },
   {
     chain: 'Solana', count: 13, docId: SOLANA_ORDER_BOOK_DOC_ID, snapshot: 'orderbook-solana.yml',
-    pinPath: '24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml',
+    pinPath: '627883488010e3503180d79e512abd7af6dd43da/crates/solana-orderbook/openapi.yml',
     render: renderSolanaOrderBookReference,
   },
 ]
