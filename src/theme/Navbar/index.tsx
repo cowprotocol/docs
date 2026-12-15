@@ -272,8 +272,8 @@ function AppsSwitcher() {
 
 function Brand({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <Link className={styles.brand} to="/" aria-label="CoW DAO Docs home" onClick={onNavigate}>
-      <CowDaoLogo className={styles.brandWordmark} aria-hidden="true" focusable="false" />
+    <Link className={styles.brand} to="/" aria-label="CoW Protocol Docs home" onClick={onNavigate}>
+      <CowProtocolLogo className={styles.brandWordmark} aria-hidden="true" focusable="false" />
       <CowIcon className={styles.brandIcon} aria-hidden="true" focusable="false" />
       <span className={styles.docsPill}>Docs</span>
     </Link>
