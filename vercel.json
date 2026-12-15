@@ -396,7 +396,7 @@
         },
         {
             "source": "/solvers/in-depth-solver-specification/slippage-accounting",
-            "destination": "/cow-protocol/reference/apis/solver",
+            "destination": "/cow-protocol/reference/core/auctions/accounting#slippage",
             "statusCode": 301
         },
         {
@@ -596,7 +596,7 @@
         },
         {
             "source": "/off-chain-services/in-depth-solver-specification/slippage-accounting",
-            "destination": "/cow-protocol/reference/core/auctions/slippage",
+            "destination": "/cow-protocol/reference/core/auctions/accounting#slippage",
             "statusCode": 301
         },
         {

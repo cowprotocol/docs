@@ -199,7 +199,7 @@ An on-chain create or invalidation transaction uses native gas on the selected E
 
 #### `createOrder`
     
-For when a user wants to sell `ETH`:
+Before submitting a native sell order, [register the exact appData document](/cow-protocol/reference/core/intents/app-data#transport-and-registration) on the same Order Book. The transaction carries only its hash. If the indexer cannot find the document, it cannot apply the [fast-path flag](/cow-protocol/concepts/order-types/fast-path-orders#which-orders-can-use-fast-path) or index the hooks. [On-chain order indexing](https://github.com/cowprotocol/services/blob/627883488010e3503180d79e512abd7af6dd43da/crates/autopilot/src/database/onchain_order_events/mod.rs#L718-L790)
 
 ```solidity
 function createOrder(EthFlowOrder.Data order) payable;

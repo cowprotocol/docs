@@ -95,7 +95,13 @@ function isValidSafeSignature(
 | `encodeData` | ABI-encoded [`GPv2Order.Data`](../core/settlement.md#gpv2orderdata-struct) (per [`EIP-712`](https://eips.ethereum.org/EIPS/eip-712#definition-of-encodedata)) to be settled |
 | `payload` | ABI-encoded [`PayloadStruct`](#payloadstruct) containing the Merkle proof, conditional order parameters, and off-chain input |
 
-For a Safe, [configure the fallback handler and domain verifier](/build/advanced/programmatic-orders/custom-conditional-order#configure-the-safe) before registering the rule. The muxer delegates a `safeSignature` envelope when its domain has a verifier and its encoded order matches the supplied digest. Other signature formats and unmatched domains follow the Safe’s default validation path. [Pinned muxer dispatch](https://github.com/cowdao-grants/extensible-fallback-handler/blob/11273c1f08eda18ed8ff49ec1d4abec5e451ff21/contracts/handler/extensible/SignatureVerifierMuxer.sol#L108-L145)
+:::caution
+
+The extensible fallback handler stores one verifier for each `(Safe, domainSeparator)` pair. Replacing the settlement domain’s verifier changes who validates **every matching signature request** for that Safe, including requests from other integrations. Existing conditional orders that depend on the previous verifier can stop validating. Review those dependencies before [changing the Safe configuration](/build/advanced/programmatic-orders/custom-conditional-order#configure-the-safe). [Verifier registration](https://github.com/cowdao-grants/extensible-fallback-handler/blob/11273c1f08eda18ed8ff49ec1d4abec5e451ff21/contracts/handler/extensible/SignatureVerifierMuxer.sol#L81-L95)
+
+:::
+
+The muxer delegates a `safeSignature` envelope when its domain has a verifier and the digest computed from its domain, type hash and encoded data matches the supplied hash. Other signature formats and domains without a verifier follow the Safe’s default validation path. ComposableCoW still checks the rule’s authorization, any swap guard and the conditional order handler. Removing a single rule leaves the domain verifier in place. [Muxer dispatch](https://github.com/cowdao-grants/extensible-fallback-handler/blob/11273c1f08eda18ed8ff49ec1d4abec5e451ff21/contracts/handler/extensible/SignatureVerifierMuxer.sol#L108-L145) · [Order verification](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L173-L208) · [Single-order removal](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L146-L153)
 
 For a custom ERC-1271 owner, check how the account answers `supportsInterface` for `ISignatureVerifierMuxer`. The pinned `getTradeableOrderWithSignature` selects the signature format as follows.
 

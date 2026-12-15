@@ -45,7 +45,7 @@ The performance reward is capped from above and below using the function $$\text
 The upper cap $$c_u$$ is equal to a chain-specific fraction $$\beta$$ of the protocol fee (excluding partner fees) that the protocol earned from the trades in all solutions successfully executed on-chain by the solver in that auction. $$\beta$$ is determined by the following values:
 
 - Ethereum mainnet, Arbitrum, Base chain, and BNB: $$\beta = 50\%$$
-- Gnosis Chain, Avalanche, Polygon, Linea, Ink, Plasma, and Robinhood: $$\beta = 100\%$$
+- Gnosis Chain, Avalanche, Polygon, Ink, Plasma, and Robinhood: $$\beta = 100\%$$
 
 The parameter $$\beta$$, which naturally corresponds to a revenue-sharing parameter between protocol and solvers, is set to 50% by default. The core team has a mandate to change this parameter for individual networks, if needed, to a value in the interval [50%, 100%], given that the network has a total revenue less than 5% of the total protocol revenue.
 
@@ -76,10 +76,11 @@ The fraction $$\phi_o$$ depends on the chain and on whether the two tokens trade
 - Avalanche: $$2 \;\textrm{bps}$$
 - Polygon: $$3 \;\textrm{bps}$$
 - BNB: $$1 \;\textrm{bps}$$
-- Linea: $$2 \;\textrm{bps}$$
 - Ink: $$1 \;\textrm{bps}$$
 - Plasma: $$1 \;\textrm{bps}$$
 - Robinhood: $$1 \;\textrm{bps}$$
+
+For historical [Linea](/reference/networks-and-deployments#deprecated-and-development-entries) records, the [former schedule](https://github.com/cowprotocol/docs/blob/42f679fbade7e4f7e56d06bd79e8ba2a7b1d25ee/docs/cow-protocol/reference/core/auctions/rewards.md) listed $$\beta = 100\%$$ and a 2 bps penalty cap for uncorrelated pairs. [Linea was removed from solver accounting](https://github.com/cowprotocol/solver-rewards/pull/649).
 
 These caps are chosen such that solvers settle their winning solutions with a high probability, given estimates of price movements during the window of exclusivity, i.e., the time between the moment a solver is notified that it won and the deadline by which the auction has to be settled. The core team has a mandate to change the penalty cap per order within the interval [0 bps, 10 bps], if needed, to tune the trade-off between competitive prices and fast execution. Any change to the penalty cap is announced to solvers in advance and reflected in this documentation.
 
@@ -96,10 +97,10 @@ With [CIP-85](https://snapshot.box/#/s:cow.eth/proposal/0xb488c343df3ba5f3857a4c
 Concretely, in each auction, solver $$i$$'s contribution to the consistency budget is
 
 $$
-\beta \cdot \textrm{protocolFee}_i -  \textrm{performanceReward}_i,
+\beta \cdot \textrm{protocolFee}_i - R_i,
 $$
 
-where $$\textrm{protocolFee}_i$$ is the protocol fee (excluding partner fees) earned from the trades in all solutions successfully executed onchain by solver $$i$$ in that auction and $$\beta$$ is the chain-specific parameter defined above. When the performance reward is a penalty (i.e., negative), the penalty itself contributes to the consistency budget. The total consistency budget for an accounting period is the sum of these contributions across all solvers and auctions.
+where $$R_i$$ is the [capped performance reward](#performance-rewards) and $$\textrm{protocolFee}_i$$ is the protocol fee (excluding partner fees) earned from the trades in all solutions successfully executed onchain by solver $$i$$ in that auction and $$\beta$$ is the chain-specific parameter defined above. When the performance reward is a penalty (i.e., negative), the penalty itself contributes to the consistency budget. The total consistency budget for an accounting period is the sum of these contributions across all solvers and auctions.
 
 The consistency budget is distributed at the end of each accounting period according to a consistency metric: solver $$i$$ receives
 
@@ -121,12 +122,12 @@ In each auction, solver $$i$$ has a local consistency budget
 $$
 \begin{aligned}
 \textrm{localConsistencyBudget}_i = \max(&\beta \cdot \textrm{protocolFee}^{\textrm{in time}}_i \\
-&- \max(\textrm{totalScore} - \textrm{referenceScore}_i, 0), 0),
+&- \max(T - F_i, 0), 0),
 \end{aligned}
 $$
 
 where $$\textrm{protocolFee}^{\textrm{in time}}_i$$ is the protocol fee (excluding partner fees) earned from the solutions that solver $$i$$ settled onchain within the auction deadline.
-The term that is subtracted is the performance reward solver $$i$$ would have received, before capping, had all of its winning solutions settled in time.
+Here $$T$$ and $$F_i$$ are the winning and counterfactual scores from [performance rewards](#performance-rewards). The term subtracted is the positive part of the performance reward solver $$i$$ would have received, before capping, had all of its winning solutions settled in time.
 
 If all winning solutions of solver $$i$$ settle in time, the local consistency budget is equal to solver $$i$$'s contribution to the consistency budget in that auction.
 If some of them do not, neither the performance reward that is not paid nor the penalty is added to the local consistency budget.
@@ -169,7 +170,7 @@ A solver that does not win any order in the period has a success rate of zero.
 The consistency metric of solver $$i$$ for an accounting period is the sum of its local payments,
 
 $$
-\textrm{consistencyMetric}_i = \sum_{o} \textrm{localPayment}_i(o),
+m_i = \sum_{o} \textrm{localPayment}_i(o),
 $$
 
 where the sum runs over all executions of orders in the period.

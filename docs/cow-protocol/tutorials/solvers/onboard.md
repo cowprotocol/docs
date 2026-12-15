@@ -15,6 +15,8 @@ First, [exercise the engine locally](#2-locally-developing-your-solver). Then [c
 
 With the **CoW DAO bonding pool**, coordinate onboarding, KYC, driver operation, submission keys and applicable service fees with the onboarding team. With an **independent bonding pool**, arrange vouching with that pool and agree with the competition operator who runs the driver, manages the submission keys and coordinates allowlisting. The pool vouches for a submission address and its rewards address. Follow the [bonding pool procedure](/cow-protocol/reference/core/auctions/bonding-pools) and confirm the pool’s current fees, financial obligations and supported networks before committing funds.
 
+Under [CIP-48](https://snapshot.box/#/s:cow.eth/proposal/0x563ab9a66265ad72c47a8e55f620f927685dd07d4d49f6d1812905c683f05805), the CoW DAO pool’s default [service fee](/cow-protocol/reference/core/auctions/accounting#service-fee-on-cow-rewards) is 15% of weekly COW rewards after six months in the pool. Confirm when it applies to your solver.
+
 ## Run the engine locally {#2-locally-developing-your-solver}
 
 Implement `POST /solve`. Start with a recorded or synthetic auction. Check the response against the solver API, then [connect a local driver](/cow-protocol/tutorials/solvers/local_test) and confirm that it can encode and simulate your solution. Record the auction ID, deadline, your response time and any validation error. For an auction with no viable route, return `{"solutions":[]}`.
@@ -63,13 +65,22 @@ Sources: [Driver configuration](https://github.com/cowprotocol/services/blob/5d1
 
 ## Coordinate the admission review {#4-kyc-checks-and-onboarding-call}
 
-Bring the team’s contacts, intended network, pool choice, solver strategy and examples of shadow results to the onboarding call. For the CoW DAO pool, wait for the team to identify the authorized recipient, required KYC materials and submission channel before sending personal documents. Agree who will monitor the engine, fund the submission account and reconcile payouts.
+Bring the team’s contacts, intended network, pool choice, solver strategy and examples of shadow results to the onboarding call. Aim to submit and win solutions in shadow first. For the CoW DAO pool, wait for the team to identify the authorized recipient, required KYC materials and submission channel before sending personal documents. Agree who will monitor the engine, fund the submission account and reconcile payouts.
+
+Use the call to confirm the following details.
+
+- Which network can you start on, and what must happen before you can add others, including Ethereum mainnet?
+- Which KYC documents are needed, who receives them, and how long does the review take?
+- Is any part of your weekly rewards locked or withheld, beyond the service fee?
+- Which IP addresses send auctions, if you restrict access to your endpoint?
+- What native-token balance should each submission account hold in staging and in production?
+- When can you get solver-specific Order Book API access?
 
 ## Exercise on-chain settlement in staging {#5-joining-the-staging-barn-competition}
 
 | Handoff | What to check |
 | --- | --- |
-| **Solver team → operator** | Supply the staging endpoint, chain and a rewards address your team controls on each relevant payout chain. Verify the address and chain with the operator. |
+| **Solver team → operator** | Supply the staging endpoint, chain and a rewards address your team controls both on that chain and on Ethereum mainnet. Verify the address and chain with the operator. |
 | **Operator and pool → solver team** | Confirm the driver configuration, submission address, pool vouch and on-chain solver authorization. In the documented CoW DAO pool workflow, the operator manages the driver and submission keys. |
 | **Solver team → submission account** | After confirming the address and chain, fund that account with the network’s native currency for gas. Monitor its balance and failed submissions. The rewards address receives accounting transfers. |
 
@@ -81,9 +92,9 @@ Share the staging evidence with the operator. Confirm the production endpoint, n
 
 ### Reconcile rewards {#7-weekly-rewards-and-accounting}
 
-Keep auction IDs, settlement receipts, gas costs, submission and rewards addresses, and the accounting period together. Check performance rewards, network fees, slippage, applicable service fees and any overdraft against the period’s [accounting record](/cow-protocol/reference/core/auctions/accounting). Confirm the payout asset and chain for each transfer.
+Keep auction IDs, settlement receipts, gas costs, submission and rewards addresses, and the accounting period together. Check performance rewards, network fees, slippage, applicable service fees and any overdraft against the period’s [accounting record](/cow-protocol/reference/core/auctions/accounting). For production payouts, check Ethereum mainnet for COW transfers and the network where you solved for native-token transfers. Use one rewards address that you control on all of these chains.
 
-Sources: [Rewards FAQ](/solvers/faq#rewards)
+Sources: [Rewards FAQ](/solvers/faq#rewards) · [Payout networks](https://github.com/cowprotocol/solver-rewards/blob/2f6a2b7a9c9f95da7aea7f8c6ce00cf8b31d93c3/src/config.py#L23-L25)
 
 ### Add a network or quoting endpoint {#8-moving-to-other-networks}
 

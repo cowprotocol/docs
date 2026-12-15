@@ -47,6 +47,12 @@ In a local EVM test, register one rule from the order-owning Safe and advance ti
 
 Before proposing a registration, resolve the settlement, Vault Relayer, ComposableCoW and extensible fallback handler for the intended chain and environment. Verify that the RPC chain ID matches the Order Book. On Sepolia, the published ComposableCoW uses the **production** settlement and Order Book. [Sepolia addresses and API base](/reference/networks-and-deployments#sepolia-test-deployment) · [Fallback handler deployments](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/networks.json#L120-L133)
 
+:::caution
+
+**Changing the fallback handler affects the whole Safe.** On the extensible handler, `setDomainVerifier` routes every matching signature request for this Safe and settlement domain to the selected verifier. That includes orders outside this schedule. Before proposing either change, check which integrations depend on the installed handler or previous verifier. Stop if you cannot confirm they will still work. [Signature verification and delegation scope](/cow-protocol/reference/contracts/periphery/composable-cow#signature-verification)
+
+:::
+
 Use an ethers v6 provider and the reviewed addresses to prepare the ordinary Safe calls below. The helper reads both domain separators before building any calldata. It also reads the Safe’s installed fallback handler and the verifier registered for this Safe on the intended handler.
 
 ```js

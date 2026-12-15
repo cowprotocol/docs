@@ -9,6 +9,26 @@ description: "Look up how the flash loan router and borrower interfaces request 
 
 Flash loans are handled through contracts implementing the following two interfaces: `IBorrower` and `IFlashLoanRouter`.
 
+## Find the router and borrower adapter
+
+Start with the driver’s chain ID and [settlement for the selected environment](/reference/networks-and-deployments#evm-settlement-and-vault-relayer). The reference driver uses the `[contracts]` override `flashloan-router` when set. Otherwise it looks up the router by chain ID. It resolves the settlement independently. [Driver configuration](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/infra/config/file/mod.rs#L530-L547) · [Address selection](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/infra/blockchain/contracts.rs#L48-L98)
+
+Download the [pinned deployment manifest](https://raw.githubusercontent.com/cowprotocol/flash-loan-router/4be8576f0de6c5c693111348a80d7681b6f72bdc/networks.json) as `networks.json`. This read-only lookup returns the published router and ERC-3156 adapter records for Ethereum (chain ID `1`), including deployment transaction hashes. Change `chain` to your decimal chain ID and use `AaveBorrower` for the standard Aave adapter.
+
+```sh
+jq -e --arg chain '1' --arg adapter 'ERC3156Borrower' '
+  {router: .FlashLoanRouter[$chain], adapter: .[$adapter][$chain]}
+  | select(.router.address and .adapter.address)
+' networks.json
+```
+
+The manifest is keyed by chain, without a staging or production selector. For example, [Sepolia has two settlements](/reference/networks-and-deployments#sepolia-test-deployment). A chain match alone cannot establish that the router works with staging. For a custom deployment or a missing record, obtain the verified deployment details from the operator.
+
+Before using the route, check the deployed code and read these values on the target chain. Stop if any binding or authorization is missing or differs from the intended deployment.
+
+1. The router’s `settlementContract()` must equal the selected settlement. Its `settlementAuthentication()` must equal that settlement’s `authenticator()`. Check that the authenticator’s `isSolver(address)` returns `true` for both callers. The solver calls the router, and the router calls `settle`. [Router checks](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/FlashLoanRouter.sol#L51-L75) · [Router call to settlement](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/FlashLoanRouter.sol#L120-L126) · [Settlement authorization](https://github.com/cowprotocol/contracts/blob/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/src/contracts/GPv2Settlement.sol#L85-L126)
+2. Read `router()` and `settlementContract()` on the **actual borrower adapter**. Both must match the selected contracts. A protocol-specific adapter can differ from the standard borrowers in the manifest. [Borrower bindings](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/mixin/Borrower.sol#L20-L43)
+
 ## `IFlashLoanRouter` contract
 
 The router requests the loans through the specified borrowers, then calls settlement. An authorized solver starts this flow and the router itself must also be an authorized solver on the target settlement. [Router implementation](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/FlashLoanRouter.sol#L51-L103)
