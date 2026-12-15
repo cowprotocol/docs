@@ -23,7 +23,7 @@ Quote streaming is not available through the x402 endpoint.
 
 ### 1. Check the terms
 
-Save the [inspection script](#inspection-script) as `inspect.mjs` and run `node inspect.mjs` to read an offer that meets the client’s limits. The payment example reuses `selectOffer` and `maxDeposit` from `inspect.mjs`, caps each deposit or top-up before signing, and shows the fresh offer for you to review against your limits.
+Download [inspect.mjs](pathname:///code-examples/x402/inspect.mjs) or save the [inspection script](#inspection-script) as `inspect.mjs` and run `node inspect.mjs` to read an offer that meets the client’s limits. The payment example reuses `selectOffer` and `maxDeposit` from `inspect.mjs`, caps each deposit or top-up before signing, and shows the fresh offer for you to review against your limits.
 
 It shows the selected price, receiver, receiver authorizer, minimum deposit and withdrawal delay without a key, signature or payment.
 Fund your wallet with enough Base USDC if you accept the terms.
@@ -58,7 +58,7 @@ Review the offer against [your client limits](./x402-recovery.mdx#client-limits)
 
 ### 3. Request a quote
 
-Copy the JavaScript blocks from [the optional purchase example](./x402-recovery.mdx#complete-quote-example) into one `quote.mjs`. Preview your configured limits before purchasing. Review the fresh offer on the paid run because terms can change.
+Save [quote.mjs](pathname:///code-examples/x402/quote.mjs) alongside `inspect.mjs`, or copy the JavaScript blocks from [the optional purchase example](./x402-recovery.mdx#complete-quote-example) into one `quote.mjs`. Preview your configured limits before purchasing. Review the fresh offer on the paid run because terms can change.
 
 ```bash
 node --env-file=.env quote.mjs
@@ -75,7 +75,7 @@ You initiate a withdrawal, wait for the saved channel's deadline, then finalize 
 These are **two transactions**, paid by your wallet in Base ETH for this example.
 Finalization returns tokens to the payer; it is not automatic.
 
-Follow the [withdrawal walkthrough](./x402-recovery.mdx#withdraw-unused-funds) using
+Save [withdraw.mjs](pathname:///code-examples/x402/withdraw.mjs) in the same project directory. Follow the [withdrawal walkthrough](./x402-recovery.mdx#withdraw-unused-funds) using
 the original channel-file path printed by the quote example.
 Claims during the waiting period can reduce the amount returned.
 

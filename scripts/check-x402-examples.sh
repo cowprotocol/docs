@@ -10,7 +10,18 @@ page=docs/cow-protocol/integrate/x402-recovery.mdx
 mkdir -p "$check_dir/$source_dir" "$check_dir/$(dirname "$page")"
 cp "$source_dir"/{inspect.mjs,snippets.test.mjs} "$check_dir/$source_dir/"
 cp "$page" "$check_dir/$page"
+node - "$check_dir/static" <<'NODE'
+const plugin = require('./prototype/x402-downloads.cjs')({siteDir: process.cwd()})
+plugin.postBuild({outDir: process.argv[2]}).catch(error => {
+  console.error(error)
+  process.exitCode = 1
+})
+NODE
 cd "$check_dir/$source_dir"
+for example in quote withdraw; do
+  cmp "$example.mjs" "$example.mts"
+  node --check "$example.mjs"
+done
 if [[ -n "${X402_CHECK_NODE_MODULES:-}" ]]; then
   ln -s "$X402_CHECK_NODE_MODULES" node_modules
 else

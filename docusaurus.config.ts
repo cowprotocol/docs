@@ -134,6 +134,7 @@ const config: Config = {
   clientModules: [require.resolve('./src/clientModules/fonts.ts')],
 
   plugins: [
+    require.resolve('./prototype/x402-downloads.cjs'),
     require.resolve('./prototype/document-exports.cjs'),
     [require.resolve('./prototype/local-search.cjs'), {providerOrigin: process.env.DOCS_SEARCH_ORIGIN}],
     [
