@@ -4,6 +4,19 @@
     "outputDirectory": "build",
     "headers": [
         {
+            "source": "/code-examples/x402/:name(inspect|quote|withdraw).:ext(mjs|mts)",
+            "headers": [
+                {
+                    "key": "Content-Disposition",
+                    "value": "attachment"
+                },
+                {
+                    "key": "Content-Type",
+                    "value": "text/plain; charset=utf-8"
+                }
+            ]
+        },
+        {
             "source": "/:path(.*)\\.md",
             "headers": [
                 {

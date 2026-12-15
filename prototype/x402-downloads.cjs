@@ -18,7 +18,8 @@ module.exports = function x402Downloads({siteDir}) {
         const blocks = [...section.matchAll(/^```javascript\r?\n([\s\S]*?)^```\r?$/gm)]
         if (blocks.length !== count) throw new Error('Check the x402 example at #' + anchor)
         const setup = '// Setup: https://docs.cow.fi/cow-protocol/integrate/x402-recovery#' + anchor + '\n'
-        const source = setup + blocks.map(([, code]) => code).join('\n')
+        const dependency = name === 'quote' ? '// Save the current /code-examples/x402/inspect.mjs alongside this file.\n' : ''
+        const source = setup + dependency + blocks.map(([, code]) => code).join('\n')
         for (const ext of ['mjs', 'mts']) await writeFile(path.join(dir, name + '.' + ext), source)
       }
     },
