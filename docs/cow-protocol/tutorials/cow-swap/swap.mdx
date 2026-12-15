@@ -80,7 +80,7 @@ Eligible EOA wallets can sign a permit for supported tokens on Swap and [Limit](
 
 CoW Swap can request an unlimited allowance for the [Vault Relayer](/cow-protocol/reference/contracts/core/vault-relayer), which can cover future orders in the same token. Where the approval screen offers **Partial approval**, you can review a smaller allowance for the trade. Some DAI-style permits only support unlimited approval. Check the actual spender and amount in the wallet. [Approval amount logic](https://github.com/cowprotocol/cowswap/blob/487c48f110ec4a6cf83992360b3092637a7624c5/apps/cowswap-frontend/src/modules/erc20Approve/hooks/useGetAmountToSignApprove.tsx)
 
-<TokenApprovalWarning spender="GPv2VaultRelayer" />
+<TokenApprovalWarning>GPv2VaultRelayer</TokenApprovalWarning>
 
 Once the `approve` transaction is confirmed, you can proceed to swap!
 
@@ -166,9 +166,10 @@ Find your pending order in the list and click on `Cancel order`.
 
 Choose a cancellation method offered for your order and wallet.
 
-<CancellationOffChainOnChain
-  alt="Confirm off-chain swap order cancellation"
-  img={require("/img/cowswap/swap_off-chain-cancellation.png")}
-/>
+<CancellationOffChainOnChain>
+
+<Image img={require("/img/cowswap/swap_off-chain-cancellation.png")} alt="Confirm off-chain swap order cancellation" />
+
+</CancellationOffChainOnChain>
 
 Sign the cancellation message or confirm the invalidation transaction in your wallet. Check the final order status and any fills that occurred before cancellation.

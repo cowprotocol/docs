@@ -143,23 +143,6 @@ const config: Config = {
         lazyLoad: true,
       },
     ],
-    [
-      'docusaurus-plugin-llms',
-      {
-        generateLLMsTxt: false,
-        generateLLMsFullTxt: true,
-        // vercel.json serves .md as text/plain because some AI readers reject text/markdown.
-        generateMarkdownFiles: true,
-        preserveDirectoryStructure: false,
-        useRelativeUrls: true,
-        excludeImports: true,
-        removeDuplicateHeadings: true,
-        ignoreFiles: ['mevblocker/**'],
-        pathTransformation: {
-          ignorePaths: ['docs'],
-        },
-      },
-    ],
   ],
 
   stylesheets: [

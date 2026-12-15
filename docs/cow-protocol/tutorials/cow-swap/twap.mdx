@@ -90,7 +90,7 @@ If the app offers fallback handler setup for your Safe, review the handler addre
 
 Review the sell token, receiver, per-part size and minimum, and schedule. If the Safe needs an ERC-20 allowance, confirm the spender is the **Vault Relayer** for that settlement. Review and authorize the Safe transaction. [Pinned Safe transaction builder](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/apps/cowswap-frontend/src/modules/twap/services/twap/safe/placeSafeTwapOrder.ts#L36-L81) · [EVM spender lookup](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/libs/balances-and-allowances/src/hooks/useTradeSpenderAddress.ts#L13-L29)
 
-<TokenApprovalWarning spender="Vault Relayer" />
+<TokenApprovalWarning>Vault Relayer</TokenApprovalWarning>
 
 The Safe transaction registers the schedule on-chain and starts it at the registration block’s timestamp in this flow. To change an existing registration, cancel it and check for fills before creating the replacement. [Pinned registration call](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/apps/cowswap-frontend/src/modules/twap/services/getTwapCreateCalldata.ts#L13-L27)
 
