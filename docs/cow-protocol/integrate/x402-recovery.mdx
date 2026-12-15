@@ -33,19 +33,34 @@ file and use an RPC for its payment chain. Start with `status`, which needs
 no key. Initiate and finalize are separate transactions, paid in native gas
 (Base ETH for this example). Finalization returns funds to the payer.
 
+The script derives the channel ID from the saved configuration and network.
+It checks the stored ID when present. If the file is named
+`<channelId>.json`, it also checks the ID in the filename.
+Compare the result with your signed voucher's channel ID before proceeding.
+If they disagree, stop and recover the original file.
+
 ```javascript
 import { readFileSync } from 'node:fs'
+import { basename } from 'node:path'
 import readline from 'node:readline/promises'
 import { createPublicClient, createWalletClient, http, parseAbi } from 'viem'
 import { base, mainnet, bsc } from 'viem/chains'
 import { privateKeyToAccount } from 'viem/accounts'
 import { BATCH_SETTLEMENT_ADDRESS as address } from '@x402/evm'
-const { channelConfig: config, channelId, network } =
+import { computeChannelId } from '@x402/evm/batch-settlement/client'
+const { channelConfig: config, channelId: savedId, network } =
   JSON.parse(readFileSync(process.env.CHANNEL, 'utf8'))
 const chain = [base, mainnet, bsc].find(c => network === `eip155:${c.id}`)
+if (!chain || !config) throw Error('Check channel network and configuration.')
+const channelId = computeChannelId(config, network).toLowerCase()
+const fileId = basename(process.env.CHANNEL, '.json')
+if ((savedId !== undefined && savedId?.toLowerCase() !== channelId) ||
+    (/^0x[0-9a-f]{64}$/i.test(fileId) && fileId.toLowerCase() !== channelId)) {
+  throw Error('Channel configuration mismatch.')
+}
 const transport = http(process.env.RPC_URL)
 const rpc = createPublicClient({ chain, transport })
-if (!chain || await rpc.getChainId() !== chain.id) throw Error('Check RPC.')
+if (await rpc.getChainId() !== chain.id) throw Error('Check RPC.')
 const abi = parseAbi([
   'struct ChannelConfig { address payer; address payerAuthorizer;' +
     ' address receiver; address receiverAuthorizer; address token;' +
