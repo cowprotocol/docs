@@ -10,11 +10,12 @@ import rehypeKatex from 'rehype-katex'
 // builds the neutral alternative into build-neutral/.
 const brandPalette = process.env.DOCS_PALETTE !== 'neutral'
 
+const siteTitle = 'CoW Protocol Documentation'
 const baseUrl = '/'
 const withBaseUrl = (assetPath: string) => `${baseUrl}${assetPath.replace(/^\/+/, '')}`
 
 const config: Config = {
-  title: 'CoW Protocol Documentation',
+  title: siteTitle,
   tagline: 'Intent-based trading with batch auctions',
   headTags: [
     {
@@ -181,14 +182,14 @@ const config: Config = {
       { name: 'twitter:card', content: 'summary_large_image' },
       { name: 'og:type', content: 'website' },
       { name: 'og:image', content: 'img/og-meta-cowprotocol.png' },
-      { name: 'og:title', content: 'Documentation - CoW DAO' },
+      { name: 'og:title', content: siteTitle },
       {
         name: 'og:description',
         content: 'Documentation for CoW Protocol and other CoW DAO products.',
       },
       { name: 'twitter:card', content: 'summary_large_image' },
       { name: 'twitter:site', content: '@CoWSwap' },
-      { name: 'twitter:title', content: 'Documentation - CoW DAO' },
+      { name: 'twitter:title', content: siteTitle },
       { name: 'twitter:image', content: 'https://docs.cow.fi/img/og-meta-cowprotocol.png' },
     ],
     // Replace with your project's social card
