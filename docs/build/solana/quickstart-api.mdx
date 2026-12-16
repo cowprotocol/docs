@@ -111,7 +111,7 @@ A verified quote can fail before you have an order. On `InvalidBuyTokenAccount`,
 
 See [Quotes, fees and slippage](./concepts/quotes.mdx) for the worked WSOL-to-USDC amounts and how to display the costs and protected minimum.
 
-- **Spend and receive.** The amount to sign is `quote.sellAmount + quote.feeAmount`, which must equal the requested 1,000,000 WSOL atoms. The expected USDC proceeds are `quote.buyAmount`, already net of `quote.costs.total` for this request. `feeAmount` expresses the same quoted cost in sell-token units. Creation fees and order-account rent are separate. WSOL has 9 decimals and USDC has 6.
+- **Spend and receive.** The amount to sign is `quote.sellAmount + quote.feeAmount`, which must equal the requested 1,000,000 WSOL atoms. The expected USDC proceeds are `quote.buyAmount`, already net of `quote.costs.total` for this request. `feeAmount` expresses execution costs in sell-token units. Any volume fee is already reflected in the quoted amounts. [Cost breakdown](./concepts/quotes.mdx#show-costs) Creation fees and order-account rent are separate. WSOL has 9 decimals and USDC has 6.
 - **Minimum.** For 50 bps (0.5%) of slippage, subtract `buyAmount * 50n / 10_000n` from the expected buy amount with integer arithmetic. For example, 200,001 USDC atoms give a signed minimum of 199,001 atoms. The order commits to that minimum and the full sell amount.
 - **Recipient and validity.** Confirm the owner, mints and USDC ATA.
   The JSON body's `expiration` is the quote deadline. `quote.validTo` is the

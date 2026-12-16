@@ -8,14 +8,8 @@ import { encodeFunctionData } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file-storage'
 
-const page = await readFile(new URL(
-  '../../../docs/cow-protocol/integrate/x402-recovery.mdx', import.meta.url,
-), 'utf8')
-const extract = text => [...text.matchAll(/^\x60\x60\x60javascript\n([\s\S]*?)^\x60\x60\x60$/gm)]
-  .map(([, block]) => block).join('\n')
-const example = anchor => extract(page.split(`{#${anchor}}`)[1].split(/^## /m)[0])
-const quote = example('complete-quote-example')
-const withdrawal = example('withdraw-unused-funds')
+const quote = await readFile(new URL('./quote.mjs', import.meta.url), 'utf8')
+const withdrawal = await readFile(new URL('./withdraw.mjs', import.meta.url), 'utf8')
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
 const privateKey = '0x' + '11'.repeat(32) // Public fixture, never fund.
 const account = privateKeyToAccount(privateKey)

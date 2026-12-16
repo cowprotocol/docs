@@ -31,7 +31,7 @@ Fast path is decided at the quote stage, and the order settles in a few steps:
    exclusivity window set by the protocol.
 5. If the window passes without a fill, the order becomes eligible for regular auctions while it remains valid. The regular auction filters still apply.
 
-The deployment configures the exclusivity window. Omit `metadata.validFrom` when setting `metadata.enableFastPath: true`. Providing both gives an invalid appData error. [Execution mode validation](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/shared/src/order_validation.rs#L1919-L1950)
+The deployment configures the exclusivity window. Choose only one of `metadata.enableFastPath`, `metadata.validFrom` and `metadata.enableWaitForCow`. The last option waits for a [canonical batch](/cow-protocol/reference/apis/orderbook/get-api-v1-canonical-batch-schedule) on deployments that support it. [Execution mode validation](https://github.com/cowprotocol/services/blob/627883488010e3503180d79e512abd7af6dd43da/crates/shared/src/order_validation.rs#L2056-L2073)
 
 ## Enabling fast path
 
@@ -39,4 +39,8 @@ Set `metadata.enableFastPath` in the [appData](/cow-protocol/reference/core/inte
 
 ## Which orders can use fast path
 
-Use a fill-or-kill EVM market order with an immediately usable signature for this path. The winning quote solver needs an enabled driver and a viable stored quote competition. If an admitted order cannot be dispatched or its exclusivity window passes without a fill, it becomes eligible for regular auctions while its terms remain valid and subject to the regular auction filters. [Autopilot dispatch and fallback](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/autopilot/src/fast_path.rs#L163-L251)
+Use a fill-or-kill EVM market order with an immediately usable signature for this path.
+
+For [EthFlow orders](/cow-protocol/reference/contracts/periphery/eth-flow#createorder), [register the full appData document](/cow-protocol/reference/core/intents/app-data#transport-and-registration) before calling `createOrder`. The indexer looks up the document by its hash to read `enableFastPath`. Registration alone does not guarantee fast execution. [Indexer logic](https://github.com/cowprotocol/services/blob/627883488010e3503180d79e512abd7af6dd43da/crates/autopilot/src/database/onchain_order_events/mod.rs#L718-L790)
+
+The winning quote solver needs an enabled driver and a viable stored quote competition. If an admitted order cannot be dispatched or its exclusivity window passes without a fill, it becomes eligible for regular auctions while its terms remain valid and subject to the regular auction filters. [Autopilot dispatch and fallback](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/autopilot/src/fast_path.rs#L163-L251)

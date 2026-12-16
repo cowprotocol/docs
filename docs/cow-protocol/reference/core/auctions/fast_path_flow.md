@@ -23,7 +23,6 @@ Configured fast-path windows by network:
 - Avalanche: 2 blocks
 - Polygon: 2 blocks
 - BNB: 5 blocks
-- Linea: 1 block
 - Plasma: 2 blocks
 - Ink: 2 blocks
 - Robinhood: 20 blocks

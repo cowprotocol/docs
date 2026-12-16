@@ -23,7 +23,19 @@ Quote streaming is not available through the x402 endpoint.
 
 ### 1. Check the terms
 
-Save the [inspection script](#inspection-script) as `inspect.mjs` and run `node inspect.mjs` to read an offer that meets the client’s limits. The payment example reuses `selectOffer` and `maxDeposit` from `inspect.mjs`, caps each deposit or top-up before signing, and shows the fresh offer for you to review against your limits.
+Create a private project directory. Save all three scripts here and run every command from this directory.
+
+```bash
+umask 077
+mkdir x402-quickstart
+cd x402-quickstart
+```
+
+Save the [inspection script](#inspection-script) as `inspect.mjs`. If you already have an older copy, replace it with this version. The quote script imports `selectOffer` and `maxDeposit` from it.
+
+```bash
+node inspect.mjs
+```
 
 It shows the selected price, receiver, receiver authorizer, minimum deposit and withdrawal delay without a key, signature or payment.
 Fund your wallet with enough Base USDC if you accept the terms.
@@ -33,35 +45,37 @@ Deposits remain available for later quotes until spent or withdrawn.
 ### 2. Set up the example
 
 ```bash
-umask 077
-mkdir x402-quickstart
-cd x402-quickstart
 npm init -y
 npm install @x402/fetch@2.26.0 @x402/evm@2.26.0 @x402/core@2.26.0 viem
 touch .env
 chmod 600 .env
 ```
 
-Run the payment and withdrawal commands from this directory with `umask 077`, including in later shells. Coordinate writes to the same channel across clients.
+Keep `.env` empty for the preview. If you open a new shell, return to `x402-quickstart` and run `umask 077` again. Coordinate writes to the same channel across clients.
 
-Edit `.env` locally with your payer key and a Base RPC URL:
+Keep `.env`, `x402-state/`, `x402-channels/` and `x402-attempts/` out of source control.
+Saved signed attempts are sensitive too.
+
+### 3. Request a quote
+
+Copy both JavaScript blocks from the [purchase example](./x402-recovery.mdx#complete-quote-example), in order, into one `quote.mjs` alongside `inspect.mjs` and `.env`. Preview the offer without a key or payment.
+
+```bash
+node --env-file=.env quote.mjs
+```
+
+Review the offer against [your client limits](./x402-recovery.mdx#client-limits). The default limits are **0.001 USDC per quote**, **1 USDC per deposit or top-up**, and a **24-hour withdrawal delay**. A per-deposit limit is not a lifetime spending cap.
+
+To buy a quote, edit `.env` locally with your payer key and a Base RPC URL.
 
 ```text
 PRIVATE_KEY=YOUR_PAYER_PRIVATE_KEY
 RPC_URL=YOUR_BASE_RPC_URL
 ```
 
-Keep `.env`, `x402-state/`, `x402-channels/` and `x402-attempts/` out of source control.
-Saved signed attempts are sensitive too.
-
-Review the offer against [your client limits](./x402-recovery.mdx#client-limits) before confirming. The read-only preview above accepts up to **0.001 USDC per quote**, **1 USDC per deposit or top-up**, and a **24-hour withdrawal delay** by default. A per-deposit limit is not a lifetime spending cap.
-
-### 3. Request a quote
-
-Copy the JavaScript blocks from [the optional purchase example](./x402-recovery.mdx#complete-quote-example) into one `quote.mjs`. Preview your configured limits before purchasing. Review the fresh offer on the paid run because terms can change.
+Run the purchase command and review the fresh offer before confirming. Terms can change between requests.
 
 ```bash
-node --env-file=.env quote.mjs
 BUY_QUOTE=1 node --env-file=.env quote.mjs
 ```
 
@@ -75,7 +89,7 @@ You initiate a withdrawal, wait for the saved channel's deadline, then finalize 
 These are **two transactions**, paid by your wallet in Base ETH for this example.
 Finalization returns tokens to the payer; it is not automatic.
 
-Follow the [withdrawal walkthrough](./x402-recovery.mdx#withdraw-unused-funds) using
+Save the script from the [withdrawal walkthrough](./x402-recovery.mdx#withdraw-unused-funds) as `withdraw.mjs` in the same project directory. Follow the walkthrough using
 the original channel-file path printed by the quote example.
 Claims during the waiting period can reduce the amount returned.
 
@@ -95,4 +109,4 @@ never share keys or signed payments.
 
 <CodeBlock language="javascript" title="inspect.mjs">{inspectSource}</CodeBlock>
 
-[Continue with setup](#2-set-up-the-example).
+Run `node inspect.mjs` in `x402-quickstart`, then [continue with setup](#2-set-up-the-example).

@@ -1056,6 +1056,11 @@
             },
             {
               "type": "doc",
+              "id": "cow-protocol/reference/apis/orderbook/get-api-v1-canonical-batch-schedule",
+              "label": "Read the canonical batch schedule"
+            },
+            {
+              "type": "doc",
               "id": "cow-protocol/reference/apis/orderbook/get-api-v1-app-data-app-data-hash",
               "label": "Get the full `appData` from contract `appDataHash`"
             },

@@ -70,7 +70,6 @@ Configured submission windows by network:
 - Avalanche: 8 blocks
 - Polygon: 8 blocks
 - BNB: 7 blocks
-- Linea: 4 blocks
 - Plasma: 5 blocks
 - Ink: 5 blocks
 - Robinhood: 23 blocks
