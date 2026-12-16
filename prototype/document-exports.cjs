@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 
-module.exports = function documentExports({siteConfig}) {
+module.exports = function documentExports({siteDir, siteConfig}) {
   let documents = []
   return {
     name: 'document-exports',
@@ -19,11 +19,13 @@ module.exports = function documentExports({siteConfig}) {
       await actions.createData('sources.js', 'export default {\n' + entries.join(',\n') + '\n}')
     },
     async postBuild({outDir}) {
-      const links = documents.map(doc => {
+      const {writeMarkdown} = await import('./export-markdown.mjs')
+      const files = await writeMarkdown(documents, {siteDir, siteConfig, outDir})
+
+      const links = files.map(doc => {
         const title = doc.title.replace(/([\\\[\]])/g, '\\$1')
-        const route = (doc.permalink.replace(/\/$/, '') || '/index') + '.md'
         const description = doc.description ? ' — ' + doc.description.replace(/\s+/g, ' ').trim() : ''
-        return '- [' + title + '](' + route + ')' + description
+        return '- [' + title + '](' + doc.path + ')' + description
       })
       await fs.writeFile(path.join(outDir, 'llms.txt'), [
         '# ' + siteConfig.title, '', '> ' + siteConfig.tagline, '',

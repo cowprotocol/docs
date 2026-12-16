@@ -14,7 +14,7 @@ const parsers = Object.fromEntries(['md', 'mdx'].map(format => [
 ]))
 
 // Resolve the text expressions used in displayed CodeBlocks, without executing MDX.
-function codeValue(node, bindings) {
+export function codeValue(node, bindings) {
   if (node.type === 'Identifier') return bindings.get(node.name)
   if (node.type === 'Literal') return node.value
   if (node.type === 'TemplateLiteral' && !node.expressions.length) return node.quasis[0].value.cooked
@@ -32,7 +32,7 @@ function codeValue(node, bindings) {
   }
 }
 
-function codeBindings(tree, siteDir) {
+export function codeBindings(tree, siteDir) {
   const bindings = new Map()
   const rawPrefix = '!!raw-loader!@site/static/code-examples/'
   for (const node of tree.children.filter(child => child.type === 'mdxjsEsm')) {
@@ -58,9 +58,13 @@ function codeBindings(tree, siteDir) {
   return bindings
 }
 
-export function indexDocument(doc, source, area, siteDir) {
+export function parseDocument(doc, source) {
   const format = doc.frontMatter.format ?? (doc.source.endsWith('.mdx') ? 'mdx' : 'md')
-  const tree = parsers[format].parse(escapeMarkdownHeadingIds(source))
+  return parsers[format].parse(source)
+}
+
+export function indexDocument(doc, source, area, siteDir) {
+  const tree = parseDocument(doc, escapeMarkdownHeadingIds(source))
   const bindings = siteDir ? codeBindings(tree, siteDir) : new Map()
   const slugger = createSlugger()
   const sections = [{heading: '', id: '', text: doc.description || ''}]

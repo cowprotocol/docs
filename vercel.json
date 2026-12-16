@@ -1408,6 +1408,36 @@
             "source": "/cow-protocol/reference/core/auctions",
             "destination": "/cow-protocol/concepts/introduction/fair-combinatorial-auction",
             "statusCode": 301
+        },
+        {
+            "source": "/cow-protocol/integrate.md",
+            "destination": "/build.md",
+            "statusCode": 301
+        },
+        {
+            "source": "/cow-protocol/integrate/rate-limits.md",
+            "destination": "/build/get-started/api-access.md",
+            "statusCode": 301
+        },
+        {
+            "source": "/cow-protocol/concepts/benefits/trade-any-intent.md",
+            "destination": "/protocol/order-types.md",
+            "statusCode": 301
+        },
+        {
+            "source": "/cow-protocol/concepts/benefits/additional-benefits.md",
+            "destination": "/cow-protocol/concepts/benefits/price-improvement.md",
+            "statusCode": 301
+        },
+        {
+            "source": "/cow-protocol/concepts/how-it-works/protocol-vs-swap.md",
+            "destination": "/cow-protocol.md",
+            "statusCode": 301
+        },
+        {
+            "source": "/cow-protocol/reference/core/auctions.md",
+            "destination": "/cow-protocol/concepts/introduction/fair-combinatorial-auction.md",
+            "statusCode": 301
         }
     ]
 }

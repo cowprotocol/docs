@@ -1,6 +1,3 @@
-import Image from "@theme/IdealImage"
-
-
 Cancelling orders `off-chain` is free and does *not* require a transaction. However, there is a risk that the order is matched between the time you cancel it and the time the cancellation is processed `off-chain`.
 
 :::note
@@ -11,10 +8,7 @@ Cancellations are not immediate, and your order may settle before the cancellati
 
 To proceed with an `off-chain` cancellation, click "Request cancellation" as shown below.
 
-<>
-    <p><Image img={props.img} alt={props.alt} /></p>
-    {props.children}
-</>
+{props.children}
 
 If you do not want to place trust in the API to cancel your order, you may wish to cancel your order via an `on-chain` cancellation transaction.
 This will cost gas.
