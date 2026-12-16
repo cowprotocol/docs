@@ -11,11 +11,29 @@ Once this safe has been confirmed by the CoW DAO team, the safe should be funded
 
 # Setting up a reduced bonding pool
 
-Solvers that are currently vouched under the CoW DAO Bonding pool may decide to set up a reduced bonding pool according to [CIP-44](https://snapshot.box/#/s:cow.eth/proposal/0x1b6f1171633ec3d20c4370db37074aa1bd830486d4d0d6c26165915cc42d9412), where the main benefit is that then they can fully control their calldata and the onchain submission process. Note that the interested solver team first needs to coordinate with the core team, that is currently managing the CoW DAO bonding pool, and the core team maintains the right to reject such a reduced pool setup.
+Solvers that are vouched for under the CoW DAO bonding pool can set up a reduced bonding pool, as specified in [CIP-94](https://snapshot.org/#/s:cow.eth/proposal/0x4fe01186f69599f031c3bfb33837f2717960fc9be113ae05c041d7291b9ee957) (which replaces the reduced bonding pool rules of [CIP-44](https://snapshot.box/#/s:cow.eth/proposal/0x1b6f1171633ec3d20c4370db37074aa1bd830486d4d0d6c26165915cc42d9412) and [CIP-48](https://snapshot.box/#/s:cow.eth/proposal/0x563ab9a66265ad72c47a8e55f620f927685dd07d4d49f6d1812905c683f05805)). The main benefit is that the solver can then run its own driver and control its own calldata and onchain submission process. Reduced bonds are subject to objective eligibility checks, which may include limited counterparty due diligence, so the interested solver team should first coordinate with the core team, which currently manages the CoW DAO bonding pool.
 
-Assuming that the core team approves the creation of a reduced bonding pool, the first step for setting up a reduced bonding pool is to deploy a Gnosis safe on Mainnet that has only one signer (the CoW DAO Solver Payouts safe, that is, eth:0xA03be496e67Ec29bC62F01a428683D7F9c204930). After this is done and has been confirmed by the CoW DAO team, the solver needs to deposit \$50,000 in (yield-bearing) stable coins or ETH, and 500,000 COW tokens to the newly created safe, and gradually build the pool's size over the course of the following year all the way to \$100,000 in (yield-bearing) stable coins or ETH, and 1,000,000 COW tokens.
+Setting up a reduced bonding pool does not remove the service fee: solvers with a reduced bonding pool remain in the CoW DAO bonding pool and continue to pay the 10% service fee on their rewards, which only stops once they move to a full bond of their own.
 
-We stress that the reduced bonding pool setup is just an arrangement within the CoW DAO bonding pool; meaning that a solver with a reduced bonding pool is still formally vouched for under the CoW DAO bonding pool.
+## Solver Bond Safe
+Every solver in the CoW DAO bonding pool has a dedicated Solver Bond Safe on Mainnet. Its sole owner is the CoW DAO Solver Payouts safe (eth:0xA03be496e67Ec29bC62F01a428683D7F9c204930), currently operated by the core team. During each weekly payout, 20% of the rewards the solver claims is automatically transferred to its Solver Bond Safe (the "HODL rule").
+
+## Reduced bond size
+A reduced bonding pool is \$50,000 in (yield-bearing) stable coins or ETH, and 500,000 COW tokens. Once a solver's Solver Bond Safe reaches this size, through the HODL rule, direct deposits by the solver, or both, the solver is allowed to operate its own driver. 
+
+We stress that the reduced bonding pool setup is just an arrangement within the CoW DAO bonding pool; meaning that a solver with a reduced bonding pool is still formally vouched for under the CoW DAO bonding pool, and the 10% service fee and the 20% HODL rule continue to apply.
+
+## Graduating to a full bond
+When a Solver Bond Safe reaches the size of a full bond (\$500,000 in stable coins and 1,500,000 COW tokens), the core team has a mandate to whitelist the solver under its own bond, remove the 10% service fee, and transfer ownership of the Solver Bond Safe to the CoW DAO safe.
+
+## Summary of configurations
+
+| Configuration                                | Service fee | HODL rule | Driver                                                       |
+| -------------------------------------------- | ----------- | --------- | ------------------------------------------------------------ |
+| CoW DAO bonding pool, no bond                | 10%         | 20%       | Must use the CoW driver                                      |
+| CoW DAO bonding pool, reduced bond           | 10%         | 20%       | Solver **can** run its own driver and submission account         |
+| Full bond                                    | 0%          | 0%        | Solver **must** run its own driver and submission account        |
+
 
 # How to join a bonding pool
 
