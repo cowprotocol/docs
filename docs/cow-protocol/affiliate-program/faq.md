@@ -108,7 +108,7 @@ No. Swaps that are economically non-meaningful, below minimum protocol-fee thres
 
 ### Is the affiliate program available on all chains?
 
-CoW Swap lists Ethereum, Gnosis Chain, Base, Arbitrum One, Avalanche, Polygon, BNB Chain, Ink, Linea and Plasma in its affiliate configuration. The list governs affiliate support and can include historical chains. Sepolia and Solana are absent. Payouts use Ethereum mainnet. [CoW Swap affiliate configuration](https://github.com/cowprotocol/cowswap/blob/8e40027463827666c6241e5ca406ca8ee7aa31b3/apps/cowswap-frontend/src/modules/affiliate/config/affiliateProgram.const.ts#L7-L40)
+CoW Swap supports the affiliate program on Ethereum, Gnosis Chain, Base, Arbitrum One, Avalanche, Polygon, BNB Chain, Ink and Plasma. Sepolia and Solana are excluded. Rewards are paid on Ethereum mainnet. [CoW Swap affiliate configuration](https://github.com/cowprotocol/cowswap/blob/9667e32fb281987d12370088ca382833d9ce7936/apps/cowswap-frontend/src/modules/affiliate/config/affiliateProgram.const.ts#L7-L34)
 
 ## Payouts & tracking
 

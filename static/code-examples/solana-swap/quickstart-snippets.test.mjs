@@ -117,6 +117,11 @@ async function arrange(t, name, {
   })
   const postSponsored = t.mock.method(OrderBookApi.prototype, 'sendSolanaOrder')
   const getOrder = t.mock.method(OrderBookApi.prototype, 'getOrder')
+  t.mock.method(Connection.prototype, 'getAccountInfo', async pda => {
+    assert.equal(pda.toBase58(), saved.orderPda)
+    events.push('pda')
+    return null
+  })
 
   function submit(bytes) {
     assert.equal(events.at(-1), 'save')
@@ -225,9 +230,10 @@ async function arrange(t, name, {
     }
     assert.equal(url, api + '/orders/' + saved.uid)
     assert.equal(getOrder.mock.callCount(), name === 'sdk' ? 1 : 0)
-    assert.equal(events.at(-1), sponsored ? 'send' : 'confirm')
+    if (!lose) assert.equal(events.at(-1), sponsored ? 'send' : 'confirm')
     assert.equal(options.method ?? 'GET', 'GET')
     events.push('status')
+    if (lose) return Response.json({ errorType: 'OrderNotFound' }, { status: 404 })
     return Response.json({
       status: 'open', orderPda: saved.orderPda,
       executedSellAmount: '0', executedBuyAmount: '0',
@@ -248,15 +254,12 @@ for (const page of ['sdk', 'api']) {
         ...(sponsored ? [] : ['confirm']), 'status',
       ])
     })
-    test(`${page} ${route}: a lost response preserves the signed message and IDs`, async t => {
+    test(`${page} ${route}: a lost response stops after one submission`, async t => {
       const flow = await arrange(t, page, { sponsored, lose: true })
-      const sdkRetry = page === 'sdk' && sponsored
-      await assert.rejects(flow.run, sdkRetry
-        ? { body: { errorType: 'DuplicatedOrder' } }
-        : /fixture lost response/)
-      assert.deepEqual(flow.events, [
-        'quote', 'review', 'appData', 'save', 'send', ...(sdkRetry ? ['duplicate'] : []),
-      ])
+      await assert.rejects(flow.run, /fixture lost response/)
+      assert.deepEqual(flow.events.slice(0, 5), ['quote', 'review', 'appData', 'save', 'send'])
+      const recovery = page === 'sdk' && sponsored ? ['pda', 'status'] : []
+      assert.deepEqual(flow.events.slice(5).sort(), recovery)
     })
   }
 

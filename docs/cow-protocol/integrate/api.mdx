@@ -238,7 +238,11 @@ For successive solver quotes on a deployment that supports streaming, POST to `/
 
 <span id="choosing-a-timeout-evm" />
 
-The stream closes when all solvers respond or the service reaches its quote timeout. If your client stops waiting earlier, you may miss later improvements. Review the amounts and expiry of the quote you select. [How to read streaming responses](/cow-protocol/concepts/how-it-works/how-intents-are-formed#stream-quotes-on-a-configured-deployment)
+The stream closes when all solvers have responded or the quote timeout expires. To request a two-second timeout, include `"timeout": 2000` in the JSON request body. Use a positive integer in milliseconds. A shorter timeout can exclude better quotes from slower solvers.
+
+If you omit `timeout`, the service uses its default. It caps longer requests at its configured maximum. The pinned implementation uses a 5-second default and a 10-second maximum. Both settings can vary by deployment. [Request schema](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L2098-L2105) · [Default and cap](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/configs/src/price_estimation.rs#L23-L29) · [Cap applied](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/shared/src/order_quoting.rs#L59-L62)
+
+If your client closes the stream earlier, it receives no further quotes from that request. Review the amounts and expiry of the quote you select. [How to read streaming responses](/cow-protocol/concepts/how-it-works/how-intents-are-formed#stream-quotes-on-a-configured-deployment)
 
 ### Solana quickstart {#quick-start-example-solana}
 
