@@ -38,9 +38,12 @@ Do not send this before the meeting, we will explain the process during the meet
 
 Given the risk that will be carried by the CoW DAO bonding pool we also ask that solvers who join the solver competition through the CoW DAO bonding pool start solving on BNB Chain first. After being in production on BNB Chain solvers can move to other L2's relatively easily. But joining the mainnet competition will require further evaluation after some time of solving on L2's.
 
-### Service fees
+### Service fees and HODL rule
 
-As specified in [CIP-48](https://snapshot.box/#/s:cow.eth/proposal/0x563ab9a66265ad72c47a8e55f620f927685dd07d4d49f6d1812905c683f05805) solvers that are part of the CoW DAO bonding pool will be charged a service fee that is withheld from their weekly rewards. This fee will begin six months after the solver has joined the CoW Bonding pool and will encompass 15% of the weekly COW rewards that the solver would have received.
+As specified in [CIP-94](https://snapshot.org/#/s:cow.eth/proposal/0x4fe01186f69599f031c3bfb33837f2717960fc9be113ae05c041d7291b9ee957), solvers that are part of the CoW DAO bonding pool are subject to two rules from their first day in the pool:
+- **Service fee:** 10% of the weekly rewards the solver would have received is withheld as a service fee.
+- **HODL rule:** 20% of the rewards the solver claims each week is transferred to the solver's dedicated Solver Bond Safe on Mainnet. Once this Safe reaches the size of a reduced bonding pool, the solver can run its own driver. See [bonding pools](/cow-protocol/reference/core/auctions/bonding-pools#setting-up-a-reduced-bonding-pool) for details.
+Solvers that move to a full bond of their own pay no service fee and are not subject to the HODL rule.
 
 ## 2. Locally developing your solver
 
@@ -90,7 +93,7 @@ The main goal of the onboarding call is to both make sure that your team underst
 
 - Solver overview (what is your solver's background and strategy)
 
-- The bonding pool (such as how to join the bonding pool, locking 25% of the weekly rewards, and service fees)
+- The bonding pool (such as how to join the bonding pool, the 10% service fee, the 20% HODL rule and the Solver Bond Safe, and the path to a reduced bond)
 
 - KYC process and requirements
 
@@ -171,4 +174,4 @@ Finally, production is where the solver is participating in the main solver comp
 
 ### Are there any prerequisites in the shadow environment that we must meet before being allowed to join staging?
 
-No, there are no prerequisites (other than KYC if joining the CoW DAO bonding pool) but it is recommended that the solver manages to submit and win solutions on shadow before staging.
+No, there are no prerequisites (other than KYC if joining the CoW DAO bonding pool, see [service fees and HODL rule](#service-fees-and-hodl-rule) for the terms that then apply) but it is recommended that the solver manages to submit and win solutions on shadow before staging.
