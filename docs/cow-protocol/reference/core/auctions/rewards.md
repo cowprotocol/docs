@@ -206,14 +206,31 @@ As specified in [CIP-88](https://snapshot.box/#/s:cow.eth/proposal/0x3fc7dc270f3
 This replaces the flat reward per eligible quote set by [CIP-27](https://snapshot.org/#/cow.eth/proposal/0x64e061568e86e8d2eec344d4a892e4126172b992cabe59a0b24c51c4c7e6cc33), [CIP-36](https://snapshot.org/#/cow.eth/proposal/0x4e58f9c1208121c0e06282b5541b458bc8c8b76090263e25448848f3194df986) [CIP-57](https://snapshot.box/#/s:cow.eth/proposal/0x46d4fea1492207cf400fcb7a01141a7d4c730791d658cc77236941fc9eb7dccb), and [CIP-72](https://snapshot.box/#/s:cow.eth/proposal/0xc1b1252f0c99126b4e09730022faa31a7bb58073a3dc064c19b74d44164c39a7), which no longer applies.
 The budget is computed separately for each chain and each accounting period, which runs weekly from Tuesday 00:00 UTC to the following Tuesday 00:00 UTC, as described in [accounting](/cow-protocol/reference/core/auctions/accounting).
 
-The core team has a mandate to change how the quote reward budget is allocated among solvers, if needed, to strengthen the quote competition.
+The quote budget is distributed at the end of each accounting period according to a quote metric: solver $$i$$ receives
 
-**Current allocation: each executed order pays the solvers that quoted it.**
-Each execution of an order $$o$$ contributes 10% of the protocol revenue earned from it (protocol fees and the protocol's share of partner fees) to the quote reward budget.
-This contribution $$B_o$$ is distributed among the solvers that provided quotes for that order.
-Up to and including the accounting period ending on December 15, 2026, the budget of an accounting period was instead divided equally among the executed in-market fill-or-kill orders, independent of the protocol revenue earned from each order.
-All executed orders are now in scope, including out-of-market limit orders and partially fillable orders.
+$$
+\textrm{quoteReward}_i = \frac{\textrm{quoteMetric}_i}{\sum_{j} \textrm{quoteMetric}_j} \cdot \textrm{quoteBudget},
+$$
 
+where the sum runs over all solvers. The core team has a mandate to change how the quote reward budget is allocated among solvers, if needed, to strengthen the quote competition.
+
+**Current metric: local payments from the quote budget of each executed order.**
+Each solver's share of the quote budget is proportional to its local payments, which are paid from the quote budgets that the executed orders themselves contributed.
+Up to and including the accounting period ending on December 15, 2026, the metric instead gave every order in scope the same weight, independent of the protocol revenue earned from the order.
+
+The metric is computed in two steps.
+
+**1. Quote budget per order.**
+The orders in scope are in-market fill-or-kill orders executed during the accounting period.
+Each order $$o$$ in scope has a quote budget equal to its contribution to the quote budget of the accounting period,
+
+$$
+\textrm{orderQuoteBudget}(o) = 10\% \cdot \textrm{protocolRevenue}(o),
+$$
+
+where $$\textrm{protocolRevenue}(o)$$ is the protocol revenue earned from order $$o$$ (protocol fees and the protocol's share of partner fees).
+
+**2. Local payments per order.**
 For each order $$o$$, the quote of solver $$i$$ is scored by its error against the executed price
 
 $$
@@ -223,17 +240,29 @@ $$
 where $$q_{i,o}$$ is the exchange rate of the solver's quote, adjusted for network and volume fee, and $$x_o$$ is the exchange rate at which the order was executed.
 Only the five quotes with the smallest error are rewarded. Only quotes ranked in the price estimation competition are considered in the ranking of errors. This means, that if at least one quote is verified, only verified quotes are considered.
 
-Denoting this set by $$T_o$$, solver $$i$$ receives quote reward $$r_{i,o}$$
+Denoting this set by $$T_o$$, the local payment to solver $$i$$ for order $$o$$ is
 
 $$
-r_{i,o} = B_o \cdot \frac{1 / (e_{i,o}^{2} + \delta^{2})}{\sum_{j \in T_o} 1 / (e_{j,o}^{2} + \delta^{2})}
+\textrm{localQuotePayment}_i(o) = \textrm{orderQuoteBudget}(o) \cdot \frac{1 / (e_{i,o}^{2} + \delta^{2})}{\sum_{j \in T_o} 1 / (e_{j,o}^{2} + \delta^{2})}
 $$
 
-and solvers outside $$T_o$$ receive nothing for that order.
+and solvers outside $$T_o$$ receive no local payment for that order.
 The offset $$\delta$$ is equal to $$1 \;\textrm{bps}$$.
-A solver's quote reward for the accounting period is the sum of $$r_{i,o}$$ over all orders executed in the period, paid in COW as described in [accounting section](/cow-protocol/reference/core/auctions/accounting).
 
-For example, suppose an order is executed and the protocol revenue from it is 0.01 ETH, so $$B_o$$ is 0.001 ETH.
+The quote metric of solver $$i$$ for an accounting period is the sum of its local payments,
+
+$$
+\textrm{quoteMetric}_i = \sum_{o} \textrm{localQuotePayment}_i(o),
+$$
+
+where the sum runs over all orders in scope.
+
+The local payments of all solvers in an accounting period can add up to less than the quote budget of that period.
+The remainder comes from orders that are not in scope and from orders in scope for which no quote is rewarded.
+It is distributed by scaling the local payments of an accounting period with a common factor such that the quote rewards add up to the quote budget of that period.
+Quote rewards are paid in COW as described in [accounting section](/cow-protocol/reference/core/auctions/accounting).
+
+For example, suppose an order in scope is executed and the protocol revenue earned from it is 0.01 ETH, so its quote budget is 0.001 ETH.
 Solvers 1 and 2 quoted the order with errors of 0 and 1 bps.
-Their weights are $$1 / \delta^{2}$$ and $$1 / (2 \delta^{2})$$, so they receive 2/3 and 1/3 of $$B_o$$: about 0.00067 ETH and 0.00033 ETH, respectively.
+Their weights are $$1 / \delta^{2}$$ and $$1 / (2 \delta^{2})$$, so they receive 2/3 and 1/3 of the order's quote budget: local payments of about 0.00067 ETH and 0.00033 ETH, respectively.
 A third quote with an error of 10 bps would have a weight of $$1 / (101 \delta^{2})$$, about 1% of the weight of solver 1's quote.
