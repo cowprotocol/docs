@@ -70,7 +70,7 @@ When the selected provider instance changes, use the example’s `setProvider(ne
 
 ### Custom RPC URLs {#rpc-urls}
 
-With your own provider (`standaloneMode: false`), the widget still reads chain data through CoW Swap's RPCs. Use `rpcUrls` to replace them with your own RPC, per network:
+With your own provider (`standaloneMode: false`), the widget still reads chain data through CoW Swap's RPCs. Use `rpcUrls` to replace them with your own RPC, per network. Requires `@cowprotocol/widget-lib` 5.2.0 or later (`@cowprotocol/widget-react` 3.3.12 or later).
 
 ```typescript
 import { createCowSwapWidget, type CowSwapWidgetParams } from '@cowprotocol/widget-lib'
