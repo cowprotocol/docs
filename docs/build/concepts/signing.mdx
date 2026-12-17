@@ -1,0 +1,61 @@
+---
+title: Signing and wallet types
+description: Choose EIP-712, ERC-1271 or on-chain pre-signing for the account that owns an EVM order.
+---
+
+Choose the authorization method for the **account whose sell assets will be spent**. An EOA authorizes an order with a message signature; a contract wallet validates its own signature or authorizes the order on-chain. Token spending approval is a separate permission in all three cases.
+
+This page covers EVM orders. On Solana, authorization uses an owner-signed creation transaction; see the [Solana SDK quickstart](/build/solana/quickstart-sdk).
+
+## Choose a scheme {#this-page-will-cover}
+
+| Order owner | Choose |
+| --- | --- |
+| An externally owned account (EOA), including a hardware-wallet account | **EIP-712:** request a typed-data signature from that account. This is the recommended EOA method. |
+| A contract wallet that supports the required signature-validation interface | **ERC-1271:** use the wallet’s authorization procedure and the signature bytes it validates for the CoW order digest. |
+| An EOA or contract that can execute an on-chain authorization call | **Pre-sign:** have that account call the settlement contract’s `setPreSignature(orderUid, true)`. This costs transaction gas. |
+
+The protocol also supports `eth_sign`; its prefixed-message encoding differs from EIP-712. Use the [signing-schemes reference](/cow-protocol/reference/core/signing-schemes#supported-schemes) when maintaining that integration rather than interchanging the two signature formats.
+
+## Keep the roles separate
+
+- **Wallet owners/controllers** approve actions under the wallet’s rules. A contract wallet can require several owners’ consent.
+- **Order owner** is the account spending the sell assets. For an EOA signature it is the recovered signer; for a contract-wallet order it is the contract address, not one of its controllers.
+- **Receiver** gets the buy assets. It can differ from the order owner; a zero EVM receiver resolves to the order owner.
+- **Submitters** deliver authorizations: an application can post the order to the API, and a solver submits the settlement transaction. Neither role becomes the order owner by submitting it.
+
+For example, a controller’s EOA can authorize a wallet action without owning the wallet’s trade. The API’s `from` must identify the **order owner**, while the signed `receiver` determines where the proceeds go.
+
+## Approval is not order authorization
+
+For the ordinary ERC-20 path, approval permits the environment-specific **Vault Relayer** to transfer sell tokens during settlement. It does not create an order or escrow the tokens. The spending account must grant the approval: approving from a controller’s EOA does not approve tokens held by its contract wallet.
+
+Order authorization binds the trading conditions: tokens, amounts, fees, receiver, expiry, fill policy, balance locations and `appData` hash. The EIP-712 domain uses `name: "Gnosis Protocol"`, `version: "v2"`, the chain ID and the intended **settlement contract** as `verifyingContract`. The verifier in this domain is not the Vault Relayer or the wallet address. Use the [domain and order encoding reference](/cow-protocol/reference/core/signing-schemes#order-digest) for the complete schema.
+
+## EIP-712: an EOA order {#eip712}
+
+Build the final quote-derived order, show its conditions, and ask the order-owning account to sign the typed data. Submit the returned signature with API `signingScheme: "eip712"`. Supplying the expected owner in `from` lets the API check it against the recovered signer.
+
+The [TypeScript SDK](/cow-protocol/integrate/sdk) and [JavaScript raw-API](/cow-protocol/integrate/api) quickstarts show this flow with pinned examples. `OrderSigningUtils.signOrder` supports ECDSA signing. Keep the `signingScheme` it returns, because it can fall back to `ethsign`. For argument and return types and the contract-wallet boundary, see the [Order signing SDK reference](/reference/sdks/order-signing).
+
+## ERC-1271: a contract-wallet order {#erc-1271}
+
+Obtain the signature or message authorization through the wallet’s own supported procedure. The contract must return **`0x1626ba7e`** from `isValidSignature(orderDigest, signature)` for the exact CoW digest. Its authorization rules determine which controllers must consent and how their signatures are encoded.
+
+Submit API `signingScheme: "eip1271"`, `from` set to the order-owning contract, and that wallet’s signature bytes. Simply putting a Safe or another contract address in `from` does not turn an EOA order signature into a contract signature.
+
+Validation must bind the full order digest, including `appData`; changing the receiver or metadata must not preserve authorization accidentally. Contract-wallet validity can depend on current state, so check it for the final order and ensure it can still validate at settlement. See the [ERC-1271 reference](/cow-protocol/reference/core/signing-schemes#erc-1271) and [contract-wallet known issues](/cow-protocol/reference/contracts/core#security--known-issues).
+
+## Pre-sign: authorize the UID on-chain {#presign}
+
+1. Build the final order and compute its UID using the correct settlement domain, **order owner** and `validTo`. Save that UID.
+2. Have the order owner call `setPreSignature(orderUid, true)` on the settlement contract and wait for confirmation. For a contract owner, execute the call **through that contract**: the settlement contract requires `msg.sender` to equal the owner encoded in the UID. A controller sending the call directly from an EOA is not equivalent.
+3. Submit the order to the API with `signingScheme: "presign"`, `from` set to the order owner and `signature: "0x"`. The API payload is still needed; the on-chain call records authorization for the UID, not the full order-book submission.
+
+Pre-signing does not replace token approval or extend the order’s expiry. Setting `setPreSignature(orderUid, false)` withdraws this authorization; it does not reverse fills, and setting it true again does not reset fill accounting. See the [pre-sign reference](/cow-protocol/reference/core/signing-schemes#presign).
+
+## Review and submit
+
+Review the final amounts/fees, owner, receiver, domain and expiry before obtaining authorization. If those order fields change, authorize the new order rather than reusing the old signature or pre-sign. Allow time for the wallet’s consent process and any transactions before `validTo`.
+
+After submission, [track the saved UID and verify settlement](/build/guides/track-an-order). Authorization permits execution; it does not guarantee a fill. [Security and guarantees](/protocol/security) explains the enforcement boundaries.

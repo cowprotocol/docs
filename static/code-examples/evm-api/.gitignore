@@ -1,0 +1,4 @@
+node_modules/
+swap-state.json
+.env
+.env.*

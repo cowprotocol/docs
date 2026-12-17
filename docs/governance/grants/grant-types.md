@@ -1,12 +1,12 @@
 ---
+title: "Grant types"
+description: "Compare grant structures and choose the one that fits your project’s deliverables and funding needs."
 sidebar_position: 3
 ---
 
-# Grant Types
+# Grant types
 
-The CoW Grants Program offers different types of grants to accommodate various project needs. Understanding the differences will help you choose the most appropriate structure for your proposal.
-
-## Milestone-Based Grants
+## Milestone-based grants
 
 Milestone-based grants are designed for projects with clearly defined deliverables and outcomes.
 
@@ -21,7 +21,7 @@ Milestone-based grants are designed for projects with clearly defined deliverabl
 * You can break down the work into distinct phases
 * You need funding based on completion of specific objectives
 
-## Time-Based Grants
+## Time-based grants
 
 Time-based grants are not tied to specific deliverables but to the provision of time and effort over a period.
 
@@ -36,7 +36,7 @@ Time-based grants are not tied to specific deliverables but to the provision of 
 * Value is measured in consistent effort rather than specific outputs
 * Your role requires flexibility in addressing emerging needs
 
-## Volume Grants
+## Volume grants
 
 As part of the 2026 mandate, a specific allocation of **4,990,000 COW** is reserved for volume-based incentives.
 
@@ -45,7 +45,7 @@ As part of the 2026 mandate, a specific allocation of **4,990,000 COW** is reser
 * Deployed only when partner activity demonstrates clear value multiplication
 * Focuses on strategic growth and liquidity depth
 
-## Hybrid Grants
+## Hybrid grants
 
 Some projects may benefit from combining aspects of both milestone and time-based grants.
 
@@ -56,11 +56,11 @@ Some projects may benefit from combining aspects of both milestone and time-base
 
 ---
 
-## Bonus & Partnership Incentives
+## Bonus & partnership incentives
 
 The Grants DAO Committee utilizes a discretionary incentive structure to reward exceptional performance and ecosystem growth:
 
 * **Performance Bonuses:** Committee members may receive up to 1,500 xDAI per month from a quarterly pool, awarded through peer-reviewed evaluation of exceptional contributions.
-* **Partnership Incentives:** Introduced in CIP-82, committee members or partners who secure external ecosystem funding may receive a 5% success fee (capped at 10,000 xDAI), paid from the received external funds on a cash-on-cash basis.
+* **Partnership Incentives:** Introduced in CIP-82, committee members who secure a grant from another ecosystem may receive 5% of the external funds received, capped at 10,000 xDAI per grant. [CIP-82 incentive terms](https://forum.cow.fi/t/cip-82-cow-dao-grants-2026-renewal-ci-cd/3280)
 
-For complete details on grant types and requirements, refer to the [CoW DAO Grant Agreement](https://bafkreifcftgaleyxkekkic36beyveiomqmlwyduyfh3s25zj3uyngr6ht4.ipfs.dweb.link/).
+For complete details on grant types and requirements, refer to the [CoW DAO Grant Agreement](https://gateway.pinata.cloud/ipfs/bafkreifcftgaleyxkekkic36beyveiomqmlwyduyfh3s25zj3uyngr6ht4).

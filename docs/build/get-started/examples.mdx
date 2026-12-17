@@ -1,0 +1,47 @@
+---
+title: "Example projects"
+description: "Find an example for CoW trading, contract wallets or the Widget."
+---
+
+<span id="this-page-will-cover" />
+
+Run an SDK example from the CoW SDK repository:
+
+- [React with ethers v6](https://github.com/cowprotocol/cow-sdk/tree/main/examples/react/ethers6) connects a browser wallet.
+- [Node.js with ethers v6](https://github.com/cowprotocol/cow-sdk/tree/main/examples/nodejs/ethers6) shows a backend integration.
+- [Node.js on Solana](https://github.com/cowprotocol/cow-sdk/tree/f1ccd36b9cfe00c332a23f79ba0ec10ac3c197ad/examples/nodejs/solana) shows the Solana SDK workflow.
+
+<span id="code-examples" />
+
+## Trading and wallet examples
+
+| What you want to do | Walkthrough |
+| --- | --- |
+| Quote and post an EVM swap with a wallet | [TypeScript SDK quickstart](/cow-protocol/integrate/sdk) |
+| Quote and track over HTTP | [EVM Order Book API quickstart](/cow-protocol/integrate/api) |
+| Verify and cancel an EVM order | [Cancel or replace an order](/build/guides/cancel-or-replace) |
+| Authorize a trade through a Safe | [Trade from a Safe](/build/guides/trade-from-a-safe) |
+| Build a Solana order | [Solana SDK quickstart](/build/solana/quickstart-sdk) or [Solana API quickstart](/build/solana/quickstart-api) |
+| Verify a Solana order account or fill | [Track a Solana order](/cow-protocol/integrate/solana) |
+| Build fixed terms into a Safe-authorized rule | [Write a custom conditional order](/build/advanced/programmatic-orders/custom-conditional-order) |
+| Quote a cross-chain swap and verify delivery | [Cross-chain swaps](/build/advanced/cross-chain-swaps) |
+
+The EVM SDK, HTTP, cancellation and Safe quickstarts use **Sepolia staging**. The custom conditional-order guide uses the production CoW deployment on Sepolia. The cross-chain example uses **Arbitrum One and Base**, where a submitted trade spends real assets. Solana staging also uses real assets on **mainnet-beta**. Check the network, API and contracts before connecting your wallet. [Deployment directory](/reference/networks-and-deployments) · [API access](./api-access.mdx)
+
+For an interactive EVM walkthrough in your browser, start at [Learn CoW Protocol](https://learn.cow.fi/tutorial/getting-started). Check the lesson’s chain, deployment and SDK version before adapting its code.
+
+## Embed the Widget
+
+Follow the [Widget quickstart](/cow-protocol/integrate/widget) for setup in a browser app or React. Then check [browser rendering, wallet events and cleanup](/build/ship/test-and-go-live#widget-browser-checks).
+
+## Try the code offline {#run-from-cached-dependencies}
+
+With the specified packages installed, you can [build an unsigned EVM order from a mock quote](/reference/sdks/trading#run-an-unsigned-review-offline), [check an appData digest](/reference/sdks/app-data#check-the-bytes-offline), or [build pre-sign calldata](/reference/sdks/adapters#check-a-signerless-setup-offline). To test recovery in your application, simulate a lost response and verify that it reads the saved order identifier before attempting another write. Follow the [EVM](/build/ship/test-and-go-live) or [Solana](/build/solana/test-and-go-live) launch checks before submitting transactions.
+
+## Detailed documentation
+
+Use the [reference index](/reference) for order fields, APIs, SDK packages and deployed contracts.
+
+## Getting support
+
+For an integration question, ask in the [CoW Protocol Discord](https://discord.com/invite/cowprotocol). Include the chain, API environment, package versions and any public order UID that helps identify the issue. [Troubleshooting and support](/build/ship/troubleshooting)

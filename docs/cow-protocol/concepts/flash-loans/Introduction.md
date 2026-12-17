@@ -1,32 +1,19 @@
 ---
 sidebar_position: 1
+description: "See how flash loans fund EVM trades temporarily and why repayment must happen in the same transaction."
+title: "Flash loans"
 ---
 
-# What is a flash loan?
+The lender requires the principal and any applicable premium back before the transaction ends. If repayment fails, the loan and settlement revert together. This lets a trade release collateral and sell it to fund repayment. [Router and lender flow](./how-it-works.md)
 
-A flash loan is a unique type of loan that is borrowed and repaid atomically within a single transaction on the blockchain.
+## Key features
 
-Flash loans allow anyone with access to the blockchain to borrow assets without the need for collateral, provided that the loan is repaid before the transaction ends. If the loan is not repaid, the entire transaction is reverted, effectively canceling the loan.
+- **A single transaction.** The loan, settlement and repayment share a transaction when the solver selects the flash-loan path.
+- **A compatible lender and adapter.** The pinned router has separate ERC-3156 and Aave borrower adapters. Check the lender, token availability, premium and deployment configuration for your route.
+- **A hint for solvers.** Signed appData describes the requested loan. The solver chooses how to fund execution, and the order still needs to meet its signed terms and execution prerequisites.
 
-Flash loans are standardized in [EIP-3156](https://eips.ethereum.org/EIPS/eip-3156), but not all providers follow this EIP. Many smart contracts that hold significant amounts of funds allow users to draw on them in flash loans:
-
-| Protocol                | Fee Percentage | ERC-3156 Compliant | Documentation Link                                                                                                   |
-|-------------------------|----------------|--------------------|----------------------------------------------------------------------------------------------------------------------|
-| **Aave V3**             | 0.5%*          | No                 | [Aave Flash Loans](https://aave.com/docs/developers/flash-loans)                                                     |
-| **Uniswap (FlashSwap)** | swap fee       | No                 | [Uniswap V3 Overview](https://docs.uniswap.org/contracts/v3/guides/flash-integrations/inheritance-constructors)      |
-| **Balancer V3**         | 0%             | No                 | [Balancer Flash Loans](https://docs.balancer.fi/concepts/vault/flash-loans.html)                                     |
-| **MakerDAO**            | 0%             | Yes                | [MakerDAO DSS Flash](https://docs.makerdao.com/smart-contract-modules/flash-mint-module)                             |
-| **Euler**               | 0%             | Yes (via adapter)  | [Euler Flash Loans](https://docs-v1.euler.finance/developers/getting-started/integration-guide#eip-3156-flash-loans) |
-
-* this fee could be potentially disabled
-
-# Key features
-
-- **Uncollateralized:** Unlike traditional loans, flash loans do not require any collateral, as they are designed to be repaid within the same transaction.
-- **Transaction Reverts if Not Repaid:** If the loan is not repaid in full, the entire transaction (including borrowing and usage of funds) is reverted to the initial state, ensuring no loss for the lender.
-- **Instantaneous:** Flash loans are executed and settled instantly. They are typically used for arbitrage, collateral swapping, or liquidity provision.
-- **Using the Funds:** The user can perform various actions with the borrowed funds during the same transaction block using pre/post-hooks, such as arbitrage, debt refinancing, or liquidating positions.
+Review the lender premium and settlement costs before setting the order's price limits. Slippage tolerance controls the order's price protection. [Pinned router and loan adapters](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/README.md#L19-L58) · [Pinned nonbinding hint](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/app-data/src/app_data.rs#L58-L76)
 
 ## Getting started
 
-Want to place a flash loan order? Check out our flash loan tutorial. 
+Use [Lender integration](./integrators.md) for the appData shape and onboarding checks. The [Aave debt repayment recipe](/cow-protocol/tutorials/cow-swap/flash-loans) walks the adapter order from fixed terms through fill verification.

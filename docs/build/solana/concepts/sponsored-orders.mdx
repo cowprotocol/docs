@@ -1,0 +1,29 @@
+---
+title: "Sponsored and user-funded orders"
+description: "Choose who pays for Solana order creation and recover an uncertain owner-funded or sponsored attempt."
+---
+
+<span id="this-page-will-cover" />
+
+## Choose the creation payer before building {#choose-the-creation-payer}
+
+The order owner authorizes `CreateOrder` in both flows. The transaction fee pays for the outer Solana transaction. The order PDA's rent is funded by `created_by` in `CreateOrder` and can be recovered to that recorded account. [Pinned create instruction](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/instruction/create_order.rs#L16-L46) · [Reclaim order rent](../guides/cancel.mdx#reclaim-rent)
+
+| Flow | Fee and order-rent payer | Submission |
+| --- | --- | --- |
+| Owner-funded | The owner in the quickstart and the SDK's caller-priced limit builder. Budget SOL for both costs and any account preparation. | Submit the owner-signed creation through Solana RPC. The Order Book indexes the chain creation. |
+| Sponsored | The returned `funder` must be both the fee payer and `created_by`. The owner still authorizes the order and any optional WSOL account creation and funding in the bundle. | Send the owner-signed bundle with the funder's signature slot empty to the matching Order Book. The service can countersign and submit it for a winning auction. |
+
+For a quoted SDK order, `await quote.buildOrder()` selects owner funding. When the deployment and order are eligible and your app has chosen sponsorship, use `await quote.buildOrder(undefined, { sponsor: quote.solanaQuote.funder })` with the fresh funder distinct from the owner. Before the wallet prompt, require exactly two signer keys in the compiled message, with the funder first and owner second. An owner equal to the funder compiles to one slot. Use a single-attempt Order Book client in the SDK so an uncertain POST returns control to reconciliation. [SDK wallet and client setup](../quickstart-sdk.mdx#sponsored-orders) A returned funder identifies the expected payer. The service still validates eligibility and the bundle. A missing funder leaves the owner-funded path available as a separate choice. [SDK builder release](https://www.npmjs.com/package/@cowprotocol/sdk-trading-solana/v/2.0.0) · [Pinned funder field](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L1218-L1226)
+
+## Keep sponsored creation within the accepted bundle {#sponsored-bundle}
+
+The pinned endpoint accepts optional owner-paid WSOL account creation, funding and syncing for a native-SOL sell, followed by optional sell approval, then `CreateOrder` last. Keep address lookup tables and buy ATA creation out of this bundle. Settlement can create a missing eligible receiver ATA. Native SOL pays the wallet. If the receiver differs from the owner, pass the matching receiver wallet as specified by the endpoint. [Pinned sponsored request](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L270-L336) · [Build the sponsored request](../quickstart-api.mdx#sponsored-submission)
+
+The quickstarts register the exact appData document before creation. The sponsored HTTP endpoint also accepts matching `appData` in the POST. A supplied quote ID is reused only when the quote matches and is unexpired. Placement can use a fresh quote, and the signed intent still sets the execution limits. [Sponsored order request](/reference/apis/orderbook-solana/post-api-v1-orders) The SDK's `postSponsoredOrder` helper takes the partially signed bundle and optional receiver, so register the final document separately when using it. [Register appData](./intent-model.mdx#register-appdata) · [Pinned POST metadata](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L345-L363)
+
+## Reconcile before retrying or changing payer {#recover-a-creation-attempt}
+
+Save the UID, PDA, deployment, payer, original blockhash and `lastValidBlockHeight` before submission. Save the fee-payer signature for an owner-funded send and recover it from the on-chain transaction for sponsorship. The sponsored POST can return the UID before creation lands. While it is pending, compare RPC block height with the original validity window and the Order Book's pending `lastValidBlockHeight` when present. Once the order is created, its intent's `validTo` controls when it can fill.
+
+After an unclear response, look up the saved UID and PDA and reconcile transactions and fills. A missing account, 404 or expired blockhash leaves earlier creation unresolved. After a definitive rejection such as `SponsoringDisabled`, or once you have reconciled the original attempt, restart only if an existing order or earlier authorization cannot still execute. Changing funding changes the message and needs fresh consent, even if the intent keeps the same UID. [Troubleshoot a sponsored timeout](../troubleshooting.mdx#sponsored-post-timed-out) · [Owner-funded recovery](../quickstart-api.mdx#owner-funded-submission)

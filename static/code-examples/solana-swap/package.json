@@ -1,0 +1,22 @@
+{
+  "name": "cow-solana-swap-example",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "build": "tsc",
+    "start": "npm run build && node dist/swap.js",
+    "test": "npm run build && node --test test.mjs *-snippets.test.mjs"
+  },
+  "dependencies": {
+    "@cowprotocol/sdk-trading-solana": "2.0.0",
+    "@cowprotocol/sdk-order-book": "4.7.0",
+    "@cowprotocol/sdk-config": "2.11.2",
+    "@solana/web3.js": "1.98.4",
+    "@solana/spl-token": "0.4.14",
+    "@noble/hashes": "1.8.0",
+    "buffer": "6.0.3",
+    "bs58": "6.0.0"
+  },
+  "devDependencies": { "@sqds/multisig": "2.1.4", "typescript": "5.9.3", "@types/node": "22.18.0" },
+  "engines": { "node": ">=22" }
+}

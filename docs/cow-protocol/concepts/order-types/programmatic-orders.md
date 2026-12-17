@@ -1,29 +1,32 @@
 ---
 sidebar_position: 4
+description: "Choose where to enforce a schedule, oracle trigger or custom condition on an order."
 ---
 
 # Programmatic orders
 
-In addition to normal wallets, CoW Protocol also supports smart contract wallets that implement `ERC-1271`.
-This allows users to place orders through smart contracts with programmable parameters that execute based on certain conditions. 
+A limit sets the worst price you will accept. A schedule, oracle trigger or custom rule adds a separate test for when an order can trade.
 
-We call these types of orders "programmatic orders" and we've developed a framework for creating programmatic orders, aptly named the "Programmatic Order Framework."
+## Creating & using programmatic orders
 
-## Creating & Using Programmatic Orders
+| What you want | Use | What to check |
+| --- | --- | --- |
+| Trade at a limit price or better before expiry | [Limit order](/build/guides/place-orders) | Set the price bound, expiry and whether partial fills are allowed. If the market already meets your limit, the order can fill immediately. |
+| Spread one sell across time windows | [TWAP](/cow-protocol/concepts/order-types/twap-orders) | Set the number and size of the parts, their windows and the minimum per part. A missed part stays unsold. |
+| Sell when an oracle price falls to or below a threshold | [Oracle stop-loss](/build/advanced/programmatic-orders/stop-loss) | Choose two price feeds that quote the same currency, a strike, the maximum age of either feed and a separate execution limit. |
+| Enforce a condition specific to your integration | [Custom condition](/build/advanced/programmatic-orders/custom-conditional-order) | Encode the terms the account can authorize and verify them when the order is validated at settlement. |
 
-CoW Protocol's Programmatic Order Framework makes it easy to create conditional orders that execute when certain on-chain conditions are met (such as asset prices, wallet balances, time elapsed, and much more).
+For an oracle stop-loss, the strike and execution limit serve different purposes. For example, use WETH/USD and USDC/USD feeds to offer 1 WETH when the oracle ratio is at or below 1,800 USDC per WETH. A minimum output of 1,750 USDC still applies to the fill. The handler rejects expired orders and nonpositive prices, and asks the relay to check again if a feed is stale or the strike has yet to be reached. A crossed strike can leave the order unfilled if the market offers less than the minimum. This is a contract integration path. Check handler deployments and relay coverage for your network. [Pinned StopLoss handler](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/types/StopLoss.sol#L63-L118)
 
-The Framework takes care of all the boilerplate code necessary to create orders through CoW Protocol, so users only have to focus on coding the order logic itself.
-Programmatic order intents can also be created, updated, or deleted as a group with just a single transaction.  
+### Decide where to enforce the condition
 
-Thanks to the Programmatic Order Framework, users can automate everything from complex trading strategies to advanced order types, portfolio management, DAO operations, and more with just a few lines of code.
+A regular EVM wallet (an externally owned account, or EOA) can sign a limit order. Your app can hold that order and submit it when an off-chain signal fires. If the signal reverses after submission, the order can still fill on its signed terms. To require the trigger **at settlement**, use a verifying contract account. [Signing and wallet types](/build/concepts/signing)
 
-**Example Use-Cases of Programmatic Orders:**
+A Safe or a custom ERC-1271 account can authorize a handler through ComposableCoW. For a Safe, [configure its fallback handler and settlement-domain verifier](/build/advanced/programmatic-orders/custom-conditional-order#configure-the-safe). For a custom owner, [check the interface probe and validate the returned signature](/cow-protocol/reference/contracts/periphery/composable-cow#signature-verification). When settlement validates a signature, a `BaseConditionalOrder` handler regenerates the order under the current conditions and checks its digest. A relay must still discover or receive the rule, read eligible orders and submit them. Check whether a hosted relay watches your handler on the chosen network, or run your own. [Pinned digest verification](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/BaseConditionalOrder.sol#L24-L39) · [Relay and monitor conditional orders](/build/advanced/programmatic-orders/relay-and-monitor)
 
-- **Advanced order types:** The conditional nature of programmatic orders allows for complex order types such as stop-loss, good-after-time, take-profit, and more. In fact, CoW Protocol's [TWAP orders](./twap-orders) are built on top of the Programmatic Order Framework.
-- **Automated wallet operations:** Wallets of all sizes can automate recurring actions using the Programmatic Order Framework. DAOs can automate payroll, treasury diversification, fee collections and more, while individuals can automate portfolio rebalancing, yield farming, hedge market positions and more.
-- **Protocol integrations:** Through the Programmatic Order Framework, protocols can add custom functionality to any transaction type. DAO tooling companies, for example, can build plug-n-play products while DeFi protocols can leverage the power of the Framework to assist with recurring protocol-level transactions like loan liquidations.
+CoW Swap’s [EOA TWAP](/cow-protocol/tutorials/cow-swap/twap#eoa-twap) uses a contract account proxy controlled by the connected wallet. The proxy owns the schedule and validates its parts. The EOA authorizes funding from its tokens.
 
 ## Getting started
 
-To start developing with the Programmatic Order Framework, check out our [technical documentation](/cow-protocol/reference/contracts/periphery/composable-cow). You can also read more about programmatic orders [on our blog](https://blog.cow.fi/introducing-the-programmatic-order-framework-from-cow-protocol-088a14cb0375).
+- To trade in CoW Swap, follow [TWAP for a regular EVM wallet or Safe](/cow-protocol/tutorials/cow-swap/twap).
+- To integrate a rule, [choose a mechanism](/build/advanced/choose-a-mechanism), then [build a fixed-window handler](/build/advanced/programmatic-orders/custom-conditional-order) and [verify how the relay posts and tracks each part](/build/advanced/programmatic-orders/relay-and-monitor).

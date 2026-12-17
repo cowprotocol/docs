@@ -1,0 +1,53 @@
+---
+title: Trade native tokens
+description: Choose an EVM path for wrapped-token sells, EthFlow native sells and native payouts.
+---
+
+<span id="this-page-will-cover" />
+
+Native currency (such as ETH) pays for transactions. Its wrapped form (such as WETH) is a separate ERC-20 balance. Choose the order path based on what the user wants to spend and receive.
+
+| User wants to | Integration path |
+| --- | --- |
+| Sell wrapped currency | Use the wrapper contract address as `sellToken` and check its [balance and allowance](/build/concepts/approvals). |
+| Sell currency from their native balance | Wrap it first, or use an on-chain EthFlow swap where your chain, CoW environment and wallet support it. |
+| Receive native currency | Use the native buy marker in the quote and final order. For wrapped proceeds, use the wrapper contract address as `buyToken`. |
+
+## Wrap first, then trade the ERC-20
+
+Look up the chain's wrapped asset in `WRAPPED_NATIVE_CURRENCIES` from [SDK Config 2.11.2](https://www.npmjs.com/package/@cowprotocol/sdk-config/v/2.11.2). Verify the chain and wrapper before requesting the wrap transaction. This Sepolia example builds a WETH9-style `deposit()` call for 0.12 test ETH.
+
+```typescript
+import { SupportedChainId, WRAPPED_NATIVE_CURRENCIES } from '@cowprotocol/sdk-config'
+import { Interface, parseEther } from 'ethers'
+
+const chainId = SupportedChainId.SEPOLIA
+const wrapped = WRAPPED_NATIVE_CURRENCIES[chainId].address
+const wrapper = new Interface(['function deposit() payable'])
+const wrap = {
+  chainId,
+  to: wrapped,
+  data: wrapper.encodeFunctionData('deposit'),
+  value: parseEther('0.12'),
+}
+```
+
+Keep native funds for wrap and approval gas. After a successful wrap receipt, check the order owner's WETH balance and relayer allowance, then quote and authorize the ERC-20 order through the [SDK](/cow-protocol/integrate/sdk#quick-start-example-evm) or [API](/cow-protocol/integrate/api#quick-start-example-evm) quickstart. Those examples start with WETH already available. A Safe can follow the [Safe-owned ERC-20 path](/build/guides/trade-from-a-safe) once it holds the wrapped asset. [Pinned CoW Swap wrap builder](https://github.com/cowprotocol/cowswap/blob/d87fa6ad7445051a1c7d5e98b0130a5920c81306/apps/cowswap-frontend/src/modules/operations/bundle/buildWrapTx.ts)
+
+## Sell native currency with EthFlow
+
+Use this path for a sell swap only after confirming that the EthFlow contract is deployed and indexed for the selected [chain and environment](/reference/networks-and-deployments#evm-settlement-and-vault-relayer) and that the wallet can execute the payable call. SDK Config exposes `ETH_FLOW_ADDRESSES` (production) and `BARN_ETH_FLOW_ADDRESSES` (staging). Treat those entries as configuration and confirm support separately. CoW Swap's documented Safe route uses wrapping.
+
+1. In [Trading SDK 2.8.1](https://www.npmjs.com/package/@cowprotocol/sdk-trading/v/2.8.1), set `sellToken: ETH_ADDRESS` (from SDK Config) and `kind: OrderKind.SELL`. The SDK requests an on-chain ERC-1271 quote with the wrapped currency as the actual settlement sell token. The ordinary typed-data order endpoint takes ERC-20 sell assets.
+2. Review the payable `createOrder` transaction before execution. The SDK's `getEthFlowTransaction` builds it from quote-derived parameters and returns `transaction`, the built order and an order UID. Check the chain, EthFlow destination, native value, receiver, minimum receive, expiry and quote ID. The creator funds the input in native currency and pays transaction gas. A successful receipt with the matching `OrderPlacement` event from the EthFlow contract confirms the order was funded and recorded on-chain. The creator's ERC-20 allowance is unnecessary for this path.
+3. For the reviewed transaction, [register the exact appData document](/build/concepts/app-data#keep-the-sign-and-submit-fields-straight) on the same Order Book before submitting. The transaction carries its digest. The SDK's `postSellNativeCurrencyOrder()` instead obtains a fresh quote, registers the metadata and sends the transaction, returning `txHash` and `orderId`. Save the chain, environment, contract, creation arguments and identifiers. On an uncertain send, check wallet activity and inspect the original creation receipt before retrying. Read the UID via `GET /api/v1/orders/{uid}` on the same Order Book. The raw response gives the EthFlow contract as the order owner. The SDK's `getOrder` uses `onchainUser` when available to display the creator as the owner. Indexing can follow the receipt. `getTxOrders` looks up orders by settlement transaction hash. [Pinned SDK implementation](https://unpkg.com/@cowprotocol/sdk-trading@2.8.1/dist/index.js) · [Order Book client](/reference/sdks/order-book#read-orders-trades-and-competition) · [Track fills and settlement](/build/guides/track-an-order)
+
+Track the user's deadline in `ethflowData.userValidTo`. If an open order needs to stop, its creator can call `invalidateOrder` on the same contract with the original creation arguments. After expiry, anyone can trigger that call and the unspent amount goes to the creator. Check for fills and any existing refund first. Verify the refund receipt and use `ethflowData.refundTxHash` once indexed. Automatic refunds depend on the refund service's eligibility rules. [EthFlow creation, cancellation and refunds](/cow-protocol/reference/contracts/periphery/eth-flow#functions)
+
+## Buy native currency
+
+Keep the ordinary ERC-20 sell flow and set `buyToken` to `ETH_ADDRESS` (`0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE`) in the SDK or raw API. Use the native asset's decimals when rendering amounts. For ETH this is 18. The marker selects a native payout, so continue checking allowance on the **sell** token. Verify the final order still uses the marker and the intended receiver.
+
+For a contract receiver, check that it can accept settlement's native transfer with the EVM transfer gas stipend. If it cannot, use a compatible receiver or quote the wrapped buy asset. Verify the actual payout in [settlement](/reference/order-model/order-statuses#settlement-evidence). [Pinned settlement transfer logic](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/libraries/GPv2Transfer.sol#L139-L172)
+
+If your swap interface adds a fee, use [Partner fees](/governance/fees/partner-fee) to include it in the quote and show the final limits before authorization.

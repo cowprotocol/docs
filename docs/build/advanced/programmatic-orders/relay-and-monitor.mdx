@@ -1,0 +1,85 @@
+---
+title: Relay and monitor conditional orders
+description: Discover an authorized ComposableCoW order, relay its generated order, and reconcile acceptance and settlement by UID.
+---
+
+import CodeBlock from '@theme/CodeBlock'
+import relayFixture from '!!raw-loader!@site/static/code-examples/evm-conditional-relay/fixture.cjs'
+
+<span id="this-page-will-cover" />
+
+<div style={{overflowWrap: 'anywhere'}}>
+
+This guide follows a single EVM conditional order authorized through `ComposableCoW.create`. Its handler can generate discrete orders over time. A relay reads the generated order and its ERC-1271 signature and sends them to the selected Order Book. For a rule with empty off-chain input, see [Build an oracle stop-loss order](./stop-loss.mdx). To define your own generator, use [Write a custom conditional order](./custom-conditional-order.mdx).
+
+| Stage | Evidence to keep |
+| --- | --- |
+| Conditional order authorized | Canonical creation receipt and, if dispatched, `ConditionalOrderCreated` from the expected ComposableCoW. Check `singleOrders(owner, paramsHash)`. |
+| Discrete order generated | Successful `getTradeableOrderWithSignature` read at a recorded block. Save the returned terms, signature, reviewed inputs and expected UID. |
+| Order Book accepted it | Matching UID from `POST /api/v1/orders`, or matching order read by UID after an uncertain submission. |
+| Trade settled | Trades for that UID and a successful canonical settlement receipt with a matching `Trade` log. A partially fillable order may have several fills. |
+
+## Discover and persist the rule
+
+1. Select the chain, CoW environment, settlement, Order Book and ComposableCoW deployment. Read `domainSeparator()` from both ComposableCoW and settlement and require equality before registration. The published Sepolia ComposableCoW uses the production settlement, Vault Relayer and Order Book. For a Safe, [prepare and verify its handler and domain verifier](./custom-conditional-order.mdx#configure-the-safe). The owner is the contract account that called `create`, including a Safe or an EOA-controlled proxy. [Deployment directory](/reference/networks-and-deployments) · [ComposableCoW setup and deployments](/cow-protocol/reference/contracts/periphery/composable-cow)
+2. Scan `ConditionalOrderCreated` logs from that ComposableCoW address, starting at the deployment block or the last durable cursor. Save `owner` and the exact `params` tuple of `handler`, `salt` and `staticInput`. Compute `paramsHash = keccak256(abi.encode(params))` with one tuple argument. Store the rule under chain ID, ComposableCoW address, owner and params hash. Keep the transaction hash, log index, block number and block hash as discovery evidence.
+3. With `dispatch: false`, the rule is authorized without that log. Register the same parameters directly with your relay and verify the owner's on-chain authorization. If you find the event, still check current authorization. `remove(paramsHash)` clears the single-order authorization, and the pinned implementation emits no removal event.
+
+[Creation and removal](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L108-L153) · [Hash and single-order authorization](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L273-L313)
+
+## Poll and submit a discrete order
+
+Call `getTradeableOrderWithSignature(owner, params, offchainInput, [])` as an `eth_call` at a recorded canonical block. The empty proof selects single-order authorization. Supply the handler's ABI-encoded `offchainInput`, which can be `0x` when the handler accepts empty input. The generator receives the call sender, so use the context its implementation expects. Check handler-specific constraints and recheck near submission when state may have changed. [Generation, guard and returned signature](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L213-L268)
+
+| Revert | Next relay action |
+| --- | --- |
+| `PollTryNextBlock(reason)` | Try after the next canonical block. |
+| `PollTryAtBlock(blockNumber, reason)` | Wait for that block number. |
+| `PollTryAtEpoch(timestamp, reason)` | Wait for chain time to reach that Unix timestamp in seconds. |
+| `PollNever(reason)` | Stop polling this rule and retain its record. |
+| `SingleOrderNotAuthed`, verifier or guard error | Halt submission. Recheck owner, authorization, deployment, handler and guard at a canonical block. |
+| `OrderNotValid(reason)` or an unknown revert | Check the handler's meaning and retained inputs. The pinned watch-tower's legacy path removes `OrderNotValid` rules. Treat an RPC timeout separately and retry the read with backoff. |
+
+[Polling signal interface](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/interfaces/IConditionalOrder.sol#L11-L25) · [Watch-tower legacy error handling](https://github.com/cowprotocol/watch-tower/blob/d54c8688b36b32864ddb57924eb4f0b4c779f222/src/utils/contracts.ts#L246-L301)
+
+On success, review tokens, amounts, receiver, `validTo`, fill policy and balances or allowance for this owner. Forward the generated terms and the returned signature bytes unchanged in meaning. Convert integer amounts to decimal strings and the ABI hashes for the order kind and token balance modes to their Order Book enums. Keep a zero receiver as zero for hashing. When using SDK Contracts 4.0.1, omit that field only in the UID helper input so the helper encodes zero. With full appData, verify its UTF-8 bytes hash to the order's `appData` and submit the exact JSON with `appDataHash`. For hash-only submission, put the digest in `appData` and omit `appDataHash`. The selected Order Book must resolve the original bytes for a nonzero digest. Register the exact bytes there first if needed. Derive the expected UID from the discrete order, settlement domain and owner. Submit using `from: owner` and `signingScheme: 'eip1271'`. The relay forwards the returned signature and needs no wallet signature of its own. [Order schema and UID](/reference/order-model/order-schema) · [POST orders](/cow-protocol/reference/apis/orderbook/post-api-v1-orders) · [Register appData](/cow-protocol/reference/apis/orderbook/put-api-v1-app-data-app-data-hash) · [Pinned Watch Tower request mapping](https://github.com/cowprotocol/watch-tower/blob/d54c8688b36b32864ddb57924eb4f0b4c779f222/src/domain/polling/index.ts#L661-L688)
+
+## Resume after failure or a reorg
+
+- **Restart and deduplicate.** Persist the last scanned block/hash with the registrations from that range. Save the polling schedule and a separate record for each discrete UID per chain and Order Book environment. Record the exact request and mark the attempt before sending it. Repeated generation of one UID is the same order. A rule can generate multiple UIDs, so review the handler's schedule and fill policy before relaying another one.
+- **Reconcile an uncertain POST.** After a timeout, UID mismatch, or `DuplicatedOrder`, query the saved UID on the same Order Book. Confirm the indexed terms and owner. An initial 404 leaves acceptance uncertain. Back off and recheck. If retrying, reuse the exact request only after confirming the rule and terms are still valid. A 429 or transport failure needs backoff. A signature, expiry or balance rejection needs a check of the actual cause.
+- **Recheck on a reorg.** Compare the saved block hash with the canonical chain. Rewind to a common ancestor or replay an overlap deep enough to cover the fork. Mark orphaned discoveries and poll results, recheck authorization before new sends, and reconcile any already submitted UIDs and fill receipts. Rewinding your cursor cannot undo a POST that reached the Order Book.
+
+[Duplicate response in the pinned Order Book](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/src/api/post_order.rs#L303-L310) · [Get order by UID](/cow-protocol/reference/apis/orderbook/get-api-v1-orders-uid)
+
+If no UID appears, compare the relay cursor with the creation block. Check that the owner and params are registered, then read the order at a canonical block. Check the next-poll signal or Order Book rejection before deciding whether to resume polling.
+
+For fill evidence, read [trades by `orderUid`](/cow-protocol/reference/apis/orderbook/get-api-v2-trades) and match the transaction's settlement address, `Trade` log, UID and amounts. Check confirmation under your chain's policy. An accepted or open UID can have zero trades. Authorization can also change after acceptance, so treat eligibility as a separate check while investigating a missing fill. [Track an order and confirm settlement](/build/guides/track-an-order#find-executions-and-confirm-settlement)
+
+## Check watch-tower coverage
+
+A Watch Tower operator can filter registrations by handler and owner and set a default action for unmatched registrations. Confirm the chain, CoW environment, order owner and handler with the operator before relying on hosted relay. Operators running their own instance can inspect its configuration through its API. [Filter implementation](https://github.com/cowprotocol/watch-tower/blob/d54c8688b36b32864ddb57924eb4f0b4c779f222/src/domain/events/index.ts#L220-L236) · [Watch Tower configuration API](https://github.com/cowprotocol/watch-tower#api-server)
+
+For the manifest’s Ethereum StopLoss deployment, [check the handler-address mismatch](./stop-loss.mdx#encode-the-safe-registration) before registering. For a Merkle registration, check the [location-1 decoder limitation](/cow-protocol/reference/contracts/periphery/composable-cow#locations).
+
+The pinned Watch Tower `v5.2.0` has a specialized SDK poller and a legacy contract read. The legacy read uses empty `offchainInput`. For example, the pinned GoodAfterTime handler decodes a proposed buy amount from those bytes, so an allowlist entry alone cannot make the legacy read work. Provide a relay that knows your inputs when using such a handler, a custom deployment or a registration without an event. [Pinned poller selection and input](https://github.com/cowprotocol/watch-tower/blob/d54c8688b36b32864ddb57924eb4f0b4c779f222/src/domain/polling/index.ts#L444-L495) · [GoodAfterTime input and time check](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/types/GoodAfterTime.sol#L55-L89)
+
+## Test the relay offline {#run-a-single-order-fixture-offline}
+
+With Node.js 22 or later, save the [relay fixture](#relay-fixture) as `fixture.cjs` in an empty project. Install the pinned packages once. The fixture runs locally with an in-memory contract runner and HTTP transport.
+
+```sh
+npm install --save-exact \
+  ethers@6.15.0 @cowprotocol/sdk-common@0.14.8 \
+  @cowprotocol/sdk-ethers-v6-adapter@0.4.24 @cowprotocol/sdk-contracts-ts@4.0.1 \
+  @cowprotocol/sdk-order-book@4.6.1
+node fixture.cjs
+```
+
+The fixture decodes a synthetic GoodAfterTime creation event, handles `PollTryAtEpoch`, supplies the ABI-encoded buy amount and saves the candidate before the mock POST loses its response. Expect `postAttempts: 1`, recovered UID `0x039ad3816b15cc975f667dd86ec784e471954722da7a4543170a09ff2bd2745e0000000000000000000000000000000000000001713fb558`, `status: 'open'` and `trades: 0`. The saved object stands in for durable storage and the mock supplies the signature. For a real GoodAfterTime rule, enforce the owner’s minimum with the handler’s price checker or a swap guard. For a settled UID, [verify the receipt and Trade log](/build/guides/track-an-order#find-executions-and-confirm-settlement). [Pinned GoodAfterTime price check](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/types/GoodAfterTime.sol#L75-L89)
+
+### Relay fixture
+
+<CodeBlock language="javascript" title="fixture.cjs">{relayFixture}</CodeBlock>
+
+</div>
