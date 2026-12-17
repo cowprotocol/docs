@@ -17,24 +17,10 @@ const withBaseUrl = (assetPath: string) => `${baseUrl}${assetPath.replace(/^\/+/
 const config: Config = {
   title: siteTitle,
   tagline: 'Intent-based trading with batch auctions',
+  // Firefox can ignore media queries on favicon links (Mozilla bug 2082919),
+  // so the SVG handles prefers-color-scheme internally.
+  favicon: 'img/favicon.svg',
   headTags: [
-    {
-      tagName: 'link',
-      attributes: {
-        rel: 'icon',
-        type: 'image/png',
-        href: withBaseUrl('img/favicon-light-mode.png'),
-      },
-    },
-    {
-      tagName: 'link',
-      attributes: {
-        rel: 'icon',
-        type: 'image/png',
-        href: withBaseUrl('img/favicon-dark-mode.png'),
-        media: '(prefers-color-scheme: dark)',
-      },
-    },
     {
       tagName: 'link',
       attributes: {
