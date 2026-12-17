@@ -172,7 +172,7 @@ Users _should_ provide a valid `quoteId` when placing an order. This is not enfo
 
 :::caution
 
-The contract only stores the `appData` hash. Register the full `appData` with the [Order book API](/cow-protocol/reference/apis/orderbook) (`PUT /api/v1/app_data/{appDataHash}`) before placing the order, otherwise anything it sets, such as partner fees, hooks or `enableFastPath`, is ignored.
+The contract only stores the `appData` hash. Register the full `appData` with the [Order book API](/cow-protocol/reference/apis/orderbook) before sending the `createOrder` transaction, with `PUT /api/v1/app_data/{appDataHash}` or with `PUT /api/v1/app_data`, which computes the hash for you. Uploading it to IPFS isn't enough. If the Order book doesn't have the `appData` when the protocol picks up the order, the order is marked invalid and never settles. The [automatic refund service](#automatic-refund-service) returns its ETH once the order expires, and the creator can get it back earlier with [`invalidateOrder`](#invalidateorder). Orders with an all-zero `appData` hash don't need anything registered.
 
 :::
 
