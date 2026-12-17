@@ -1,0 +1,79 @@
+---
+title: Troubleshooting and support
+description: Diagnose integration failures, recover saved orders without duplicates, and collect useful information for support.
+---
+
+Start with the [TypeScript SDK quickstart](/cow-protocol/integrate/sdk#quick-start-example-evm) and its pinned dependencies. Before changing configuration or retrying a write, keep the order UID, chain, API environment, owner and any transaction hash. An API response, wallet proposal and settlement transaction describe different stages.
+
+## Quote or API request fails {#this-page-will-cover}
+
+Check the request’s chain/environment, token addresses, decimals, integer base-unit amount and supported flow. Verify API/RPC reachability. A missing quote can indicate insufficient liquidity or costs that make the amount uneconomic; it is not permission to weaken the signed minimum.
+
+Inspect the HTTP status and sanitized error type. For 429, honor `Retry-After` when present; bound retries for transient failures. Fix malformed requests or configuration errors instead of retrying indefinitely. Re-quote after confirmed approval so waiting for gas transactions does not age the quote.
+
+Look up the response in [Quote errors](/reference/errors#quote-errors) and verify the [chain and API base](/reference/networks-and-deployments#evm-order-books).
+
+## Signature rejected, or owner/chain does not match
+
+Check the actual order owner, wallet account, RPC chain and settlement signing domain. The domain’s verifier is the settlement contract, not the Vault Relayer. Preserve the helper’s returned signing scheme; `ethsign` bytes must not be labelled `eip712`. Changing amounts, receiver, validity, fees or appData after signing invalidates that authorization.
+
+For a Safe/contract, one controller’s EOA signature is not automatically the contract’s signature. Check its ERC-1271 procedure or owner-authenticated pre-sign state. Do not substitute the Safe address into an EOA signature.
+
+Check [Submit errors](/reference/errors#submit-errors) and the [signing roles](/build/concepts/signing#keep-the-roles-separate).
+
+## Balance or approval is insufficient
+
+Read the spending account’s token balance and allowance on the intended chain. Use base units and the final order’s total debit, including its fee treatment. Gas needs a separate native-token balance. Approval must come from the account holding the sell tokens and target that environment’s Vault Relayer. An owner’s EOA approval does not authorize a Safe’s assets.
+
+Confirm the approval receipt and resulting allowance before requesting a fresh quote. Tokens requiring a zero-reset need a separately confirmed reset before changing a nonzero allowance.
+
+Follow [SDK setup and examples](/cow-protocol/integrate/sdk#quick-start-example-evm).
+
+## Order stays open, times out or only partly fills
+
+Read status and cumulative executions for the saved UID. An EVM order can stay `open` without being admitted to an auction and can already have partial fills. Check price bounds, validity, balance and allowance. A polling timeout does not cancel the order. API indexing can lag chain evidence.
+
+For partial orders, retain every fill and settlement hash. Reconcile executions even after cancellation or expiry; never replace with the original total as if nothing filled. Verify receipts under your chain’s confirmation policy before treating execution as final.
+
+Compare the [order lifecycle status](/reference/order-model/order-statuses#order-lifecycle) with the separate [auction progress type](/reference/order-model/order-statuses#auction-progress). Then [poll with a stopping rule](/build/guides/track-an-order#poll-with-a-stopping-rule) and [reconcile partial fills](/build/guides/cancel-or-replace#reconcile-partial-fills-before-replacing).
+
+## POST, cancellation or broadcast outcome is unknown
+
+Do not generate another signed order, erase the attempted marker or blindly repeat a write. Resume reads using the UID computed before POST; retain the original payload and environment. A temporary 404 is not proof that submission failed. A known rejection and a transport timeout require different recovery.
+
+For broadcasts, retain the locally computed transaction hash and nonce; reconcile receipt, canonical inclusion and actual effect. A returned hash is not success. API cancellation does not revoke on-chain authorization, and either cancellation method can race settlement. Before replacing, reconcile old fills and both saved UIDs.
+
+Follow [Recover an uncertain submission](/reference/errors#uncertain-submission) for an order POST, or [Rejection versus an unknown outcome](/build/guides/cancel-or-replace#rejection-versus-an-unknown-outcome) and [On-chain invalidation](/build/guides/cancel-or-replace#on-chain-invalidate-the-authorization) for cancellation.
+
+## Safe proposal is pending, or its inner call failed
+
+A `safeTxHash` is a proposal identifier, not execution proof. Check the queue, threshold consent, nonce and eventual execution transaction. Avoid proposing the same action again after losing a response. A status-1 outer receipt can still contain Safe `ExecutionFailure`; read the resulting allowance or pre-sign state as appropriate.
+
+`presignaturePending` waits for the Safe’s authorization. Check the exact UID and signed expiry while owners deliberate; do not extend it silently.
+
+Follow [Establish spending permission](/build/guides/trade-from-a-safe#1-establish-the-safe-and-spending-permission), [Request authorization](/build/guides/trade-from-a-safe#4-request-the-safes-authorization-transaction) and [Confirm authorization](/build/guides/trade-from-a-safe#5-confirm-authorization-then-track-settlement).
+
+## Widget is blank, disconnected or uses the wrong account/chain
+
+Check iframe network/CSP failures first. Then confirm the host selected the intended provider after user consent. Configured `chainId` does not prove the wallet’s current chain. Account/chain changes use the package bridge; avoid manual message forwarding or duplicate subscriptions.
+
+For provider-instance changes, use the pinned example’s controlled remount and cleanup. Do not silently switch wallets after a connection error. `onReady` is a handshake, not settlement evidence.
+
+Follow [Runtime prerequisites](/cow-protocol/integrate/widget#runtime-prerequisites), [Existing wallet provider](/build/widget/events-and-wallet-provider#existing-wallet-provider) and [Lifecycle and cleanup](/build/widget/events-and-wallet-provider#lifecycle-and-cleanup).
+
+## Solana creation, indexing or settlement is delayed
+
+Use the [Solana troubleshooting guide](/build/solana/troubleshooting) for a sponsored POST timeout, a successful creation followed by a 404, or an open order with a missing fill. For an ambiguous RPC send, start with the [owner-funded recovery steps](/build/solana/quickstart-api#owner-funded-submission).
+
+## Ask for help
+
+Ask integration questions in the [official CoW Discord](https://discord.com/invite/cowprotocol). For a reproducible SDK defect, search existing [CoW SDK issues](https://github.com/cowprotocol/cow-sdk/issues) before opening one.
+
+Include:
+
+- Expected versus observed behavior and minimal reproduction steps.
+- Exact package versions, chain/cluster, API environment and operation.
+- Relevant UID/PDA, public transaction/proposal identifiers and timestamps, if appropriate to share publicly.
+- Sanitized HTTP status/error type, last known state, and checks already attempted.
+
+Exclude private keys, seed phrases, signed transaction bytes, access tokens, authorization headers and full provider URLs. Redact account-linked details from screenshots/logs when unnecessary. Never share credentials to let someone reproduce a problem.

@@ -1,4 +1,5 @@
 ---
+description: "Understand the published EVM fee schedule and how CoW Protocol charges and records fees on fills."
 sidebar_position: 3
 ---
 
@@ -6,13 +7,13 @@ sidebar_position: 3
 
 :::note
 
-This documentation refers to CoW Protocol fees.
+The schedule and execution examples below describe EVM orders. The core team proposed a separate Solana launch policy of zero volume fee on all pairs for the first 12 months, with price improvement fees and partner fee sharing still applicable. [Solana launch fee policy](https://forum.cow.fi/t/bringing-cow-protocol-to-solana-launching-at-0-bps-volume-fee/3557)
 
 :::
 
-The purpose of this page is to let users know which fee models are active at any point in time, so they know what fees they will encounter when using CoW Protocol (either directly or through CoW Swap).
+The rates below come from the published EVM schedule. Under CIP-90, the core team can change rates within the approved mandate. For a particular fill, check the fee policies attached to its auction and the fees recorded on the trade. [CIP-90 fee policy mandate](https://snapshot.box/#/s:cow.eth/proposal/0xcac2bd8a536757364128a02a5a0aedaa35ed12e6638da36a3b283ffb3421ed7b)
 
-## Current Fees
+## Current fees
 
 ### Surplus fee on out-of-market limit orders
 
@@ -29,6 +30,8 @@ The purpose of this page is to let users know which fee models are active at any
 > **Eligible orders:** all market orders (including in-market limit and TWAP orders) where the user receives a better price than they were quoted
 >
 > **Fee calculation:** quote improvement \* 0.5 **OR** volume \* 0.0098 [whichever number is lower]
+
+<span id="volume-fee"></span>
 
 ### Protocol volume fee
 
@@ -47,7 +50,7 @@ The purpose of this page is to let users know which fee models are active at any
 
 :::note
 
-**Surplus** is defined as the difference between the executed price and the minimum execution price for an order
+**Surplus** is the improvement over the signed limit for the amount filled. A sell order receives more buy tokens than its limit requires. A buy order spends fewer sell tokens than its limit permits.
 
 **Quote improvement** is defined as the difference between the executed price and the quoted price for an order, so long as the value is positive (if the value is negative, no fee is taken)
 
@@ -99,7 +102,7 @@ On-chain, the order settles and the user receives **9,902.96901 USDC**. All fees
 
 In total, 107.03099 USDC of fees are charged: 7.001 USDC of protocol fees and 100.02999 USDC of partner fees. The last step recovers the fee-free execution of the order: without fees, the user would have received 10,010 USDC for their 1 ETH.
 
-The computed fees of every trade, including partner fees, are exposed in the `executedProtocolFees` field of the [trades API endpoint](https://api.cow.fi/docs/#/default/get_api_v1_trades).
+The EVM [trades API](/cow-protocol/reference/apis/orderbook/get-api-v2-trades) returns available fee records in `executedProtocolFees`, including partner fees. If the list is empty, the records may be unavailable.
 
 Note that fees are order dependent: the amount a fee policy is computed on includes the fees of all policies that come before it in the list, but not of those that come after it. In the example above, the partner volume fee is computed on the execution after both protocol fees have been deducted. In particular, partners can also charge a price improvement fee, the partner version of the quote improvement fee. Since it comes last in the list and uses the raw quote as reference, it can be zero even if the fee-free execution is better than the quote.
 

@@ -1,36 +1,111 @@
-# Intents
+---
+title: Anatomy of an order
+description: "Read an EVM order’s signed fields, balance modes, appData and UID."
+---
 
-Within CoW Protocol, intents are the way that a user expresses their desired swap outcome.
+# Anatomy of an order
+
+Within CoW Protocol, intents are the way that a user expresses their desired swap outcome. In an EVM trade, the order authorizes the assets, price limits and conditions under which a solver can settle it. For Solana's different intent format, see the [Solana intent model](/build/solana/concepts/intent-model).
 
 ## Parameters
 
-The parameters required for an intent can be broken down into three categories:
+Use [Order schema and UID](/reference/order-model/order-schema) for the canonical field order, digest inputs and byte offsets.
 
-* [Batch auction](#batch-auction) parameters - those required to solve the [batch-optimization problem](auctions/the-problem)
-* [Co-ordination / Settlement](#co-ordination--settlement) parameters - those required for co-ordination and settlement purposes
-* [Metadata](#metadata) parameters - those required for metadata purposes
+The EVM `Order` has 12 signed fields. They cover the [batch auction](#batch-auction), [co-ordination and settlement](#co-ordination--settlement), and [metadata](#metadata). The EIP-712 digest also binds the domain `Gnosis Protocol`, version `v2`, chain ID and the settlement address for the selected deployment. The three string fields in the typed-data order are represented by their hashes in Solidity.
+
+Sources: [Canonical order type](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/libraries/GPv2Order.sol#L9-L48) · [Settlement domain](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/mixins/GPv2Signing.sol#L31-L80) · [Signing and wallet types](/build/concepts/signing)
 
 ### Batch auction
 
-* tokens to swap (i.e. `sellToken` and `buyToken`)
-* amounts to swap (i.e. `sellAmount` and `buyAmount`)
-* kind of swap (i.e. `sell` or `buy`)
-* partial fillability (i.e. `true` or `false`)
-* fees payable to the protocol (i.e. `feeAmount`)
+These fields express the limits that solvers must satisfy when solving the [batch-optimization problem](auctions/the-problem).
 
-### Co-ordination / Settlement
+| Signed field | EIP-712 type | What to check |
+| --- | --- | --- |
+| `sellToken` | `address` | The ERC-20 address the owner spends on the selected chain. For native sales, follow [Trade native tokens](/build/guides/native-tokens). |
+| `buyToken` | `address` | The ERC-20 address the receiver gets, or the EVM native-buy marker for a native payout. |
+| `sellAmount` | `uint256` | Positive sell-token base units. On a full fill, this is the fixed amount for a sell and the maximum for a buy, with a zero signed fee. |
+| `buyAmount` | `uint256` | Positive buy-token base units. On a full fill, this is the minimum for a sell and the fixed amount for a buy. |
+| `kind` | `string` | `sell` fixes the sell side. `buy` fixes the buy side. |
+| `partiallyFillable` | `bool` | Set `false` for fill-or-kill or `true` to allow fills at the signed price bound up to the fixed-side target. |
+| `feeAmount` | `uint256` | A signed sell-token amount retained in the type. Set it to `"0"` for new API orders. Solvers account for execution fees within the limit. The quote's estimated `feeAmount` belongs to the quote calculation. |
 
-* address to send the tokens to (i.e. `receiver` of the `buyToken`)
-* validity of the order (i.e. `validTo`)
-* source of the `sellToken` (i.e. `sellTokenBalance`)
-* destination of the `buyToken` (i.e. `buyTokenBalance`)
+Send amounts as decimal strings in JSON. See [Quotes, fees and slippage](/cow-protocol/concepts/how-it-works/how-intents-are-formed) for the conversion to signed limits and [Place swap and limit orders](/build/guides/place-orders) for order selection. [API amount and fee validation](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/shared/src/order_validation.rs#L955-L974)
 
-### Metadata
+### Co-ordination / settlement
 
-* application specific data (i.e. `appData`)
+| Signed field | EIP-712 type | What to check |
+| --- | --- | --- |
+| `receiver` | `address` | The recipient of the buy tokens. The zero-address marker resolves to the order owner. An omitted or null receiver in the raw API uses that marker. |
+| `validTo` | `uint32` | Absolute Unix deadline in seconds. The quote’s `validFor` is a request duration and `expiration` is the quote deadline. |
+| `sellTokenBalance` | `string` | Where the sell asset is debited. Use `erc20` for new Order Book orders. |
+| `buyTokenBalance` | `string` | Where the proceeds are credited. Use `erc20` for new Order Book orders. |
+
+Use the same receiver encoding from review through submission. The owner's explicit address and the zero marker pay the same account but produce different digests. The pinned SDK contracts helper normalizes an omitted receiver to the marker and rejects an explicit zero-address input.
+
+Sources: [Receiver resolution](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/libraries/GPv2Order.sol#L102-L126) · [Order Book receiver defaults](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/model/src/order.rs#L1246-L1277) · [SDK contracts helper 4.0.1](https://www.npmjs.com/package/@cowprotocol/sdk-contracts-ts/v/4.0.1)
+
+#### Balance modes
+
+The settlement type can represent these balance modes. For **new orders**, the pinned Order Book accepts only `erc20` on both sides and defaults omitted modes to `erc20`. Historical orders may still show other values.
+
+| Mode | Sell side in settlement | Buy side in settlement |
+| --- | --- | --- |
+| `erc20` | Pull from the owner's wallet balance using its ERC-20 allowance to the Vault Relayer. | Pay the receiver directly. A supported native buy uses this mode with the native-buy marker. |
+| `external` | Pull the wallet's tokens through the Balancer Vault using Vault approval. | — |
+| `internal` | Debit the owner's internal Balancer Vault balance. | Credit the receiver's internal Balancer Vault balance. Native payouts require direct payment. |
+
+For the direct ERC-20 path, verify the owner's balance and [allowance to the selected Vault Relayer](/build/concepts/approvals). Use the settlement address from the same [deployment](/reference/networks-and-deployments#evm-settlement-and-vault-relayer) in the signing domain. [Contract transfer logic](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/libraries/GPv2Transfer.sol#L105-L172)
 
 :::note
 
 Some parameters that are of primary consideration for co-ordination / settlement may be of secondary consideration for the batch auction. For example, the `receiver` of the `buyToken` may be set to another address which requires storage slot to be initialized from zero, increasing the gas cost of the transaction and impacting the solution to the batch-optimization problem.
 
 :::
+
+Sources: [API modes and defaults](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L944-L968) · [API validation](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/shared/src/order_validation.rs#L830-L851) · [Contract balance flags](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/libraries/GPv2Trade.sol#L108-L125)
+
+### Metadata
+
+The signed `appData` field is a `bytes32` commitment. Hash the exact UTF-8 bytes of the serialized appData document using Ethereum Keccak-256. A changed document changes the digest. For the Order Book body, send the [full document](/build/concepts/app-data) **as a JSON string** in `appData` and supply the matching digest in `appDataHash` when you want the server to check it.
+
+Sources: [API appData fields](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L1184-L1241)
+
+## Owner, UID and API fields
+
+The order owner authorizes the trade and supplies the sell balance. For an ECDSA order, the Order Book recovers the owner from the signature and checks any supplied `from`. For ERC-1271, use the order-owning contract's address in `from`. For pre-sign, use the account that calls settlement to authorize that UID.
+
+| Field | Where it belongs |
+| --- | --- |
+| `from` | Quote owner or expected order owner in the API request. The indexed order returns `owner`. |
+| `signingScheme`, `signature` | Required API authorization fields. Use the scheme and proof produced by the chosen authorization flow. The typed-data `Order` contains the terms that this proof authorizes. |
+| `quoteId` | Optional API reference to the quote used to prepare the order. Use the ID for the reviewed quote when available. |
+| `appDataHash`, `fullBalanceCheck` | Optional API controls. `appDataHash` checks the document against the expected digest. `fullBalanceCheck` asks for a full sell-balance and allowance check during placement and defaults to `false`. |
+| `gasAmount`, `gasPrice`, `sellTokenPrice`, `expiration` | Quote response fields. Use them for estimates and freshness checks. |
+| `uid`, `status`, executed amounts | Returned or indexed order data. Track them with the order's original chain and environment. |
+
+An EVM UID is 56 bytes. It packs the 32-byte typed-data digest, 20-byte owner and four-byte big-endian `validTo`. Compute and save it from the final terms before posting, then compare it with the accepted UID. If the response is lost, [recover the submission](/reference/errors#uncertain-submission).
+
+Sources: [Contract-wallet authorization](/build/guides/trade-from-a-contract) · [Order Book owner verification](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/model/src/order.rs#L373-L420) · [Order creation schema](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L1112-L1264) · [UID packing](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/libraries/GPv2Order.sol#L174-L209)
+
+## Read a signed order
+
+This is the `Order` message from the [offline Sepolia signing check](/reference/order-model/order-schema). The test WETH and test COW both use 18 decimals.
+
+```json
+{
+  "sellToken": "0xfff9976782d46cc05630d1f6ebab18b2324d6b14",
+  "buyToken": "0x0625afb445c3b6b7b929342a04a22599fd5dbb59",
+  "receiver": "0x2222222222222222222222222222222222222222",
+  "sellAmount": "120000000000000000",
+  "buyAmount": "29850000000000000000",
+  "validTo": 1900001200,
+  "appData": "0x38887bda6576d67ab476ae79d64920acf45b29e9ad8b56f6b6d2cb0f83d5e8c4",
+  "feeAmount": "0",
+  "kind": "sell",
+  "partiallyFillable": false,
+  "sellTokenBalance": "erc20",
+  "buyTokenBalance": "erc20"
+}
+```
+
+Read this as selling **0.12 WETH** in one fill for **at least 29.85 test COW**, before the signed deadline. The order owner supplies the WETH and the explicit receiver gets the COW. The proof covers the 12 fields and the staging settlement domain. The [SDK](/cow-protocol/integrate/sdk) and [raw API](/cow-protocol/integrate/api) quickstarts show how to build and submit an order with these fields.

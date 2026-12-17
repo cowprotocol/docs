@@ -1,20 +1,21 @@
 ---
 sidebar_position: 1
+description: "See how a market order uses a quote-derived limit to bound the price you accept."
 ---
 
 # Market orders
 
-Market orders are orders to buy or sell tokens as soon as possible at the current market rate. 
+Market orders seek a prompt fill, but the timing and execution rate can vary. [Compare order types and capabilities](/protocol/order-types).
 
-They are essentially limit orders where the limit price is close to or below the current market rate. 
+Their limit conditions are derived from a recent quote and the selected price tolerance; the acceptable rate can be worse than the quoted rate.
 
-When users place a market order on CoW Protocol, they agree to receive the best price that the solvers can find at that moment in time. Market orders are **fill or kill** (as opposed to partially fillable), meaning solvers have to find liquidity for the order in its entirety or wait to execute the order until enough liquidity is available.
+When users place a market order on CoW Protocol, they authorize concrete limits derived from a quote and their selected tolerance. Solvers compete to execute within those limits. An ordinary CoW Swap market order is **fill or kill**: the solver needs liquidity for the full amount in one fill. Integrations should read the signed `partiallyFillable` field to determine fill policy. [CoW Swap order parameters](https://github.com/cowprotocol/cowswap/blob/487c48f110ec4a6cf83992360b3092637a7624c5/apps/cowswap-frontend/src/modules/swap/updaters/index.tsx)
 
-As with other exchanges, users also need to specify a "slippage tolerance" which allows the price to deviate by some percentage in order to ensure execution even in volatile market conditions. 
+As with other exchanges, users also need to specify a "slippage tolerance" which allows the price to deviate by a chosen percentage. Wider tolerance permits a worse outcome and does not ensure execution.
 
 :::note
 
-Unlike other DEXs, your slippage tolerance cannot be extracted by MEV Bots (cf. [MEV Protection](../benefits/mev-protection)).
+The signed bound is enforced on a valid settlement, while [MEV mitigation](../benefits/mev-protection) reduces particular exposures. Neither means that an adverse execution within that bound is impossible.
 If the solvers are able to find optimizations within the batch auction your order is settled with, you may also get a better price.
 
 :::

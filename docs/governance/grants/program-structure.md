@@ -1,14 +1,16 @@
 ---
+title: "Program structure"
+description: "See how the Grants Committee assigns roles, makes decisions and manages grant payments through its Safe."
 sidebar_position: 4
 ---
 
-# Program Structure
+# Program structure
 
 The CoW Grants Program operates under a structured governance framework as defined in [CIP-82](https://snapshot.box/#/s:cow.eth/proposal/0xe84793f122f1c9faa2bb9194faf71567ffd236df616bd60c300eead541f25304), which renewed the program for 2026.
 
-## Committee Composition
+## Committee composition
 
-CIP-82 established a five-member committee (three community members and two core team members) with a 3/5 signing threshold, designed to prevent core team veto while maintaining distributed control. Following the departure of [@middleway.eth](https://forum.cow.fi/u/middleway.eth) in March 2026, the committee now consists of four members with a 3/4 threshold:
+At the 2026 renewal, the committee had three community members and two core team members. Three signatures sufficed, so the community members could authorize a disbursement together. On 4 March 2026 the Ethereum Grants Safe removed @middleway.eth as an owner and retained the threshold of three. [Committee explanation](https://forum.cow.fi/t/3280/8) · [Owner removal](https://etherscan.io/tx/0x9db1b5decdbd52b8fd010a996434b84a076076478c22df300c937a6247d86e88) · [Safe configuration](https://api.safe.global/tx-service/eth/api/v1/safes/0xCA1F000D520c21C47E6c634DD31b92b91A6338bD/)
 
 - **3 Community Members**:
   - [@mfw78](https://forum.cow.fi/u/mfw78) (Technical Lead)
@@ -18,27 +20,27 @@ CIP-82 established a five-member committee (three community members and two core
 - **1 Core Team Member**:
   - [@Master_CoW](https://forum.cow.fi/u/Master_CoW)
 
-## Committee Roles
+## Committee roles
 
 Each committee member may serve in one or more of these roles:
 
-### Technical Lead
+### Technical lead
 - Conducts technical assessments of grant applications
 - Manages the technical infrastructure
 - Provides technical guidance to stewards and grantees
 
-### Grant Steward
+### Grant steward
 - Serves as primary point of contact for assigned grantees
 - Monitors and evaluates grant milestones
 - Facilitates safe and timely execution of payments
 - Consolidates grantee updates for the community
 
-### Grant Moderator
+### Grant moderator
 - Screens applications and ensures timely reviews
 - Monitors communication channels
 - Maintains order and transparency in the process
 
-## Safe Structure
+## Safe structure
 
 As updated in January 2026, the Grants Treasury Safe has been migrated to Ethereum Mainnet to simplify accounting and treasury top-ups:
 
@@ -47,15 +49,15 @@ As updated in January 2026, the Grants Treasury Safe has been migrated to Ethere
 - The committee maintains the authority to return up to 75% of idle assets to the CoW Treasury
 - CoW DAO remains the ultimate beneficial owner (UBO) of the Committee Safe
 
-## Decision Making Process
+## Decision making process
 
 1. Grant proposals are submitted on the forum
 2. The committee assigns a steward and reviewer
 3. Community discussion and feedback takes place
-4. The proposal moves to Snapshot for formal voting
-5. With 3/4 committee approval, the grant is executed
+4. The committee votes in the Grants Snapshot space, which counts HERD voting power on Gnosis Chain and has a quorum of three. [Grants space settings](https://hub.snapshot.org/api/spaces/cowgrants.eth)
+5. After approval and review of the agreed milestone or payment request, three of the four Ethereum Grants Safe owners must sign the disbursement. [Grant process guide](https://forum.cow.fi/t/grants-committee-for-cow-grantees-process-guide-feb-2025/2830) · [Safe configuration](https://api.safe.global/tx-service/eth/api/v1/safes/0xCA1F000D520c21C47E6c634DD31b92b91A6338bD/)
 
-## Grant Lifecycle Management
+## Grant lifecycle management
 
 For each approved grant:
 - A steward oversees the grant's progress
@@ -64,7 +66,7 @@ For each approved grant:
 - Grantee Feedback Forms are completed upon project conclusion to drive operational improvements
 - Regular updates are shared via the [CoW Grants Hub](https://sovs.notion.site/CoW-Grants-Hub-2a8000c0d59080b18bc3f17b694939b7)
 
-## Communication and Resources
+## Communication and resources
 
 - **Forum**: The [Grants Program Forum Section](https://forum.cow.fi/c/cow-grants-program/10) is the primary communication channel
 - **Discord**: The [#grants channel](https://discord.com/channels/869166959739170836/1232280402522275850) in the CoW Protocol Discord serves as a secondary communication channel

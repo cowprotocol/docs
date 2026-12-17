@@ -1,8 +1,8 @@
 {
   // This file is not used in compilation. It is here just for a nice editor experience.
   "extends": "@docusaurus/tsconfig",
-  // Standalone Node examples are checked by yarn typecheck:x402, also run in CI.
-  "exclude": ["node_modules", ".docusaurus", "build", "static/code-examples/x402"],
+  // Standalone Node examples have dedicated checks (typecheck:x402, test:evm-swap, test:solana-swap and test:widget), also run in CI.
+  "exclude": ["node_modules", ".docusaurus", "build", "build-neutral", "static/code-examples/x402", "static/code-examples/evm-swap", "static/code-examples/solana-swap", "static/code-examples/widget", "static/code-examples/safe-presign", "static/code-examples/evm-cancel"],
   "compilerOptions": {
     "baseUrl": ".",
     "resolveJsonModule": true,

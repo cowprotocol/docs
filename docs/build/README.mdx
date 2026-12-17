@@ -1,0 +1,50 @@
+---
+title: Build on EVM
+description: Add swaps to your app, embed CoW Swap, or place orders from a Safe.
+build_landing: true
+hide_table_of_contents: true
+---
+
+import {Cards, Card} from '@site/src/components/prototype/Cards'
+
+<span id="integration-approaches" />
+<span id="choose-your-integration-method" />
+
+## Place your first order
+
+<span id="️-sdk-integration" />
+<span id="-api-integration" />
+
+<Cards cols={2}>
+  <Card icon="code" title="TypeScript SDK" desc="Quote, authorize, submit and track an EVM order in your own interface." doc="cow-protocol/integrate/sdk" />
+  <Card icon="api" title="Order Book API" desc="Request quotes, submit signed orders and read their status over HTTP. Your app handles signing." doc="cow-protocol/integrate/api" />
+</Cards>
+
+Look up [API access and rate limits](./get-started/api-access.mdx) or choose a runnable [example project](./get-started/examples.mdx).
+
+<span id="-widget-integration" />
+
+## Integrate with your app or wallet
+
+- **Swap interface.** [Embed the Widget](/cow-protocol/integrate/widget) and configure its tokens, appearance and wallet connection or [link to a prefilled trade](/cow-protocol/tutorials/cow-swap/custom-links) on CoW Swap.
+- **Safe multisig.** [Trade from a Safe](/build/guides/trade-from-a-safe) using the Safe’s assets, owner threshold and on-chain order approval.
+- **Custom contract.** [Trade from a smart contract](/build/guides/trade-from-a-contract) using the wallet’s ERC-1271 validation or on-chain pre-signing.
+
+For Solana, use the [SDK quickstart](/build/solana/quickstart-sdk) to create an order through a transaction, or the [raw API quickstart](/build/solana/quickstart-api) for the Order Book and RPC calls.
+
+## From first order to production
+
+[Track your order](/build/guides/track-an-order) through settlement, then [test your integration on Sepolia](/build/ship/test-and-go-live) before launch.
+
+## Building something else?
+
+| Integration | Where to start |
+| --- | --- |
+| Lending markets | [Make your lending protocol compatible with flash-loan orders](/cow-protocol/concepts/flash-loans/integrators) |
+| Collateral swaps and debt repayment | [Choose a mechanism](/build/advanced/choose-a-mechanism) or [repay debt with collateral](/cow-protocol/tutorials/cow-swap/flash-loans) |
+| DEX liquidity | [Make your liquidity available to solvers](/cow-protocol/tutorials/solvers/routes_integration) |
+| Custom actions around a swap | [Explore hooks](/cow-protocol/concepts/order-types/cow-hooks) or [build a Hook dApp](/cow-protocol/tutorials/hook-dapp) |
+| Scheduled or conditional orders | [Choose ComposableCoW](/build/advanced/choose-a-mechanism#composablecow) |
+| Custom settlement logic | [Wrap settlement in an atomic bundle](/cow-protocol/concepts/order-types/wrappers) |
+| Pay-per-quote clients | [Pay per quote with x402](/cow-protocol/integrate/x402), then submit and track the order as usual. |
+| Solvers | [Build and operate a solver](/solvers) |
