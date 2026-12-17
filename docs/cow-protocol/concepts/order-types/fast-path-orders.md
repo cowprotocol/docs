@@ -52,24 +52,53 @@ line up:
 
 1. **You opt in.** Set `enableFastPath` in the order's
    [`appData`](/cow-protocol/reference/core/intents/app-data). It is signed with
-   the order, so without it an order is never fast-pathed.
+   the order, so without it an order is never fast-pathed. For an
+   [Eth-flow](/cow-protocol/reference/contracts/periphery/eth-flow) order, only
+   the `appData` hash goes on-chain, so register the full `appData` with the
+   [Order book API](/cow-protocol/reference/apis/orderbook) before calling
+   `createOrder`. An Eth-flow order whose `appData` isn't registered is
+   rejected, and its ETH is refunded once the order expires.
 2. **The winning solver settles in time.** The solver that provided the winning
    quote settles the order within the fast-path deadline.
 
-If both hold, the order is fast-pathed. Otherwise it settles through the normal
-auction.
+If both hold, the order is fast-pathed. If the solver doesn't settle in time,
+the order settles through the normal auction.
 
 ## Which orders can use fast path
 
 Fast path only fits orders that are ready to settle the moment they are placed.
 
-- **Market (fill-or-kill) orders.** Partially fillable orders are not fast-pathed.
-- **No pre-signed or smart-contract (ERC-1271) orders.** Pre-signed and ERC-1271
-  orders aren't ready to settle right after placement, so the fast path can't
-  complete before the window closes.
-- **Place it against the fast-path quote you received, unchanged.** An order that
-  doesn't match a fast-path quote, for example one with a different limit price,
-  won't be fast-pathed and settles through the normal auction instead.
+Supported:
 
-If an order can't use fast path for any of these reasons, nothing breaks: it just
+- **Market (fill-or-kill) orders** signed with
+  [`EIP-712`](/cow-protocol/reference/core/signing-schemes#eip-712),
+  [`eth_sign`](/cow-protocol/reference/core/signing-schemes#eth_sign) or
+  [`ERC-1271`](/cow-protocol/reference/core/signing-schemes#erc-1271)
+  (smart-contract wallets).
+- **[Eth-flow](/cow-protocol/reference/contracts/periphery/eth-flow) orders**,
+  if their full `appData` is registered (see above).
+
+Not supported:
+
+- **Partially fillable orders.**
+- **[Pre-signed](/cow-protocol/reference/core/signing-schemes#presign) orders.**
+  A pre-signed order isn't ready to settle until its pre-signature is on-chain,
+  so the fast path can't complete before the window closes.
+
+The order also has to use the fast-path quote you received, with the same
+tokens, order kind and amount, and be placed before the quote's `expiration`.
+Fast-path quotes are short-lived. For an Eth-flow order, "placed" means the
+protocol has picked up the mined `createOrder` transaction, so the transaction
+has to be mined before the quote expires. An order placed after its quote
+expired settles through the normal auction instead.
+
+The order's limit price can't be tighter than the quote minus volume fees. The
+quoted amounts already include the protocol's volume fee but not a partner fee,
+so with a partner fee, signing the quote unchanged is too tight. A looser limit
+is fine, and the order still settles at the quoted price. An order whose limit
+is too tight is rejected with `FastPathLimitTooTight` when it's placed. An
+Eth-flow order can't be rejected at that point, so it settles through the
+normal auction instead.
+
+In every other case where an order can't use fast path, nothing breaks: it just
 settles the normal way, through the auction.

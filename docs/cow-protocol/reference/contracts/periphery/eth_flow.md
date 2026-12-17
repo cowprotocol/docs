@@ -170,6 +170,14 @@ Users _should_ provide a valid `quoteId` when placing an order. This is not enfo
 
 :::
 
+:::caution
+
+The contract only stores the `appData` hash. Register the full `appData` with the [Order book API](/cow-protocol/reference/apis/orderbook) before sending the `createOrder` transaction, with `PUT /api/v1/app_data/{appDataHash}` or with `PUT /api/v1/app_data`, which computes the hash for you. Requesting the quote with the same full `appData` also registers it, but only on a best-effort basis, so an explicit `PUT` is still the safe option. Uploading it to IPFS isn't enough. Orders with an all-zero `appData` hash don't need anything registered.
+
+If the Order book doesn't have the `appData` when the protocol picks up the order, the order is marked invalid and never settles. Such an order shows `invalidOrderData` as its `onchainOrderData.placementError` in `GET /api/v1/orders/{uid}`. The [automatic refund service](#automatic-refund-service) returns its ETH once the order expires, and the creator can get it back earlier with [`invalidateOrder`](#invalidateorder).
+
+:::
+
 ### `orders`
 
 The Eth-flow contract stores users' intents as a `mapping`:
