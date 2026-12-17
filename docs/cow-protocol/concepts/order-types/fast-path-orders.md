@@ -52,12 +52,8 @@ line up:
 
 1. **You opt in.** Set `enableFastPath` in the order's
    [`appData`](/cow-protocol/reference/core/intents/app-data). It is signed with
-   the order, so without it an order is never fast-pathed. For an
-   [Eth-flow](/cow-protocol/reference/contracts/periphery/eth-flow) order, only
-   the `appData` hash goes on-chain, so register the full `appData` with the
-   [Order book API](/cow-protocol/reference/apis/orderbook) before calling
-   `createOrder`. An Eth-flow order whose `appData` isn't registered is
-   rejected, and its ETH is refunded once the order expires.
+   the order, so without it an order is never fast-pathed. Eth-flow orders need
+   one more step, described in [Eth-flow orders](#eth-flow-orders).
 2. **The winning solver settles in time.** The solver that provided the winning
    quote settles the order within the fast-path deadline.
 
@@ -76,29 +72,45 @@ Supported:
   [`ERC-1271`](/cow-protocol/reference/core/signing-schemes#erc-1271)
   (smart-contract wallets).
 - **[Eth-flow](/cow-protocol/reference/contracts/periphery/eth-flow) orders**,
-  if their full `appData` is registered (see above).
+  see [Eth-flow orders](#eth-flow-orders).
 
-Not supported:
+Not supported, so these settle through the normal auction:
 
 - **Partially fillable orders.**
-- **[Pre-signed](/cow-protocol/reference/core/signing-schemes#presign) orders.**
-  A pre-signed order isn't ready to settle until its pre-signature is on-chain,
-  so the fast path can't complete before the window closes.
+- **[Pre-signed](/cow-protocol/reference/core/signing-schemes#presign)
+  orders.** These aren't supported yet.
 
-The order also has to use the fast-path quote you received, with the same
-tokens, order kind and amount, and be placed before the quote's `expiration`.
-Fast-path quotes are short-lived. For an Eth-flow order, "placed" means the
-protocol has picked up the mined `createOrder` transaction, so the transaction
-has to be mined before the quote expires. An order placed after its quote
-expired settles through the normal auction instead.
+### What a fast-path order needs
 
-The order's limit price can't be tighter than the quote minus volume fees. The
-quoted amounts already include the protocol's volume fee but not a partner fee,
-so with a partner fee, signing the quote unchanged is too tight. A looser limit
-is fine, and the order still settles at the quoted price. An order whose limit
-is too tight is rejected with `FastPathLimitTooTight` when it's placed. An
-Eth-flow order can't be rejected at that point, so it settles through the
-normal auction instead.
+The order has to use the fast-path quote you received, with the same tokens,
+order kind and amount. It also has to be placed before the quote's
+`expiration`, and fast-path quotes are short-lived. An order placed after its
+quote expired settles through the normal auction.
 
-In every other case where an order can't use fast path, nothing breaks: it just
-settles the normal way, through the auction.
+The order's limit price can't be tighter than the quote minus volume fees. A
+looser limit is fine, and the order still settles at the quoted price. An order
+whose limit is too tight is rejected with `FastPathLimitTooTight` when it's
+placed.
+
+### Partner fees
+
+The quoted amounts already include the protocol's volume fee but not a
+[partner fee](/governance/fees/partner-fee). So with a partner fee, signing the
+quote unchanged makes the limit too tight. To leave room for it, lower the buy
+amount of a sell order, or raise the sell amount of a buy order, by at least the
+partner fee.
+
+### Eth-flow orders
+
+An [Eth-flow](/cow-protocol/reference/contracts/periphery/eth-flow) order only
+puts its `appData` hash on-chain. Register the full `appData` with the
+[Order book API](/cow-protocol/reference/apis/orderbook) before calling
+`createOrder`. An Eth-flow order whose `appData` isn't registered is rejected,
+and its ETH is refunded once the order expires.
+
+The protocol only picks up an Eth-flow order once its `createOrder` transaction
+is mined. That's when the order counts as placed, so the transaction has to be
+mined before the fast-path quote expires.
+
+An Eth-flow order can't be rejected when it's placed. If its limit is too tight,
+it settles through the normal auction instead.
