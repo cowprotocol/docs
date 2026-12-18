@@ -1,0 +1,68 @@
+---
+title: Bridging
+description: Look up provider selection, quote methods, timeout behavior and order tracking in Bridging SDK 4.5.3.
+---
+
+<span id="this-page-will-cover" />
+
+This reference is for `@cowprotocol/sdk-bridging@4.5.3`. For an end-to-end Arbitrum One to Base example, see [Build a cross-chain swap](/build/advanced/cross-chain-swaps).
+
+Sources: [Pinned SDK source](https://github.com/cowprotocol/cow-sdk/tree/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging)
+
+## Configure and select providers {#configure-and-select-providers}
+
+Construct `new BridgingSdk({ providers, tradingSdk }, adapter)` with at least one provider instance, the source-chain Trading SDK and its wallet adapter. If you supply a custom Order Book client, pass it to the Trading SDK's options. Use each provider's exact `info.dappId` to identify it.
+
+- **Configured.** The constructor's `providers` array supplies the instances and their order.
+- **Enabled.** By default `getAvailableProviders()` returns every configured provider. `setAvailableProviders(ids)` filters that list in constructor order. Unknown IDs match nothing. Pass `[]` to restore all configured providers. If your application disables every provider, skip the quote call or pass an empty per-request selection to a comparison method.
+- **Selected for a comparison.** In `MultiQuoteRequest`, omit `providerDappIds` to query all enabled providers. An explicit list selects those IDs from the enabled set. An unknown or disabled ID rejects the request. `providerDappIds: []` selects none.
+
+`getProviderByDappId(id)` looks up an enabled provider. For route discovery, `getTargetNetworks()` and `getBuyTokens({ buyChainId, sellChainId?, sellTokenAddress? })` combine enabled-provider results. The sell-side filters pass through to the providers. Confirm the route with an actual quote. The SDK caches intermediate-token results for five minutes and buy-token results for one hour by default. [Constructor, selection and discovery](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/BridgingSdk/BridgingSdk.ts#L29-L190) · [Provider lookup and filter forwarding](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/BridgingSdk/BridgingSdk.ts#L305-L334) · [Per-request selection](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/BridgingSdk/utils.ts#L131-L149)
+
+## Choose a quote method {#choose-a-quote-method}
+
+Cross-chain requests use `kind: OrderKind.SELL`, chain IDs, token addresses and decimals, and the source amount in base units as a `bigint`. Across reads the destination address from `receiver`. For a hook-based route such as Across, supply an independent `advancedSettings.quoteSigner` for preview signatures. [Quote input](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/types.ts#L39-L70) · [Hook quote signing](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/BridgingSdk/getQuoteWithBridge.ts#L371-L392)
+
+| Method | Return and selection |
+| --- | --- |
+| `getQuote(quoteBridgeRequest, advancedSettings?)` | `Promise<CrossChainQuoteAndPost>`. A cross-chain request uses the first enabled provider. Its failure rejects the call. A same-chain request delegates to Trading SDK and returns a `QuoteAndPost`, even with no enabled bridge providers. Use `assertIsBridgeQuoteAndPost(result)` before accessing the cross-chain result's `swap` and `bridge`. |
+| `getMultiQuotes(request)` | `Promise<MultiQuoteResult[]>`. Queries selected providers concurrently and returns each row with `providerDappId`, `quote`, and optional `error`. Successful quotes come first in descending order by destination minimum. Error rows have `quote: null`. An empty selection returns `[]`. |
+| `getBestQuote(request)` | `Promise<MultiQuoteResult \| null>`. Returns the successful quote with the highest destination minimum, or the highest-priority error row if only errors have returned. Returns `null` when neither has returned, including an empty selection. |
+
+Both comparison methods take `MultiQuoteRequest` with `quoteBridgeRequest`, optional `providerDappIds`, optional `advancedSettings`, and optional `options`. Same-chain inputs reject. The comparison uses `quote.bridge.amountsAndCosts.afterSlippage.buyAmount`, in destination base units. An equal amount leaves the current best in place. Review the route, fees, and delivery estimate separately. [Single-quote strategy](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/BridgingSdk/strategies/SingleQuoteStrategy.ts#L19-L57) · [Request and result types](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/types.ts#L484-L532) · [Quote comparison](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/BridgingSdk/utils.ts#L90-L109) · [Error priority](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/BridgingSdk/utils.ts#L151-L178)
+
+## Handle updates and timeouts {#handle-updates-and-timeouts}
+
+Both comparison methods default to **40,000 ms total** and **20,000 ms per provider**. The total budget covers discovery and quoting. The per-provider quote timer starts after destination-network discovery. A provider that lacks the destination network skips the quote.
+
+- With `getMultiQuotes`, `options.onQuoteResult(row)` runs as quotes and errors arrive. At return, missing rows are filled with `quote: null` and a timeout error. In this release that includes providers skipped during discovery. These synthesized rows come from the returned array.
+- With `getBestQuote`, `onQuoteResult` runs on the first success and strictly better successes. Read the awaited return to handle a final error row or `null`.
+
+The total timeout ends the wait. Pending provider calls can still finish and trigger callbacks, and the multi-quote array can still change. Copy the returned rows and ignore callbacks from requests your UI has finished or superseded. The SDK logs synchronous callback errors and continues collecting quotes. [Multi-quote strategy](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/BridgingSdk/strategies/MultiQuoteStrategy.ts#L17-L119) · [Best-quote strategy](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/BridgingSdk/strategies/BestQuoteStrategy.ts#L17-L104) · [Per-provider discovery and timeout](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/BridgingSdk/strategies/utils.ts#L10-L48)
+
+```js
+let collecting = true
+try {
+  const rows = [...await sdk.getMultiQuotes({
+    quoteBridgeRequest,
+    providerDappIds: selectedIds,
+    advancedSettings: { quoteSigner },
+    options: {
+      onQuoteResult(row) {
+        if (collecting) showProgress(row)
+      },
+    },
+  })]
+  showFinalRows(rows)
+} finally {
+  collecting = false
+}
+```
+
+## Use the selected quote or track an order {#use-the-selected-quote-or-track-an-order}
+
+Take a successful row's `quote` into review. Inspect `swap`, `bridge`, and the destination recipient and minimum for that route. After approval call that quote's `postSwapOrderFromQuote(advancedSettings?, signingStepManager?)`, which returns `OrderPostingResult` with the source `orderId`. A hook route can refresh the bridge quote during posting. Preserve the reviewed minimum and journal the UID from the actual signed order before POST. The Across guide's guarded flow obtains its own fresh single-provider quote after selection. Review that quote before using its posting helper. [Post and recover a source order](/build/advanced/cross-chain-swaps#sign-and-post) · [Quote callback type](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/types.ts#L356-L378)
+
+`getOrder({ chainId: sourceChainId, orderId, env })` returns `Promise<CrossChainOrder | null>`. Supply the saved environment. Keep the order's provider enabled in the tracking client. The SDK identifies it from `fullAppData` and can throw when provider or deposit details cannot be resolved. Use `getProviderFromAppData(fullAppData)` when you only need the enabled provider. A `null` order result means no trades are indexed yet. When available, save `tradeTxHash`, `bridgingParams.bridgingId` and its origin chain, and check the source deposit and destination receipt. [Order lookup implementation](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/bridging/src/BridgingSdk/getCrossChainOrder.ts#L20-L85) · [Verify fill, deposit and delivery](/build/advanced/cross-chain-swaps#track-both-legs)
+
+Use the [Across implementation](/build/advanced/cross-chain-swaps#run-the-example) to see how the published quote methods fit together. When testing your integration, simulate successful and failed quotes, disabled and skipped providers, and a timeout before any provider responds.

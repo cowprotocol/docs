@@ -1,8 +1,8 @@
 ---
 sidebar_position: 2
+description: "See how a solver engine selects orders from an auction and proposes routes for settlement."
+title: "Solver engine"
 ---
-
-# Solver Engine
 
 The Solver Engine implements the [matching system](https://en.wikipedia.org/wiki/Order_matching_system) of the CoW Protocol batch auction.
 As part of the auction lifecycle, it receives a request from the [driver](driver) containing a potentially pre-processed auction instance and returns information about which order to execute together with instructions on how to achieve the desired execution using on-chain liquidity "interactions". 
@@ -15,26 +15,30 @@ Solver teams aiming to use the open-source driver implementation need to impleme
 
 ## Overview
 
-An open source [Rust](https://www.rust-lang.org/) implementation of a solver engine can be found in the [solvers crate](https://github.com/cowprotocol/services/tree/main/crates/solvers).
-This engine can be run in a few different "modes" to demonstrate and test the whole system end to end (cf. `solvers::infra::cli::Command`):
-
-- **Baseline**: Solve individual orders exclusively via on-chain liquidity provided in the driver-augmented auction.
-- **Legacy**: Forward auction to another solver engine implementing the deprecated, legacy HTTP interface
-
-Each mode comes with its own set of configuration parameters (cf. [examples](https://github.com/cowprotocol/services/tree/main/crates/solvers/config))
+The reference engine at `5d1c273` offers three CLI modes. `baseline` solves individual orders using supplied on-chain liquidity. `okx` and `bitget` use the corresponding aggregator API. [Pinned CLI](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/solvers/src/infra/cli.rs#L37-L56) · [Example configurations](https://github.com/cowprotocol/services/tree/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/solvers/config)
 
 ## Architecture
 
-Solver Engines implement the [API](../../../reference/apis/solver) expected by the driver component.
+The driver appends `solve` to the engine’s configured base URL. These are the two HTTP exchanges for a regular EVM auction. [Engine API](/cow-protocol/reference/apis/solver) · [Driver API](/cow-protocol/reference/apis/driver)
 
 ```mermaid
 sequenceDiagram
-    Driver->>Solver Engine: POST /<br/>{ id, tokens, orders, liquidity?, effectiveGasPrice, deadline }
-    activate Solver Engine
-    Solver Engine ->>Solver Engine: compute matching
-    Solver Engine-->>Driver: { solutions: [ { id, prices, trades, interactions, score } ] }
-    deactivate Solver Engine
+    participant Autopilot
+    participant Driver
+    participant Engine
+    Autopilot->>Driver: POST /solve to the named driver
+    Driver->>Engine: POST /solve with orders, tokens, liquidity and deadline
+    Engine-->>Driver: Candidate trades, prices and interactions
+    Driver->>Driver: Encode, simulate and score candidates
+    Driver-->>Autopilot: Scored candidates and per-order amounts
 ```
+
+| Response | Fields carried by each candidate in `solutions` |
+| --- | --- |
+| Engine → driver | `id`, `prices`, `trades`, `interactions`. The engine can include a gas estimate. |
+| Driver → Autopilot | `solutionId`, `submissionAddress`, `score` and `orders` keyed by UID, with limit and executed amounts. The reference driver also serializes the compatibility field `clearingPrices`. |
+
+An engine with no feasible trade returns `{"solutions":[]}`. For a nonempty response with its matching request, see the [worked auction](/cow-protocol/reference/core/auctions/schema#worked-auction). [Request construction](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/infra/solver/mod.rs#L422) · [Engine response type](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/solvers-dto/src/solution.rs#L76-L97) · [Driver response type](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/infra/api/routes/solve/dto/solve_response.rs#L69-L104)
 
 The information received by the driver should be sufficient to produce valid responses, meaning that the solver engine could be implemented as a pure function.
 However, in practice, solver engines often benefit from additional state management, such as indexing liquidity sources and simulating execution routes for more accurate cost estimates, to remain competitive.
@@ -49,56 +53,13 @@ While third-party aggregator algorithms are proprietary (the engine simply calls
 For each order in the problem set, this solver implements a greedy single-path output maximization algorithm in a weighted graph where vertices correspond to tokens and edges correspond to AMMs providing liquidity between tokens with their output equal to the exchange rate as defined by AMM function given the input amount.
 Outputs are adjusted to consider the execution cost of updating the AMM when used, using fixed gas amount estimates but taking into account the gas price provided in the auction input.
 The graph originates over a set of "base tokens" plus the buy and sell token of the order.
-It aims to find the single path from buy to sell token that maximizes the output for sell orders and minimizes the input for buy orders.
-It handles partially fillable attempting to first fill the entire order.
-If the resulting output doesn't satisfy the limit price, it re-attempts filling the order to 50% and keeps halving its amount until a match is found.
-It does not produce Coincidences of Wants.
+The order trades from sell token to buy token. The baseline seeks the largest output for a sell order or the smallest input for a buy order. For a partially fillable order it can retry with successively smaller amounts, bounded by its configured maximum attempts. It solves individual orders without matching them into Coincidences of Wants. [Baseline implementation](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/solvers/src/domain/solver/baseline.rs)
 
-## Flash Loans
+## Flash loans
 
-The solver can receive an optional object with each order that provides hints for using flash loans. These hints act as guidance, but the solver is free to return a different list of flash loan objects in their solution. The solver has three options:
+When the driver supplies an order’s `flashloanHint`, include the costs of its lender, borrower adapter, hooks and repayment in the proposed execution. The engine may omit the solution’s `flashloans` field to reuse the available hints for the orders it fills. If it supplies the field, the driver uses that map, keyed by order UID. An empty map explicitly selects no loans. [Driver response handling](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/infra/solver/dto/solution.rs#L234-L252)
 
-- Provide no hint: In this case, the driver will assume the flash loan hint attached to the order gets settled in the solution.
-- Use the provided hint: The solver can directly copy the flash loan hint included with the order.
-- Define a custom hint: The solver can specify a different flash loan hint, allowing for better optimization of flash loan usage.
-
-A key requirement for flash loans is that all steps must take place within the same caller context. By maintaining this context, flash loans remain risk-free, as the transaction can be reverted if the tokens cannot be returned at the end. However, CoW Protocol cannot hold on to this context directly. To ensure that all steps execute within the same caller context, the GPv2 Settlement contract's [settle](../../../reference/contracts/core/settlement.md#settle) function is called from within the [IFlashLoanRouter](../../../reference/contracts/periphery/flash-loans.md#iflashloanrouter-contract) contract callback. Rather than directly calling the GPv2 Settlement contract, the solver first interacts with the `IFlashLoanRouter` contract.
-
-The solver must consider the gas cost implications of using a flash loan, as the associated overhead is non-negligible.
-
-The settlement contract will receive the swap order funds, but it is the solver’s responsibility to ensure the flash loan is fully repaid within the same transaction. Additionally, the solver needs to account for when the funds will become available, factoring in any user-defined pre-hooks.
-
-The reference driver facilitates this process by pulling funds from the `IFlashLoanRouter` contract and transferring them to the user, so they can be used for the order swap. Since the settlement contract is the recipient of the swap, the driver must then move the funds back to the `IFlashLoanRouter` contract, ensuring that the flash loan lender can retrieve the required repayment from it. If a solver chooses to implement a custom driver, they are responsible for managing this behavior as they deem appropriate.
-
-We support the following flash-loan lenders:
-
-- Any lender that is compatible with [ERC-3156](https://eips.ethereum.org/EIPS/eip-3156) interface (for example [Maker](https://docs.makerdao.com/smart-contract-modules/flash-mint-module)).
-- [Aave](https://aave.com/docs/developers/flash-loans#overview).
-
-```mermaid
-sequenceDiagram
-    activate Solver
-    Solver->>+IFlashLoanRouter: flashloanAndSettle
-    IFlashLoanRouter->>+FlashloanProvider: flash loan
-    FlashloanProvider-->>IFlashLoanRouter: loan token
-    FlashloanProvider->>+IFlashLoanRouter: flash loan
-    participant Settlement
-    actor User
-    IFlashLoanRouter-->>User: loan token
-    IFlashLoanRouter->>+Settlement: settle
-    Settlement->>+User: preInteraction
-    User->>Personal: repay debt
-    Personal-->>User: collateral token
-    User-->>-Settlement: collateral token
-    Settlement->>+User: order execution
-    User-->>-Settlement: return loaned token
-    Settlement-->>-IFlashLoanRouter: return loaned token
-    deactivate IFlashLoanRouter
-    IFlashLoanRouter-->>FlashloanProvider: return loaned token
-    deactivate FlashloanProvider
-    deactivate IFlashLoanRouter
-    deactivate Solver
-```
+The router calls settlement while the loans are outstanding. If the lender’s repayment check fails, the entire transaction reverts. A mined revert still costs the submitting account gas. Simulate the full transaction with the selected lender and adapter. [Flash-loan solver guide](/cow-protocol/tutorials/solvers/flashloans_support) · [Router interface](/cow-protocol/reference/contracts/periphery/flashloans#iflashloanrouter-contract)
 
 ## Dependencies
 

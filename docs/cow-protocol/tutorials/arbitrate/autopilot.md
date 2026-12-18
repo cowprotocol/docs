@@ -1,5 +1,6 @@
 ---
 sidebar_position: 2
+description: "See how the autopilot cuts auctions, runs the solver competition and stores auction data."
 ---
 
 # Autopilot
@@ -10,19 +11,18 @@ The autopilot is the engine that drives forward CoW Protocol.
 
 ## Architecture
 
-Running at a regular interval, it keeps an up-to-date view on the state of the protocol, synthesizes this data into an _auction_, broadcasts this auction to each of the solvers, and finally chooses which solution will be executed.
+Running at a regular interval, it keeps an up-to-date view on the state of the protocol, synthesizes this data into an _auction_, broadcasts this auction to each of the solvers, and finally selects which solutions may proceed to settlement.
 
-Users don't interact with the autopilot directly: its only intended interface is with the solvers.
-There is a single autopilot running for each chain[^barn].
+Traders submit orders to the Order Book. A production Autopilot builds auctions for its configured network and communicates with registered drivers. A shadow instance can replay auction flow without submitting settlements. [Shadow setup](/cow-protocol/tutorials/solvers/local_test)
 
 Its role can be broadly summarized into these main purposes.
 
 1. [Cutting auctions](#cutting-auctions)
    - Data availability consensus around which orders are valid for a given batch
-   - The initial exchange rates for each traded tokens which are used to normalize surplus across different orders
+   - The initial exchange rates for each traded token which are used to normalize surplus across different orders
 2. [Solver competition](#solver-competition)
    - Data availability consensus around the available solution candidates and their score
-   - Notifying the winning solver to submit their solution
+   - Asking each winning driver to settle its selected solution
 3. [Auction data storage](#auction-data-storage)
 
 ```mermaid
@@ -62,22 +62,20 @@ sequenceDiagram
     deactivate solver 1
     solver 2->>autopilot: Proposed batch
 
-    Note over autopilot: Pick winner
+    Note over autopilot: Select compatible winners (one shown)
     autopilot->>+solver 2: /settle
     solver 2->>+blockchain: Execute transaction
     blockchain->>-solver 2: Transaction receipt
-    solver 2->>-autopilot: Transaction hash
+    solver 2->>-autopilot: Settlement request completed
 
     autopilot->>database: Store auction data
 ```
-
-[^barn]: There is technically also a second autopilot running on each network for testing purposes (in the _barn_ environment), but this isn't necessary for running the protocol.
 
 ## Methodology
 
 ### Cutting auctions
 
-The autopilot builds an auction that includes all tradable orders.
+Autopilot builds an auction from orders that pass its eligibility filters.
 To handle this, it needs to maintain a complete overview of the protocol.
 
 Much of the order data it needs is collected through the database, which is shared with the orderbook.
@@ -98,29 +96,15 @@ Orders whose price can't be fetched are discarded and won't be included in an au
 
 Native token price fetching is handled by an integrated price estimator in the autopilot.
 The price is fetched from multiple sources and may change based on the current configurations.
-Prices are both queried from a list of selected existing solvers as well as retrieved internally by the autopilot (for example, by querying some external parties like Paraswap and 1inch, but also by reading on-chain pool data as Uniswap).
+The configured native-price estimators supply these reference rates.
 
-Orders that can't be settled are filtered out. This is the case if, for example:
-* an order is expired
-* for fill-or-kill orders the user's balance isn't enough to settle the order
-* the approval to the vault relayer is missing
-* the involved tokens aren't supported by the protocol
-
-The autopilot also checks that [`ERC-1271`](/cow-protocol/reference/core/signing-schemes#erc-1271) signatures are currently valid.
-
-More in general, the autopilot aims to remove from the auction all orders that have no chance to be settled.
-Still, this doesn't mean that all orders that appear in the auction can be settled: orders whose ability to be settled is ambiguous or unclear are remitted to the solvers' own judgment.
+Autopilot filters orders with unsupported tokens or pending pre-signatures. Its balance filter is configurable. When enabled, it makes exceptions for orders whose balances can change during settlement, including ERC-1271 orders and orders with wrappers. The pinned implementation defers ERC-1271 signature validation to the driver and settlement. Inclusion in the auction leaves execution dependent on the full transaction and current chain state. [Order filters](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/autopilot/src/solvable_orders.rs#L434-L465) · [Signature and balance checks](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/autopilot/src/solvable_orders.rs#L550-L600)
 
 ### Solver competition
 
-Once an auction is ready, the autopilot sends a `/solve` request to each solver.
-Solvers have a short amount of time (seconds) to come up with a [solution](/cow-protocol/reference/core/auctions/the-problem#solution) and return its _score_ to the autopilot, which represents the quality of a solution.
-The scoring process is described in detail in the [description of CoW Protocol's optimization problem](/cow-protocol/reference/core/auctions/the-problem).
-The autopilot selects the winner according to the highest score once the allotted time expires or all solvers have returned their batch proposal.
+Autopilot sends the auction to each driver’s `POST /solve`. Each returned candidate includes its solution ID, submission address, score and order executions. Autopilot uses order limits, execution amounts and auction reference prices to score the directed token pairs. It filters unfair batches, ranks surviving candidates by score and greedily selects candidates whose scored directions do not overlap earlier winners, up to the configured winner limit. [Fairness and winner selection](/cow-protocol/concepts/introduction/fair-combinatorial-auction#fairness-and-winner-selection) · [Scoring implementation](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/winner-selection/src/arbitrator.rs#L64-L108)
 
-Up to this point, the autopilot only knows the score.
-The autopilot then tells the winning driver to execute the settlement (`/settle`).
-The solver is responsible for executing the transaction on-chain (through the [driver](./solver/driver) if using the reference implementation).
+For each winning candidate, Autopilot calls the driver’s `POST /settle` with `auctionId`, `solutionId` and `submissionDeadlineLatestBlock`. The block number is the last block in which the transaction can be included. The driver handles on-chain submission. [Settlement request](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/openapi.yml#L622-L641)
 
 ### Auction data storage
 
@@ -141,10 +125,9 @@ In practice this means that some information (e.g., competition data by transact
 
 ### What the autopilot doesn't do
 
-The autopilot doesn't verify that a solver's transaction is valid, nor that it matches the score provided by the solver.
-For this purpose, it's only responsible for documenting the proposed solution and the effects of a settlement to the on-chain state.
-Misbehavior is detected and accounted for when computing the solver payouts based on the data collected by the autopilot.
+The reference driver simulates candidates before bidding. Autopilot ranks proposals using their order executions and records the competition and settlement outcome. Comparing the executed settlement with the bid belongs to monitoring and accounting.
 The solver payouts are handled outside of the autopilot code.
 
-In the same way, the autopilot doesn't verify that the [rules of the game](/cow-protocol/reference/core/auctions/competition-rules) have been upheld.
-This is handled in the solver payout stage as well; in exceptional circumstances the DAO can decide to slash the amount the solver staked for vouching.
+Governance can penalize violations of the [competition rules](/cow-protocol/reference/core/auctions/competition-rules), including through the solver’s bonding pool.[^barn]
+
+[^barn]: When testing a solver on Barn, confirm the staging competition’s rules and settlement configuration with the operator. [Staging onboarding](/cow-protocol/tutorials/solvers/onboard#5-joining-the-staging-barn-competition)

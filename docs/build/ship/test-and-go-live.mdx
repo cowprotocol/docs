@@ -1,0 +1,82 @@
+---
+title: Test and go live
+description: Validate an EVM SDK, HTTP API or Widget integration before launching.
+---
+
+For standalone orders, start with the [SDK quickstart](/cow-protocol/integrate/sdk) or [HTTP API quickstart](/cow-protocol/integrate/api), then verify [tracking and settlement](/build/guides/track-an-order). Keep test keys separate from production wallets.
+
+For an embed, start with [Embed the widget](/cow-protocol/integrate/widget) and follow the Widget checks below. They require no private key or RPC setup from the order-script quickstarts.
+
+## Widget browser checks
+
+Open your host’s Widget at desktop and phone widths. First, render it without connecting a wallet. Then test provider selection, account changes and unmounting with synthetic providers and a mock frame in your browser tests. Exercise the hosted iframe separately to check rendering and request delivery.
+
+Before launch, verify your actual allowed frame origin/CSP, network access, sizing, accessible labels, product/chain availability, parameter updates, wallet-provider replacement and cleanup. Review the pinned transport's [duplicate-RPC/residual-listener limitation](/build/widget/events-and-wallet-provider#verified-release-limitation); the example remounts for provider changes rather than using raw in-place replacement. Keep Partner fees explicit and follow the [canonical policy](/governance/fees/partner-fee) if enabling one.
+
+A rendered widget is not evidence of quote availability or settlement. Any funded approval/signing/trade acceptance test needs the wallet owner's separate explicit consent and recorded results.
+
+
+## Choose chain and environment separately
+
+The following chain/environment checks apply to EVM order integrations, not to the Widget rendering checks above.
+
+| Setting | Quickstart choice | Meaning |
+| --- | --- | --- |
+| RPC and chain ID | Sepolia, `11155111` | Determines the blockchain and tokens. Configure and check it explicitly. |
+| SDK/API `env` | `staging` | Chooses the barn order book and environment-specific deployments. |
+| API base | `https://barn.api.cow.fi/sepolia` | Select the matching SDK/API environment. Requests use `/api/v1/...` endpoints under this base. |
+
+`prod` and `staging` are not network names. Staging on Ethereum mainnet still uses real assets and gas. Sepolia is a testnet in either API environment. Changing only the API URL does not change your RPC chain, signing domain, token addresses or approvals. Use the selected example’s coherent chain/environment configuration; avoid independently overriding contracts.
+
+Sepolia/staging is a starting configuration, not a guarantee of continuous service availability or solver liquidity. Faucet access, test token balances and test pair liquidity need a live check. A successful Sepolia test does not establish production liquidity or token compatibility.
+
+## Run the checks
+
+### TypeScript SDK
+
+With a mock quote and signer, assert the order your app will sign, including its debit, protected amount, receiver and expiry. Simulate a lost POST response and check that recovery looks up the saved UID.
+
+Follow the [official SDK examples](https://github.com/cowprotocol/cow-sdk/tree/main/examples) and [Trading SDK README](https://github.com/cowprotocol/cow-sdk/blob/main/packages/trading/README.md) for setup. Test **your integration**: wallet connection and account/chain changes, quote review, confirmed allowance, signing consent, submission and recovery. Exercise the acceptance cases below in your own app.
+
+### HTTP API {#python-raw-api}
+
+Test the HTTP payload and the signed digest independently. Return an approval failure, a lost POST response and an indexing delay from mock services, then verify the app’s recovery by the saved UID.
+
+Use the [API quickstart](/cow-protocol/integrate/api#quick-start-example-evm) and [official Swagger](https://api.cow.fi/docs/) for payloads and errors. Exercise the acceptance cases below in your own integration.
+
+For cached dependencies, see [Run from cached dependencies](/build/get-started/examples#run-from-cached-dependencies).
+
+Offline checks do **not** validate a live approval, order acceptance, solver fill or settlement. Use a dedicated test wallet and explicit owner consent for live acceptance testing.
+
+Record the configuration, UID, terminal status, executed amounts, settlement hashes and confirmation policy. A terminal `expired` result verifies expiry handling, not a settled-trade happy path.
+
+| Case to exercise | Expected behavior |
+| --- | --- |
+| Read-only quote | No signature, approval or order submission; no key required. |
+| Wrong RPC chain or token decimals | Stop before an approval or signature. |
+| Missing signer or declined authorization | Stop without submitting an order. |
+| Insufficient sell balance or allowance | Show the amount needed. Read-only quotes are available before approval. Recheck the balance and allowance before signing. |
+| Insufficient native currency for an approval transaction | Show the gas requirement when approval is needed. With sufficient allowance, an ordinary off-chain EOA order signature and submission require no ETH from the trader. |
+| Existing nonzero allowance on a reset-required token | Reset to zero explicitly, confirm, then approve; do not loop failed approvals. |
+| Stale quote, rejected signature or unavailable liquidity | Re-quote and obtain fresh consent; never silently widen slippage. |
+| Lost submission response or app restart | Reconcile existing orders; resume the saved UID without creating duplicates. |
+| Partial fill then expiry/cancellation | Show both executed and unfilled amounts; inspect every settlement. |
+| API 404/429/5xx, RPC failure or polling timeout | Bounded retries and resumable unknown state; no false “failed trade”. |
+| Cancellation racing a fill | Reconcile trades and invalidation; no promise of undoing a fill. |
+
+## Prepare production configuration
+
+Build a separate reviewed configuration for your target supported chain. Review your app’s configuration explicitly; switching service URLs alone is insufficient.
+
+1. Pin and test the SDK, adapter and wallet library, or your HTTP/signing libraries, together. Keep the dependency lock or pinned requirements and rerun the same checks on upgrades.
+2. Verify production API environment, chain ID, RPC chain, token contracts/decimals, settlement signing domain and Vault Relayer spender from the version’s configuration and deployed contracts.
+3. Check balances and gas, approval receipts and allowance; choose an explicit allowance policy. Test the actual tokens, including transfer behavior and any zero-reset requirement.
+4. Show the owner, receiver, amounts, fee treatment, slippage and expiry before requesting a signature. Identify your app with a stable `appCode`; review any configured partner fee and recipient. Fees and liquidity vary by network and pair.
+5. Persist UIDs and submission state before navigating away. Use bounded retries, duplicate prevention, monitoring and a per-chain finality policy. Keep raw secrets and credential-bearing RPC URLs out of logs.
+6. Verify one small production trade with the wallet owner’s explicit consent, then reconcile received assets and settlement receipts. Monitor quote/submission failures, aging open orders and tracking outages before increasing volume.
+
+Launch only after someone has recorded a real happy-path settlement for the target configuration and the failure paths above. Offline CI remains useful evidence, but it is not that live acceptance record.
+
+If a check fails, use [Troubleshooting and support](/build/ship/troubleshooting) to narrow down the cause and gather evidence.
+
+Configuration evidence: the published [order-book 4.6.1](https://www.npmjs.com/package/@cowprotocol/sdk-order-book/v/4.6.1) endpoint map and [trading 2.8.1](https://www.npmjs.com/package/@cowprotocol/sdk-trading/v/2.8.1) environment-aware approval implementation, which define the environment-aware API and approval behavior.

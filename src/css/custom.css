@@ -30,10 +30,6 @@
   --ifm-color-secondary-dark: var(--ifm-color-primary-dark);
 }
 
-html[data-theme='light'] .navbar {
-  background: #65d9ff fixed;
-}
-
 /* For readability concerns, you should choose a lighter palette in dark mode. */
 html[data-theme='dark']:root {
   --ifm-color-primary: #CAE9FF;
@@ -53,20 +49,6 @@ html[data-theme='dark']:root {
   --ifm-background-surface-color: #081d39;
   --ifm-color-content: var(--ifm-color-primary);
   --docsearch-highlight-color: var(--ifm-color-primary-lighter);
-  
-}
-
-.hero--primary {
-  --ifm-hero-background-color: var(--ifm-background-surface-color);
-  --ifm-hero-text-color: var(--ifm-color-white);
-}
-
-.button.button--secondary {
-  color: var(--ifm-color-primary-lightest);
-}
-
-html[data-theme='dark'] .button.button--secondary {
-  color: var(--ifm-color-primary-dark);
 }
 
 html .swagger-ui,
@@ -97,52 +79,246 @@ html .swagger-ui .info .title small pre {
   background: none;
 }
 
+html .swagger-ui .info a,
+html[data-theme='dark'].dark-mode .swagger-ui .info a {
+  color: var(--cow-link);
+  text-decoration: underline;
+}
+
+html .swagger-ui .info .title small.version-stamp {
+  background-color: #1d632e;
+  color: #ffffff;
+}
+
+html[data-theme='light'] .swagger-ui :is(.info .title small:not(.version-stamp), .download-contents) {
+  background: #504444;
+  color: #ffffff;
+}
+
+html .swagger-ui .opblock.opblock-get .opblock-summary-method,
+html .swagger-ui .opblock.opblock-post .opblock-summary-method,
+html .swagger-ui .opblock.opblock-put .opblock-summary-method,
+html .swagger-ui .opblock.opblock-delete .opblock-summary-method,
+html .swagger-ui .opblock.opblock-patch .opblock-summary-method {
+  color: #080a0b;
+  text-shadow: none;
+}
+
+html .swagger-ui .opblock .btn.execute {
+  background-color: var(--cow-accent);
+  border-color: var(--cow-accent);
+  color: var(--cow-on-accent);
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui .opblock .btn.execute {
+  background-color: var(--cow-accent);
+  border-color: var(--cow-accent);
+  color: var(--cow-on-accent);
+}
+
+html[data-theme='light'] .swagger-ui .btn.cancel {
+  border-color: #b81100;
+  color: #b81100;
+}
+
+html[data-theme='light'] .swagger-ui .parameter__name.required::after,
+html[data-theme='light'] .swagger-ui :is(.parameter__name.required span, table.model tr.property-row .star) {
+  color: #b81100;
+}
+
+html[data-theme='light'] .swagger-ui :is(.parameter__in, .parameter__extension, .model .property.primitive, .prop-format) {
+  color: var(--cow-text-muted);
+}
+
+html .swagger-ui .prop-type,
+html[data-theme='dark'].dark-mode .swagger-ui .prop-type {
+  color: var(--cow-text-muted);
+}
+
+html .swagger-ui :is(.parameters-col_description, .renderedMarkdown, .markdown) code,
+html[data-theme='dark'].dark-mode .swagger-ui :is(.parameters-col_description, .renderedMarkdown, .markdown) code {
+  background: var(--ifm-code-background);
+  border: 1px solid var(--cow-border);
+  color: var(--cow-heading);
+}
+
 html .swagger-ui .scheme-container,
 html .swagger-ui section.models .model-container {
   background: var(--ifm-background-surface-color);
   border-radius: 12px;
 }
 
-html .swagger-ui .model-toggle:after {
-  background: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9IiMwNTJCNjUiIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTEwIDYgOC41OSA3LjQxIDEzLjE3IDEybC00LjU4IDQuNTlMMTAgMThsNi02eiIvPjwvc3ZnPg==") 50% no-repeat;
+html .swagger-ui .model-toggle::after {
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
-html[data-theme='dark'] .swagger-ui .model-toggle:after {
-  background: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9IiNjYWU5ZmYiIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTEwIDYgOC41OSA3LjQxIDEzLjE3IDEybC00LjU4IDQuNTlMMTAgMThsNi02eiIvPjwvc3ZnPg==") 50% no-repeat;
+@media (forced-colors: active) {
+  html .swagger-ui .model-toggle::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
 
-.footer--dark {
-  --ifm-footer-background-color: var(--ifm-background-surface-color);
-  --ifm-footer-color: var(--ifm-color-white);
-  --ifm-footer-link-hover-color: #fff;
+html .swagger-ui select {
+  -webkit-appearance: auto;
+  -moz-appearance: auto;
+  appearance: auto;
+  background-color: var(--cow-surface, var(--ifm-background-surface-color));
+  background-image: none;
+  border: 1px solid var(--cow-text-muted);
+  border-radius: 8px;
+  box-shadow: none;
+  color: var(--cow-text);
+  padding: 6px 10px;
 }
 
-html[data-theme='light'] .footer--dark {
-  --ifm-footer-link-hover-color: #052B65;
+/* Override Swagger inline/dark backgrounds and .markdown code border/color so code examples pass AA in both modes. */
+html .markdown .swagger-ui pre.microlight,
+html .markdown .swagger-ui .opblock pre.microlight {
+  background: var(--cow-heading) !important;
+  border: 1px solid var(--cow-border);
+  border-radius: 10px;
+  color: #f4eceb;
 }
 
-html .navbar__items {
-  justify-content: flex-start;
+html[data-theme='dark'] .markdown .swagger-ui pre.microlight,
+html[data-theme='dark'].dark-mode .markdown .swagger-ui .opblock pre.microlight {
+  background: var(--cow-code-bg) !important;
 }
 
-html .navbar__brand {
-  display: grid;
-  width: calc(100% - 86px);
-  grid-template-columns: max-content auto;
+html .markdown .swagger-ui pre.microlight code {
+  border: 0;
+  background: transparent;
+  color: #f4eceb;
+  font-weight: 400;
+}
+
+html[data-theme='light'] .swagger-ui .highlight-code :focus-visible {
+  outline-color: #fff8f7;
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui :is(select, input:not([type='checkbox']), textarea):focus-visible {
+  outline: 2px solid var(--cow-link);
+  outline-offset: 2px;
+}
+
+/* Preserve the docs canvas when Swagger enables its root-level dark styles. */
+html[data-theme='dark'].dark-mode,
+html[data-theme='dark'].dark-mode .swagger-ui .opblock-body {
+  background: var(--cow-bg);
+}
+
+html[data-theme='dark'] .swagger-ui,
+html[data-theme='dark'].dark-mode .swagger-ui {
+  background: transparent;
+  color-scheme: dark;
+}
+
+html[data-theme='dark'] .swagger-ui select,
+html[data-theme='dark'].dark-mode .swagger-ui select {
+  background-color: var(--cow-surface, var(--cow-bg-subtle));
+  background-image: none;
+  border-color: var(--cow-border-strong);
+  color: var(--cow-text);
+}
+
+html[data-theme='dark'] .swagger-ui .btn:not(.execute),
+html[data-theme='dark'].dark-mode .swagger-ui .btn:not(.execute) {
+  background: var(--cow-surface, var(--cow-bg-subtle));
+  border-color: var(--cow-border-strong);
+  color: var(--cow-text);
+}
+
+html[data-theme='dark'] .swagger-ui :is(.arrow, .authorization__btn svg),
+html[data-theme='dark'].dark-mode .swagger-ui :is(.arrow, .authorization__btn svg) {
+  fill: var(--cow-text-muted);
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui .scheme-container {
+  background: var(--cow-bg-subtle);
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui .opblock .opblock-body .opblock-section-header {
+  background: var(--cow-bg-muted);
+  border-color: var(--cow-border-strong);
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui .opblock .opblock-section-header :is(h4, label),
+html[data-theme='dark'].dark-mode .swagger-ui .scheme-container .servers-title {
+  color: var(--cow-heading);
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui :is(select, input:not([type='checkbox']), textarea):not(.invalid) {
+  background-color: var(--cow-bg-subtle);
+  border-color: var(--cow-text-muted);
+  color: var(--cow-text);
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui :is(select, input:not([type='checkbox']), textarea):disabled {
+  border-color: var(--cow-border-strong);
+  color: var(--cow-text-muted);
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui :is(.expand-operation, .opblock-control-arrow) svg {
+  color: var(--cow-accent);
+  fill: currentColor;
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui .opblock .parameter__name.required span,
+html[data-theme='dark'].dark-mode .swagger-ui .opblock .parameter__name.required::after {
+  color: var(--cow-accent);
+}
+
+html[data-theme='dark'].dark-mode .swagger-ui .parameter__name.required::after {
+  display: inline-block;
+  margin-inline-start: 0.3rem;
   padding: 0;
-  margin: 0;
-  justify-content: flex-start;
+  position: static;
+  vertical-align: middle;
+  white-space: nowrap;
 }
 
-@media (max-width: 767px) {
-  html .navbar__logo {
-    display: flex;
-    align-items: center;
+html[data-theme='dark'].dark-mode .swagger-ui table.headers td {
+  color: var(--cow-text);
+}
+
+.swagger-ui .cow-swagger-servers-full {
+  display: contents;
+}
+
+.swagger-ui .cow-swagger-servers-compact {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .swagger-ui .cow-swagger-servers-full {
+    display: none;
   }
 
-  html .navbar__logo > img {
-    width: 80px!important;
-    height: auto!important;
+  .swagger-ui .scheme-container .schemes > .schemes-server-container:has(.cow-swagger-servers-compact) {
+    display: block;
+    width: 100%;
+  }
+
+  .swagger-ui .cow-swagger-servers-compact,
+  .swagger-ui .cow-swagger-servers-compact > label {
+    display: block;
+    margin: 0;
+  }
+
+  .swagger-ui .cow-swagger-server-address {
+    margin-top: 0.35rem;
+    color: var(--cow-text-muted);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+  }
+
+  .swagger-ui .opblock-body,
+  .swagger-ui .opblock-body .highlight-code {
+    max-width: 100%;
+    overflow-x: auto;
   }
 }
 
@@ -150,12 +326,17 @@ html .menu_node_modules-\@docusaurus-theme-classic-lib-theme-DocSidebar-Desktop-
   padding: 1rem 0 0.5rem 0.5rem;
 }
 
-.footer__copyright {
-  font-size: 0.7rem;
+div.theme-doc-markdown > div:not(.docusaurus-mermaid-container) img {
+  margin-bottom: 1em!important;
 }
 
-div.theme-doc-markdown > div img {
-  margin-bottom: 1em!important;
+.docusaurus-mermaid-container .governanceActor img {
+  object-fit: contain;
+  vertical-align: middle;
+}
+
+html[data-theme='dark'] .docusaurus-mermaid-container .governanceActor img {
+  filter: invert(1);
 }
 
 html[class*="docs-doc-id-cow-protocol/affiliate-program/faq"] .theme-doc-markdown > h3 {

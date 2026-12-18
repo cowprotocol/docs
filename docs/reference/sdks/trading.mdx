@@ -1,0 +1,128 @@
+---
+title: "Trading (EVM)"
+description: "Look up TradingSdk quote, order, approval and cancellation methods and their side effects."
+---
+
+<span id="this-page-will-cover" />
+
+<div style={{overflowWrap: 'anywhere'}}>
+
+This map covers the core EVM paths in **`@cowprotocol/sdk-trading@2.8.1`**, paired with Order Book client **4.6.1** in [the locked example](/cow-protocol/integrate/sdk). Use the separate [Solana Trading SDK reference](./solana-trading.mdx) for Solana.
+
+Sources: [Published declarations](https://unpkg.com/@cowprotocol/sdk-trading@2.8.1/dist/index.d.ts) · [Published implementation](https://unpkg.com/@cowprotocol/sdk-trading@2.8.1/dist/index.js)
+
+## Configure the trader
+
+`new TradingSdk(traderParams?, options?, adapter?)` takes `Partial<TraderParameters>`, `Partial<TradingSdkOptions>` and an `AbstractProviderAdapter`. Set `chainId`, `env` and `appCode`. A supplied adapter becomes the SDK's global adapter. Use an RPC provider for on-chain reads or estimates, and configure a signer for the wallet flows. The quote-only path needs an owner address and an initialized adapter for hashing and encoding. [Choose and initialize an adapter](./adapters.mdx)
+
+`options.orderBookApi` lets you inject a client. The trading SDK updates that client's `context.chainId` and `context.env` during method calls. `setTraderParams(params: Partial<TraderParameters>): this` also updates the configured client when those fields change. Keep a separate client per deployment and confirm the resolved Order Book, wallet/RPC chain, settlement address and Vault Relayer together. [Order Book client](./order-book.mdx#configure-a-client) · [Deployment directory](../networks-and-deployments.mdx#evm-settlement-and-vault-relayer)
+
+## Quote and review unsigned terms
+
+`TradeParameters` carries the sell and buy tokens and decimals, `kind` and `amount` as a base-unit string. A sell fixes the gross input. A buy fixes the output. Set the intended owner, receiver, slippage and fill policy. Use an explicit Unix-seconds `validTo` to keep the deadline stable between quote and posting. Supply either `validTo` or `validFor`.
+
+| Method | Declared result | Boundary |
+| --- | --- | --- |
+| `getQuoteOnly(params: QuoteOnlyParams<TradeParameters>, settings?)` | `Promise<QuoteResults>` | Requires `owner`. Requests a quote and builds unsigned terms without a signer. |
+| `getQuote(params: WithPartialTraderParams<TradeParameters>, settings?)` | `Promise<QuoteAndPost>` | Uses a configured signer and requests a quote. Returns `quoteResults` and a separate posting callback. |
+| `getQuoteResults(params: WithPartialTraderParams<TradeParameters>, settings?)` | `Promise<QuoteResultsWithSigner>` | Returns `{ result, orderBookApi }` with a signer on `result`. Fetches a quote without requesting a signature. |
+| `getOrderToSubmit(params: GetOrderToSubmitParams)` | `OrderToSubmit` | Synchronously prepares an HTTP body without a signature from `{ quoteResults, signingScheme? }`. Uses the quoted owner, amounts and metadata. |
+
+For these quote calls, `settings` is `SwapAdvancedSettings`. `QuoteResults` includes `quoteResponse` (raw response, expiry and quote ID if present), `amountsAndCosts`, `suggestedSlippageBps`, `orderToSign`, `orderTypedData` and `appDataInfo`. Use the estimate and signed limits for different display roles. Review the domain, final amounts, owner, receiver, expiry and digest before authorizing. [Quote display and rounding](/cow-protocol/concepts/how-it-works/how-intents-are-formed) · [Order field and UID encoding](../order-model/order-schema.mdx) · [Build appData](/build/concepts/app-data)
+
+## Sign and submit
+
+| Method | Result when awaited | Side effects |
+| --- | --- | --- |
+| `QuoteAndPost.postSwapOrderFromQuote(settings?, signingStepManager?)` | `OrderPostingResult` | Uses the saved quote and current adapter signer. For the ordinary ERC-20 flow it registers appData, requests authorization and posts. Changes to settings can change the reviewed terms. |
+| `postSwapOrder(params: WithPartialTraderParams<TradeParameters>, settings?)` | `OrderPostingResult` | Requests a fresh quote and immediately proceeds to posting. A native sell takes the EthFlow path. |
+| `postLimitOrder(params: WithPartialTraderParams<LimitTradeParameters>, settings?)` | `OrderPostingResult` | Takes explicit `sellAmount` and `buyAmount`. For an ordinary ERC-20 limit it registers appData, signs and posts with those bounds. Applying quote costs and slippage is disabled by default. Its settings type is `LimitOrderAdvancedSettings`. |
+| `postSignedOrder(params: PostSignedOrderParams)` | `PostSignedOrderResult` | Takes `{ orderToSubmit, signature }` and optional trader context overrides. Registers full appData when supplied with a digest, then posts the order. The caller supplies the signature. |
+| `postSellNativeCurrencyOrder(params: WithPartialTraderParams<TradeParameters>, settings?)` | `OrderPostingResult` | Quotes an EthFlow sell, uploads appData and sends a payable order-creation transaction through the signer. Requires the configured and supported EthFlow deployment. |
+
+`OrderPostingResult` has `orderId`, optional `txHash`, `signingScheme`, `signature` and `orderToSign`. The external-signing result `PostSignedOrderResult` contains `orderId`, `signingScheme` and `signature`. An order UID or transaction hash gives you a tracking identifier. Verify fills separately.
+
+For external ECDSA signing, build from `getQuoteOnly`, prepare the HTTP body with `getOrderToSubmit`, then authorize the returned quote's `orderTypedData` or its digest with the scheme you chose. `getOrderToSubmit` defaults to `eip712`, accepts `ethsign`, and rejects `eip1271`, `presign` and native sells. The HTTP body carries `from`, `quoteId`, the full `appData` string and `appDataHash`. Preserve that body and the UID for pending submission recovery. Use the [contract-wallet guide](/build/guides/trade-from-a-contract) for ERC-1271 and pre-sign. [Order signing helpers](./order-signing.mdx) · [Place swaps and limits](/build/guides/place-orders) · [Recover an uncertain submission](../errors.mdx#uncertain-submission)
+
+For a reviewable native sell, use the exported `getEthFlowTransaction(appDataKeccak256, quoteDerivedLimitParams, chainId, additionalParams?, signer?)`. Set `quoteDerivedLimitParams.env` to the quote's environment. The helper resolves the signer address, may estimate gas through RPC and returns a promise of `{ orderId, orderToSign, transaction }`. Register the full appData in the same environment before sending the reviewed payable transaction. A native **buy** uses the native buy marker in the ordinary order flow. [Trade native tokens](/build/guides/native-tokens)
+
+## Allowance, pre-sign and order management
+
+The allowance and approval methods take trader context overrides in the parameter object. Both choose the configured Vault Relayer unless you supply `vaultRelayerAddress`. Use the deployment's spender and the account that owns the sell tokens.
+
+| Method | Return | Boundary |
+| --- | --- | --- |
+| `getCowProtocolAllowance({ tokenAddress, owner, … })` | `Promise<bigint>` | RPC read of ERC-20 allowance. This release uses the shared trader configuration, including a configured signer. |
+| `approveCowProtocol({ tokenAddress, amount, … })` | `Promise<string>` | Sends an ERC-20 `approve` transaction with `amount: bigint`, returning its hash. Confirm the receipt and reread allowance. |
+| `getPreSignCallData(params: GetPreSignCallDataParams)` | `PreSignCallData` | Builds `{ to, data, value }` for the UID synchronously, without RPC or a signer. |
+| `getPreSignTransaction(params: OrderTraderParams)` | `Promise<TradingTransactionParams>` | Prepares the same settlement call with a gas limit and may use RPC estimation. The owner must execute the call. |
+| `getOrder(params: OrderTraderParams)` | `Promise<EnrichedOrder>` | Reads the order by `params.orderUid` from the configured Order Book. |
+| `offChainCancelOrder(params: OrderTraderParams)` | `Promise<boolean>` | Requests an ECDSA signature and submits a one-UID batch cancellation. Returns `true` when the API call succeeds. |
+| `onChainCancelOrder(params: OrderTraderParams, order?: EnrichedOrder)` | `Promise<string>` | Reads the order if omitted, estimates gas and sends an invalidation transaction. This release uses the EthFlow path when `onchainOrderData` is present. Verify the selected contract and the caller. |
+
+`OrderTraderParams` takes `orderUid` and optional trader context overrides. Reconcile any racing fill after cancellation. [Approvals and balances](/build/concepts/approvals) · [Contract-wallet pre-sign](/build/guides/trade-from-a-contract#verify-erc-1271-or-execute-pre-sign) · [Track an order](/build/guides/track-an-order) · [Cancel or replace](/build/guides/cancel-or-replace)
+
+## Run an unsigned review offline
+
+Use a mock quote to review the base-unit amounts and build the unsigned HTTP body. No API key, provider connection or wallet is required.
+
+With Node.js 22 or later, install the versions used here.
+
+```sh
+npm install --save-exact \
+  @cowprotocol/sdk-trading@2.8.1 @cowprotocol/sdk-order-book@4.6.1 \
+  @cowprotocol/sdk-ethers-v6-adapter@0.4.24 ethers@6.15.0
+```
+
+```sh
+node <<'JS'
+const assert = require('node:assert/strict')
+const { TradingSdk } = require('@cowprotocol/sdk-trading')
+const { OrderBookApi } = require('@cowprotocol/sdk-order-book')
+const { EthersV6Adapter } = require('@cowprotocol/sdk-ethers-v6-adapter')
+const { JsonRpcProvider } = require('ethers')
+const owner = '0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A'
+const order = {
+  "sellToken": "0xfff9976782d46cc05630d1f6ebab18b2324d6b14",
+  "buyToken": "0x0625afb445c3b6b7b929342a04a22599fd5dbb59",
+  "receiver": "0x2222222222222222222222222222222222222222",
+  "sellAmount": "120000000000000000",
+  "buyAmount": "29850000000000000000",
+  "validTo": 1900001200,
+  "appData": "0x38887bda6576d67ab476ae79d64920acf45b29e9ad8b56f6b6d2cb0f83d5e8c4",
+  "feeAmount": "0",
+  "kind": "sell",
+  "partiallyFillable": false,
+  "sellTokenBalance": "erc20",
+  "buyTokenBalance": "erc20"
+}
+
+async function review() {
+  const context = { chainId: 11155111, env: 'staging' }
+  const api = new OrderBookApi(context)
+  api.getQuote = async request => ({
+    quote: { ...order, sellAmount: '119000000000000000',
+      buyAmount: '30000000000000000000', feeAmount: '1000000000000000' },
+    from: request.from, expiration: '2099-01-01T00:00:00Z', id: 42, verified: true,
+  })
+  const provider = new JsonRpcProvider('https://rpc.example.invalid')
+  const sdk = new TradingSdk({ ...context, appCode: 'review-fixture' },
+    { orderBookApi: api }, new EthersV6Adapter({ provider }))
+  const quoteResults = await sdk.getQuoteOnly({
+    owner, receiver: order.receiver, kind: 'sell', amount: order.sellAmount,
+    sellToken: order.sellToken, buyToken: order.buyToken,
+    sellTokenDecimals: 18, buyTokenDecimals: 18, slippageBps: 50, validTo: order.validTo,
+  })
+  const body = sdk.getOrderToSubmit({ quoteResults })
+  assert.equal(body.buyAmount, order.buyAmount)
+  assert.equal(body.appDataHash, quoteResults.orderToSign.appData)
+  assert.equal(body.quoteId, 42)
+  assert.equal('signature' in body, false)
+  console.log({ sellAmount: body.sellAmount, minBuyAmount: body.buyAmount })
+}
+
+review().catch(error => { console.error(error); process.exitCode = 1 })
+JS
+```
+
+</div>

@@ -1,4 +1,5 @@
 ---
+description: "Swap across networks in CoW Swap, track both transactions and find out how to recover funds if bridging fails."
 sidebar_position: 2
 ---
 
@@ -24,34 +25,34 @@ import CoWExplorerImg from '/img/cowswap/bridging/cow-explorer.png'
 
 # Cross-chain swaps
 
-The **Cross-chain swaps** feature on [swap.cow.fi](https://swap.cow.fi) lets you swap a token on one network and receive a different token on another network — all in one seamless transaction.
+On [swap.cow.fi](https://swap.cow.fi), the source swap and destination delivery have separate transactions.
 
-This guide will walk you through the process step-by-step, from setting up your trade to tracking it in the explorer.
+For an integration example, see [Build a cross-chain swap](/build/advanced/cross-chain-swaps).
 
-<img src={SwapFormImg.src} style={{ maxWidth: 500 }} alt="Cross-chain swaps" />
+<img src={SwapFormImg.src} style={{ maxWidth: 'min(100%, 500px)' }} alt="Cross-chain swaps" />
 
 
 ---
 
-## 1. Setting up a Swap with Different Network Assets
+## 1. Setting up a swap with different network assets
 
 When using **Cross-chain swaps**, you’ll start by selecting the tokens you want to trade — just like a regular swap — but with the option to choose a different destination chain.
 
-### Source Token Selector
+### Source token selector
 
 Open a source token selector:
 
-<img src={SourceTokenSelectorPlaceImg.src} style={{ maxWidth: 500 }} alt="Open source token selector" />
+<img src={SourceTokenSelectorPlaceImg.src} style={{ maxWidth: 'min(100%, 500px)' }} alt="Open source token selector" />
 
 Select the network and token you want to sell:
 
-<img src={SourceTokenSelectorImg.src} style={{ maxWidth: 500 }} alt="Source token selector" />
+<img src={SourceTokenSelectorImg.src} style={{ maxWidth: 'min(100%, 500px)' }} alt="Source token selector" />
 
-### Destination Token Selector
+### Destination token selector
 
 Similarly to Source Token Selector, open the selector, choose a network and token you would like to buy
 
-<img src={DestinationTokenSelectorImg.src} style={{ maxWidth: 500 }} alt="Destination token selector" />
+<img src={DestinationTokenSelectorImg.src} style={{ maxWidth: 'min(100%, 500px)' }} alt="Destination token selector" />
 
 :::tip
 
@@ -67,20 +68,19 @@ If the destination network is the same as the source network:
 
 :::note
 
-**Tokens must be different.** Bridging the same token between two networks is not yet supported. This feature will be available in the future.
+Available token pairs depend on the selected networks and provider. Check the quote for the route CoW Swap can use.
 
 :::
 
 ---
 
-## 2. Creating a Cross-chain swap
+## 2. Creating a cross-chain swap
 
 Once your tokens and networks are set, you can proceed to create the order.
 
-### Token Approval
+### Token approval
 
-If it’s your first time selling this token through CoW Swap, you’ll need to approve it.
-This is the standard ERC-20 approval process that allows CoW Protocol to use your tokens for the trade.
+For an ERC-20 sell, check the Vault Relayer allowance on the source chain. If it already covers the sell amount, you can proceed to the order. A native-token sell uses a different authorization flow. [Native-token swaps](./native.mdx)
 
 Approvals can happen through:
 
@@ -89,20 +89,15 @@ Approvals can happen through:
 
 <img src={SignApprovalImg.src} alt="Sign an approval" />
 
-### Signing Steps
+### Signing steps
 
-1. **Sign the post-hook call** for the bridge provider.
+1. **Authorize the bridge step.** On Account Proxy routes such as Across, the post-hook authorizes the proxy to approve and deposit the intermediate token.
+2. **Authorize the source swap.** An ERC-20 sell uses an off-chain order signature. A supported native-token sell uses a transaction.
 
-* The post-hook might include a call to approve an `intermediate token` in the Account Proxy, allowing it to be transferred to the deposit smart contract.
-* The post-hook always includes a call to the bridge provider’s smart contract, which transfers the swapped amount to the deposit smart contract.
-
-2. **Sign the order**:
-
-* Sign an off-chain order (ERC-20 token selling).
-* Sign a transaction (Native tokens (e.g., ETH) selling).
-
-<img src={SignPostHookImg.src} alt="Sign a post-hook" />
-<img src={SignOrderImg.src} alt="Sign an order" />
+<div className="cow-bridge-image-pair">
+  <img src={SignPostHookImg.src} alt="Sign a post-hook" />
+  <img src={SignOrderImg.src} alt="Sign an order" />
+</div>
 
 :::note
 
@@ -113,37 +108,36 @@ It is usually the same currency as on the destination chain, but issued on the s
 
 :::note
 
-If a token to sell does not have an approved permit, the process will involve three signing steps, beginning with the permit signature.
+Your wallet prompts depend on the token allowance, permit support and bridge provider.
 
 :::
 
 ---
 
-## 3. Using a Custom Recipient
+## 3. Using a custom recipient
 
-By default, your connected wallet address will be set as the recipient on the destination chain.
-If you want to send funds to another address:
+For an EVM destination, the app can default to your connected EVM wallet address. If you want to send funds to another address:
 
 * Enable **Custom recipient** in the settings (same place as in the regular Swap).
 * Enter a recipient address.
-* **Note:** ENS names are **not** supported here — you must use a full wallet address.
+* Use a full address for the destination network. Cross-chain swaps do not accept ENS names. If the app offers a non-EVM destination, enter and confirm its recipient explicitly. [Recipient checks](https://github.com/cowprotocol/cowswap/blob/487c48f110ec4a6cf83992360b3092637a7624c5/apps/cowswap-frontend/src/modules/tradeFormValidation/services/validateTradeForm.ts#L198-L217)
 
-<img src={CustomRecipientImg.src} style={{ maxWidth: 600 }} alt="Custom recipient" />
+<img src={CustomRecipientImg.src} style={{ maxWidth: 'min(100%, 600px)' }} alt="Custom recipient" />
 
 ---
 
-## 4. Previewing Your Quote
+## 4. Previewing your quote
 
 In the Swap form you can see a detailed breakdown of the expected swap and bridge:
 
-* Swap **Min. to receive** → Final amount after all swap costs and a slippage tolerance.
-* **Expected deposit amount** → This is equal to the “Expected to receive” amount from the swap step.
+* Swap **Min. to receive** → The minimum intermediate amount allowed for the source swap after applicable costs and slippage.
+* **Expected deposit amount** → The estimated amount of the intermediate token to bridge. Check the source deposit for the actual amount.
 * **Bridge cost** → A fee charged by a bridge provider for processing your transfer.
 * **Estimated bridging time** → Pulled directly from a bridge provider (varies by a network and a provider).
-* Bridge **Min. to receive** → Calculated as: `(Swap min. to receive)` - `(Bridge provider cost)`
+* Bridge **Min. to receive** → The destination amount shown by the provider quote after the applicable bridge costs and slippage.
  
 
-<img src={QuotePreviewImg.src} style={{ maxWidth: 500 }} alt="Quote preview" />
+<img src={QuotePreviewImg.src} style={{ maxWidth: 'min(100%, 500px)' }} alt="Quote preview" />
 
 ---
 
@@ -152,83 +146,80 @@ In the Swap form you can see a detailed breakdown of the expected swap and bridg
 The [**Account Proxy**](https://swap.cow.fi/#/1/account-proxy) (also known as **CoW Shed**) is a helper contract that powers advanced features like [**CoW Hooks**](/cow-protocol/reference/core/intents/hooks).
 
 * **CoW Hooks** allow solvers to execute additional Ethereum calls before or after your order is settled.
-* Your funds are safe:
-If anything goes wrong during execution, your assets will be sent to your personal proxy account. You can withdraw them to your wallet at any time.
+* On a route that uses your proxy, a successful swap with a failed deposit may leave the intermediate token there. Check the original proxy's token balance before using its recovery flow.
 
 >More detailed information can be found in [Account Proxy page](https://swap.cow.fi/#/1/account-proxy/help).
 
 ---
 
-## 6. How Bridging Execution Works
+## 6. How bridging execution works
 
 1. The bridge step will only start **after** a successful swap.
 
-<img src={SwapSuccessImg.src} style={{ maxWidth: 500 }} alt="Swap is finished" />
+<img src={SwapSuccessImg.src} style={{ maxWidth: 'min(100%, 500px)' }} alt="Swap is finished" />
 
 :::note
 
-If your order expires, is canceled, or fails, bridging will not start — your funds will remain in your wallet.
+If the source order closes without a fill, that order has no bridge deposit. Check for a source fill before relying on a cancellation or expiry status.
 
 :::
 
 :::note
 
-You can only soft‑cancel your order during the swap phase. Once the swap has executed and the bridge deposit has been submitted by your Account Proxy, the bridge transfer cannot be canceled. It will complete on the destination chain or be refunded per the provider’s policy.
+CoW order cancellation applies to the source swap while it is open. After a confirmed bridge deposit, follow the provider's delivery or recovery status.
 
 :::
 
-2. Once the swap completes:
+2. On an Account Proxy route, the source swap pays the intermediate token to your proxy. A successful post-hook deposits it in the same source transaction. If the swap has filled and the deposit is missing, inspect the source transaction and the proxy balance.
 
-* The order goes into 'Bridging in progress' status.
-* The received amount is sent to your [**Account Proxy**](https://swap.cow.fi/#/1/account-proxy).
-* From there, it’s deposited into the bridge provider’s smart contract.
-* These steps happen within **one transaction**.
+3. Check the destination transaction and amount received when the provider reports delivery.
+4. Use the bridge provider’s tracking link when available.
 
-3. When the bridging completes, you’ll see a **“Bridging completed!”** status along with the final amount received on the destination chain.
-4. You’ll always get a link to the bridge provider’s explorer to track your order progress.
+<div className="cow-bridge-image-pair">
+  <img src={BridgingInProgressImg.src} style={{ maxWidth: 'min(100%, 450px)' }} alt="Bridging in progress" />
+  <img src={BridgingSuccessImg.src} style={{ maxWidth: 'min(100%, 450px)' }} alt="Bridging success" />
+</div>
 
-<img src={BridgingInProgressImg.src} style={{ maxWidth: 450 }} alt="Bridging in progress" />
-<img src={BridgingSuccessImg.src} style={{ maxWidth: 450 }} alt="Bridging success" />
+5. Your Cross-chain swaps history is available in the **Account modal** on CoW Swap.
 
-5. Your Cross-chain swaps history is available in the **Account modal** on CoW Swap. .
-
-<img src={ActivitiesButtonImg.src} style={{ maxWidth: 600 }} alt="Activities button" />
-<img src={ActivitiesListImg.src} alt="Activities list" />
+<div className="cow-bridge-image-pair">
+  <img src={ActivitiesButtonImg.src} style={{ maxWidth: 'min(100%, 600px)' }} alt="Activities button" />
+  <img src={ActivitiesListImg.src} alt="Activities list" />
+</div>
 
 :::note
 
-**Account modal** displays only last 10 orders. For your full order history, visit [CoW Explorer](https://explorer.cow.fi)
+For older source orders, search the source network in [CoW Explorer](https://explorer.cow.fi) using the order UID or owner address.
 
 :::
 
 ---
 
-## 7. If Bridging Fails — Getting a Refund
+## 7. If bridging fails — getting a refund
 
-In rare cases, the bridging step may fail. Don’t worry — your funds are safe.
+If the source swap filled, check whether the bridge deposit landed. Without a deposit, check whether your intermediate tokens are still held by the original Account Proxy.
 
-Most bridge providers will automatically send your funds back to your [**Account Proxy**](https://swap.cow.fi/#/1/account-proxy) once the deposit expires.
+If the deposit landed, check its status with the bridge provider. Across tracks a deposit by its origin chain and deposit ID. An expired deposit and a refunded deposit are separate states. Use the provider's evidence to check timing and verify the actual refund transaction and recipient. [Across status and recovery](/build/advanced/cross-chain-swaps#recover)
 
-Expiration time varies by provider. For example, **Across** provider usually refunds after \~3 hours if the deposit hasn’t been completed.
+If the original Account Proxy holds the recovered funds:
 
-Once the refund arrives in your Account Proxy:
+* Open the CoW Swap [**Account Proxy**](https://swap.cow.fi/#/1/account-proxy) page and select the source network. The link initially opens Ethereum mainnet.
+* Select the proxy version and address used by your order.
+* Verify the token and balance, then recover the funds to your wallet.
 
-* Open the CoW Swap [**Account Proxy**](https://swap.cow.fi/#/1/account-proxy/help) page. 
-* In the list of Account Proxy versions, select the latest Account Proxy version (unless you’ve been told to use a different one).
-* Open details of the required Account Proxy version.
-* Choose a token and recover the funds to your wallet.
-
-<img src={AccountProxyListImg.src} style={{ maxWidth: 450 }} alt="Account proxies" />
-<img src={AccountProxyCardImg.src} style={{ maxWidth: 450 }} alt="Account proxy" />
+<div className="cow-bridge-image-pair">
+  <img src={AccountProxyListImg.src} style={{ maxWidth: 'min(100%, 450px)' }} alt="Account proxies" />
+  <img src={AccountProxyCardImg.src} style={{ maxWidth: 'min(100%, 450px)' }} alt="Account proxy" />
+</div>
 
 ---
 
-## 8. Tracking Your Orders in the Explorer
+## 8. Tracking your orders in CoW Explorer {#8-tracking-your-orders-in-the-explorer}
 
 You can view all your Cross-chain swaps on [explorer.cow.fi](https://explorer.cow.fi).
 
 * See orders in any state — **In Progress**, **Completed**, **Cancelled**, and more.
 * Filter results and view full details for each trade.
-* Each Cross-chain swap has two tabs — Swap and Bridge — so you can easily explore both parts of the transaction.
+When Explorer recognizes the bridge route, use the **Swap** and **Bridge** tabs to examine the two legs. Use the provider’s tracker if Explorer cannot show delivery or recovery.
 
 <img src={CoWExplorerImg.src} alt="CoW Explorer" />
