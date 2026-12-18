@@ -4,19 +4,13 @@ description: "Follow an EVM ERC-20 sell order from a quote through authorization
 title: "Life of an order"
 ---
 
-The key stages are an estimate, an authorized order and an executed trade.
+Alice wants to sell 1 WETH for USDC on an EVM chain. Follow her order from the initial quote through a regular batch auction to settlement.
 
-```mermaid
-flowchart TD
-  A[Review quote and order conditions] --> B[Authorize spending and order]
-  B --> C[Submit to order book]
-  C --> D[Eligible auction snapshot]
-  D --> E[Solver bids and selection]
-  E --> F[Settlement transaction]
-  F --> G[Verify transfers and chain finality]
-```
+![CoW Protocol batches eligible orders. Solvers compete using direct matches, ring trades or liquidity pools. Winning solvers submit transactions on-chain.](/img/flow-of-an-order.png)
 
-The diagram shows a successful path. An unfilled order may enter later auctions while still valid, or end through expiry/cancellation.
+[View the full-size diagram](/img/flow-of-an-order.png)
+
+One auction can have several winning solutions. Each solution can fill multiple orders in a single transaction. Unfilled orders can enter later auctions while valid, expire or be cancelled.
 
 ## 1. Review an estimate and set a bound
 
