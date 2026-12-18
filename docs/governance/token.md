@@ -22,7 +22,6 @@ The Ethereum contract issues COW. The other addresses below are bridged versions
 | Polygon      | [`0x2f4efd3aa42e15a1ec6114547151b63ee5d39958`](https://polygonscan.com/token/0x2f4efd3aa42e15a1ec6114547151b63ee5d39958) [^bridgedTokens] |
 | Avalanche    | N/A                                                                                                                                       |
 | BNB          | [`0x5bfdaa3f7c28b9994b56135403bf1acea02595b0`](https://bscscan.com/token/0x5bfdaa3f7c28b9994b56135403bf1acea02595b0) [^stargateBridge]    |
-| Linea        | N/A                                                                                                                                       |
 | Plasma       | N/A                                                                                                                                       |
 | Ink          | N/A                                                                                                                                       |
 | Robinhood    | N/A                                                                                                                                       |
@@ -45,7 +44,6 @@ The Ethereum contract issues COW. The other addresses below are bridged versions
 | Avalanche    | N/A                                                                                                                    |
 | Polygon      | N/A                                                                                                                    |
 | BNB          | N/A                                                                                                                    |
-| Linea        | N/A                                                                                                                    |
 | Plasma       | N/A                                                                                                                    |
 | Ink          | N/A                                                                                                                    |
 | Robinhood    | N/A                                                                                                                    |
