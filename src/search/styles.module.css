@@ -1,0 +1,180 @@
+.trigger,
+.triggerInner {
+  display: inline-flex;
+  align-items: center;
+}
+.trigger {
+  cursor: pointer;
+  justify-content: space-between;
+}
+.dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 12vh 0 auto;
+  width: min(38rem, calc(100vw - 2rem));
+  max-height: 76vh;
+  margin: 0 auto;
+  padding: 1rem;
+  overflow: hidden;
+  color: var(--cow-heading);
+  background: var(--cow-surface, var(--cow-bg));
+  border: 1px solid var(--cow-border-strong);
+  border-radius: 1rem;
+  box-shadow: 0 1rem 4rem rgb(0 0 0 / 25%);
+  pointer-events: auto;
+}
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.dialog::backdrop {
+  background: rgb(20 16 17 / 42%);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+:global(html[data-theme='dark']) .dialog {
+  border-color: color-mix(in srgb, var(--cow-heading) 22%, var(--cow-border-strong));
+  box-shadow:
+    0 1.25rem 4rem rgb(0 0 0 / 68%),
+    0 0 0 1px rgb(255 248 247 / 6%);
+}
+:global(html[data-theme='dark']) .dialog::backdrop {
+  background: rgb(8 6 7 / 72%);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.dialogHeader {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: .75rem;
+}
+.compactRoot {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.close {
+  display: inline-flex;
+  padding: .4rem;
+  border: 0;
+  border-radius: .4rem;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .65rem;
+  padding: .55rem .8rem;
+  background: var(--cow-bg);
+  border: 1px solid var(--cow-border-strong);
+  border-radius: .6rem;
+}
+.field:focus-within {
+  outline: 2px solid var(--cow-link);
+}
+.field input {
+  width: 100%;
+  border: 0;
+  outline: none;
+  font: inherit;
+  color: var(--cow-heading);
+  background: transparent;
+}
+.field input::placeholder {
+  color: var(--cow-text-muted);
+  opacity: 1;
+}
+.status:not(:empty), .more {
+  display: block;
+  margin-top: .75rem;
+}
+.more {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.results {
+  margin: .5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.compactRoot .results {
+  flex: 1;
+  min-height: 0;
+  padding-right: .35rem;
+  margin-right: -.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@supports (-moz-appearance: none) {
+  .compactRoot .results {
+    scrollbar-width: thin;
+    scrollbar-color: var(--cow-scrollbar-thumb) transparent;
+  }
+}
+.compactRoot .results::-webkit-scrollbar {
+  width: 8px;
+}
+.compactRoot .results::-webkit-scrollbar-track {
+  background: transparent;
+}
+.compactRoot .results::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--cow-scrollbar-thumb);
+  background-clip: content-box;
+}
+.compactRoot .results::-webkit-scrollbar-thumb:hover {
+  background: var(--cow-scrollbar-thumb-hover);
+  background-clip: content-box;
+}
+.compactRoot .results::-webkit-scrollbar-button {
+  display: none;
+}
+.compactRoot .results::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.compactRoot .more {
+  flex: none;
+  padding-top: .65rem;
+  border-top: 1px solid var(--cow-border);
+}
+.results a {
+  display: grid;
+  gap: .15rem;
+  padding: .55rem .7rem;
+  color: var(--cow-heading);
+  border-radius: .5rem;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.results a:hover, .results a:focus-visible {
+  background: var(--cow-accent-soft);
+  text-decoration: none;
+}
+.results small, .results span, .status {
+  color: var(--cow-text-muted);
+  font-size: .875rem;
+}
+.page {
+  width: min(48rem, calc(100% - 2rem));
+  margin: 2rem auto;
+}
+@media (max-width: 996px) {
+  .trigger .hint { display: none; }
+  .dialog { inset-block-start: 1rem; max-height: calc(100dvh - 2rem); }
+}
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -1,24 +1,46 @@
 ---
 sidebar_position: 5
 id: flashloans
+title: Flash loan router
+description: "Look up how the flash loan router and borrower interfaces request loans and execute settlement."
 ---
 
-# Flash Loans
+# Flash loan router
 
 Flash loans are handled through contracts implementing the following two interfaces: `IBorrower` and `IFlashLoanRouter`.
 
+## Find the router and borrower adapter
+
+Start with the driver’s chain ID and [settlement for the selected environment](/reference/networks-and-deployments#evm-settlement-and-vault-relayer). The reference driver uses the `[contracts]` override `flashloan-router` when set. Otherwise it looks up the router by chain ID. It resolves the settlement independently. [Driver configuration](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/infra/config/file/mod.rs#L530-L547) · [Address selection](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/infra/blockchain/contracts.rs#L48-L98)
+
+Download the [pinned deployment manifest](https://raw.githubusercontent.com/cowprotocol/flash-loan-router/4be8576f0de6c5c693111348a80d7681b6f72bdc/networks.json) as `networks.json`. This read-only lookup returns the published router and ERC-3156 adapter records for Ethereum (chain ID `1`), including deployment transaction hashes. Change `chain` to your decimal chain ID and use `AaveBorrower` for the standard Aave adapter.
+
+```sh
+jq -e --arg chain '1' --arg adapter 'ERC3156Borrower' '
+  {router: .FlashLoanRouter[$chain], adapter: .[$adapter][$chain]}
+  | select(.router.address and .adapter.address)
+' networks.json
+```
+
+The manifest is keyed by chain, without a staging or production selector. For example, [Sepolia has two settlements](/reference/networks-and-deployments#sepolia-test-deployment). A chain match alone cannot establish that the router works with staging. For a custom deployment or a missing record, obtain the verified deployment details from the operator.
+
+Before using the route, check the deployed code and read these values on the target chain. Stop if any binding or authorization is missing or differs from the intended deployment.
+
+1. The router’s `settlementContract()` must equal the selected settlement. Its `settlementAuthentication()` must equal that settlement’s `authenticator()`. Check that the authenticator’s `isSolver(address)` returns `true` for both callers. The solver calls the router, and the router calls `settle`. [Router checks](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/FlashLoanRouter.sol#L51-L75) · [Router call to settlement](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/FlashLoanRouter.sol#L120-L126) · [Settlement authorization](https://github.com/cowprotocol/contracts/blob/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/src/contracts/GPv2Settlement.sol#L85-L126)
+2. Read `router()` and `settlementContract()` on the **actual borrower adapter**. Both must match the selected contracts. A protocol-specific adapter can differ from the standard borrowers in the manifest. [Borrower bindings](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/mixin/Borrower.sol#L20-L43)
+
 ## `IFlashLoanRouter` contract
 
-This contract manages all flash-loan requests and is eventually responsible for executing the settlement.
+The router requests the loans through the specified borrowers, then calls settlement. An authorized solver starts this flow and the router itself must also be an authorized solver on the target settlement. [Router implementation](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/FlashLoanRouter.sol#L51-L103)
 
-### Data Types and Storage
+### Data types and storage
 
 ```solidity
 interface IFlashLoanRouter {
     function flashLoanAndSettle(Loan.Data[] calldata loans, bytes calldata settlement) external;
     function borrowerCallBack(bytes calldata encodedLoansWithSettlement) external;
-    function settlementContract() external returns (ICowSettlement);
-    function settlementAuthentication() external returns (ICowAuthentication);
+    function settlementContract() external view returns (ICowSettlement);
+    function settlementAuthentication() external view returns (ICowAuthentication);
 }
 ```
 
@@ -39,7 +61,7 @@ flashLoanAndSettle(Loan.Data[] calldata loans, bytes calldata settlement) extern
 
 #### `borrowerCallBack`
 
-Once a borrower has received the proceeds of a flash loan, it calls back the router through this function.
+The pending borrower calls back the router after receiving the loan proceeds. Pass through the bytes from the router unchanged.
 
 ```solidity
 borrowerCallBack(bytes calldata encodedLoansWithSettlement) external;
@@ -54,7 +76,7 @@ borrowerCallBack(bytes calldata encodedLoansWithSettlement) external;
 The settlement contract supported by this router. This is the contract that will be called when the settlement is executed.
 
 ```solidity
-settlementContract() external returns (ICowSettlement);
+settlementContract() external view returns (ICowSettlement);
 ```
 
 #### `settlementAuthentication`
@@ -62,18 +84,23 @@ settlementContract() external returns (ICowSettlement);
 The settlement authenticator contract for CoW Protocol. This contract determines whether CoW protocol considers an address an eligible solver.
 
 ```solidity
-settlementAuthentication() external returns (ICowAuthentication);
+settlementAuthentication() external view returns (ICowAuthentication);
 ```
 
 ## `IBorrower` contract
 
 IBorrower is an abstraction around specific flash-loan providers. Each provider has slightly different syntax for the loan request, as well as for the function that is called back. The borrower contract abstracts this away for the router.
 
-### Data Types and Storage
+### Data types and storage
 
 ```solidity
 interface IBorrower {
-    function flashLoanAndCallBack(address lender, IERC20 token, uint256 amount, bytes calldata callBackData) external;
+    function flashLoanAndCallBack(
+        address lender,
+        IERC20 token,
+        uint256 amount,
+        bytes calldata callBackData
+    ) external;
     function approve(IERC20 token, address target, uint256 amount) external;
     function settlementContract() external view returns (ICowSettlement);
     function router() external view returns (IFlashLoanRouter);
@@ -87,7 +114,12 @@ interface IBorrower {
 Requests a flash loan with the specified parameters from the lender and, once the funds have been received, call back the router while passing through the specified custom data. The flash-loan repayment is expected to take place during the final settlement in the router.
 
 ```solidity
-flashLoanAndCallBack(address lender, IERC20 token, uint256 amount, bytes calldata callBackData) external;
+flashLoanAndCallBack(
+    address lender,
+    IERC20 token,
+    uint256 amount,
+    bytes calldata callBackData
+) external;
 ```
 
 | **Parameter**  | **Description**                                                         |
@@ -99,7 +131,7 @@ flashLoanAndCallBack(address lender, IERC20 token, uint256 amount, bytes calldat
 
 #### `approve`
 
-Approves the target address to spend the specified token on behalf of the Borrower up to the specified amount.
+Approves the target to spend up to the specified amount from the borrower. The reference borrower only accepts this call from its settlement contract. [Borrower implementation](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/mixin/Borrower.sol#L24-L58)
 
 ```solidity
 approve(IERC20 token, address target, uint256 amount) external;

@@ -1,35 +1,34 @@
 ---
+mdx:
+  format: mdx
 id: vault-relayer
 sidebar_position: 2
+description: "Look up the Vault Relayer’s allowance safeguards and how its three EVM balance mechanisms move funds."
 ---
 
-import HistoricalFact from './_gpv2.md'
-
 # GPv2VaultRelayer
-
-<HistoricalFact />
 
 ## Architecture
 
 The `GPv2VaultRelayer` contract is an important component used to protect user funds from malicious solvers. As previously mentioned, the `GPv2Settlement` contract allows using arbitrary on-chain liquidity through interactions (such as performing a swap on [Balancer V2](https://balancer.fi), or performing a Paraswap trade). If `Vault` and `ERC-20` allowances were made directly to a `GPv2Settlement` contract, a malicious solver could drain user funds through the interaction mechanism. However, since these allowances are made to the `GPv2VaultRelayer` contract and interactions to the contract are strictly forbidden, malicious solvers have no direct access to user funds. The `GPv2Settlement` contract uses the `GPv2VaultRelayer` to withdraw user tokens only as part of the trade, which contains strong guarantees that the user's signed order parameters are respected.
 
-The `GPv2VaultRelayer` has access to user balances through 3 mechanisms:
+The contract implements the three balance mechanisms below. For new orders the EVM Order Book accepts only `erc20` on both sides. [Balance modes and API validation](/cow-protocol/reference/core/intents#balance-modes)
 
 1. [Fallback `ERC-20` Allowances](#fallback-erc-20-allowances)
 2. [Balancer External Balances](#balancer-external-balances)
 3. [Balancer Internal Balances](#balancer-internal-balances)
 
-### Guarantees and Invariants
+### Guarantees and invariants
 
-* The `GPv2VaultRelayer` is only able to transfer `ERC-20` tokens to the `GPv2Settlement` contract
+* Only the creating settlement contract can call `transferFromAccounts` and `batchSwapWithFee`. In a batch settlement, `transferFromAccounts` directs the sell tokens to settlement. [Vault Relayer implementation](https://github.com/cowprotocol/contracts/blob/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/src/contracts/GPv2VaultRelayer.sol)
 
-### Fallback `ERC-20` Allowances
+### Fallback `ERC-20` allowances
 
 The first mechanism of approving tokens for CoW protocol is to use direct `ERC-20` allowances to the `GPv2VaultRelayer`. This works like most other trading protocols, where for each token you want to sell, an allowance must first be approved for the `GPv2VaultRelayer` contract.
 
 Orders with the `sellTokenBalance` flag set to `erc20` will withdraw using this process. The `buyTokenBalance` flag can also be set to `erc20` in order to receive trade proceeds directly in `ERC-20` amounts.
 
-### Balancer External Balances
+### Balancer external balances
 
 The second mechanism that the `GPv2VaultRelayer` contract can use to withdraw user `ERC-20` tokens is through `Vault` external balances. This works by having an `ERC-20` allowance for the Balancer Vault, and a relayer approval for the `GPv2VaultRelayer` contract.
 
@@ -49,21 +48,19 @@ This system for withdrawing user funds has several advantages such as:
 
 Orders with the `sellTokenBalance` flag set to `external` will withdraw using this process.
 
-### Balancer Internal Balances
+### Balancer internal balances
 
 The third and final method is to use balances internal to the `Vault`. The Balancer V2 vault can accrue `ERC-20` token balances and keep track of them internally in order to allow extremely gas-efficient transfers and swaps. The CoW Protocol contracts can make use of this in order to decrease the gas cost of settling a user order on-chain. In order for this to work, the user must approve the `GPv2VaultRelayer` contract and have internal `Vault` balances available.
 
 Internal balances can be withdrawn from the `Vault` at any time for their `ERC-20` equivalent amounts.
 
-Orders with the `sellTokenBalance` flag set to `internal` will withdraw using this process. The `buyTokenBalance` flag can also be set to `internal` in order to receive trade proceeds in internal balances instead of `ER20` token balances.
+Orders with the `sellTokenBalance` flag set to `internal` will withdraw using this process. The `buyTokenBalance` flag can also be set to `internal` in order to receive trade proceeds in internal balances instead of `ERC-20` token balances.
 
-## Data Types and Storage
-
-Nil
+<span id="data-types-and-storage"></span>
 
 ## Functions
 
-### For the Protocol
+### For the protocol
 
 #### `transferFromAccounts`
 
@@ -93,10 +90,6 @@ function batchSwapWithFee(
 ) external onlyCreator returns (int256[] memory tokenDeltas)
 ```
 
-## Indexing
+<span id="indexing"></span>
 
-Nil
-
-## Off-chain
-
-Nil
+<span id="off-chain"></span>

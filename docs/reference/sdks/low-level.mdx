@@ -1,0 +1,64 @@
+---
+title: Low-level packages
+description: Find the SDK exports for deployment configuration, EVM ABI fragments, order primitives and shared types.
+---
+
+<span id="this-page-will-cover" />
+
+<div style={{overflowWrap: 'anywhere'}}>
+
+Start with the [TypeScript SDK package map](/cow-protocol/reference/sdks/cow-sdk) for trading and HTTP clients. Use these packages when your application owns deployment selection, ABI calls or order encoding.
+
+| Package and declarations | Exports to look for | Boundary |
+| --- | --- | --- |
+| [`@cowprotocol/sdk-config@2.11.2`](https://unpkg.com/@cowprotocol/sdk-config@2.11.2/dist/index.d.ts) | `SupportedChainId`, `getChainInfo`, EVM settlement and Vault Relayer maps, and Solana program IDs and versions | Both chains use the config package. Select the environment explicitly and choose the exports for that chain. |
+| [`@cowprotocol/sdk-common@0.14.8`](https://unpkg.com/@cowprotocol/sdk-common@0.14.8/dist/index.d.ts) | `Address`, `Hex`, `Abi`, typed data and adapter interfaces, plus `ERC20_ALLOWANCE_ABI`, `ERC20_APPROVE_ABI`, `GPV2SettlementAbi` and `EthFlowAbi` | Shared types and utilities include chain-specific functions. These ABI fragments and provider adapters are for EVM. |
+| [`@cowprotocol/sdk-contracts-ts@4.0.1`](https://unpkg.com/@cowprotocol/sdk-contracts-ts@4.0.1/dist/index.d.ts) | `ContractsTs`, `SettlementEncoder`, `computeOrderUid` and `extractOrderUidParams` | EVM settlement primitives. Use the [Order signing reference](./order-signing.mdx) for the application-level signing entry points. |
+
+## Choose deployment configuration
+
+For EVM, use the settlement and Vault Relayer maps for the same chain and environment. The settlement address is the order domain's verifying contract. The Vault Relayer address is the spender for an ordinary ERC-20 order. Gate lookups in these EVM maps to EVM chain IDs. `SupportedChainId` includes Solana, and indexing the EVM maps with it can still return EVM addresses.
+
+For Solana, use `SOLANA_SETTLEMENT_PROGRAM_ID` with `SOLANA_SETTLEMENT_PROGRAM_VERSION` in production and the two corresponding `_STAGING` exports in staging. Keep that pair together for versioned PDAs. Look up the matching environment in [Networks and deployments](../networks-and-deployments.mdx). Use the [Solana Trading SDK](./solana-trading.mdx) for Solana accounts and instructions.
+
+## Choose an ABI and validate runtime input
+
+The ABI exports in `sdk-common` cover selected operations. For example, `GPV2SettlementAbi` can decode the `Trade` event and encode `setPreSignature`. Use the [deployed contract's ABI](/cow-protocol/reference/contracts/core#deployments) for functions outside that fragment, including `vaultRelayer()`. To use EVM helpers that need hashing, encoding or a provider, follow the package's [adapter setup](./adapters.mdx).
+
+In `sdk-common`, `Address` is a string, `Hex` is a `0x`-prefixed template type and `Abi` is `unknown`. Validate addresses and bytes with your chain library at runtime and use the ABI for the intended deployed contract. Parse Solana public keys with your Solana library. [EVM order schema and UID](/reference/order-model/order-schema) · [Solana intent model](/build/solana/concepts/intent-model)
+
+## Build and decode an allowance read offline
+
+Construct ERC-20 `allowance(owner, spender)` calldata using Sepolia staging configuration and decode an example response of 42 base units. For a live read, verify the spender on the selected deployment and call the sell-token contract. [Approvals and balances](/build/concepts/approvals)
+
+With Node.js 22 or later, install the versions used here.
+
+```sh
+npm install --save-exact \
+  @cowprotocol/sdk-common@0.14.8 @cowprotocol/sdk-config@2.11.2 ethers@6.15.0
+```
+
+```sh
+node <<'JS'
+const assert = require('node:assert/strict')
+const { Interface } = require('ethers')
+const { ERC20_ALLOWANCE_ABI } = require('@cowprotocol/sdk-common')
+const { SupportedChainId, COW_PROTOCOL_VAULT_RELAYER_ADDRESS_STAGING } =
+  require('@cowprotocol/sdk-config')
+
+const chainId = SupportedChainId.SEPOLIA
+const owner = '0x0000000000000000000000000000000000000001'
+const spender = COW_PROTOCOL_VAULT_RELAYER_ADDRESS_STAGING[chainId]
+const abi = new Interface(ERC20_ALLOWANCE_ABI)
+const data = abi.encodeFunctionData('allowance', [owner, spender])
+assert.equal(data.slice(0, 10), '0xdd62ed3e')
+assert.deepEqual(abi.decodeFunctionData('allowance', data).toArray(), [owner, spender])
+
+const fixtureReturn = '0x' + '2a'.padStart(64, '0')
+const [allowance] = abi.decodeFunctionResult('allowance', fixtureReturn)
+assert.equal(allowance, 42n)
+console.log({ spender, data, allowance })
+JS
+```
+
+</div>

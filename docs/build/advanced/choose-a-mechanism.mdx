@@ -1,0 +1,53 @@
+---
+title: Choose a mechanism
+description: Choose hooks, ComposableCoW, flash loans or atomic bundles for an EVM integration.
+---
+
+<span id="this-page-will-cover" />
+
+<div style={{overflowWrap: 'anywhere'}}>
+
+<div className="cow-mechanism-table">
+
+| What you need | Start with | Check first |
+| --- | --- | --- |
+| Request a permit before a swap or stake the proceeds after it | [CoW Hooks](#hooks) | Can the trade still go through if the action fails? |
+| Make trades eligible on a schedule or when a rule is met | [ComposableCoW](#composablecow) | Which wallet authorizes the rule and who relays its orders? |
+| Access funds temporarily to repay a debt and release collateral | [Flash loans](#flash-loans) | Which lender and adapter can borrow and repay within settlement? |
+| Run contract logic around settlement and enforce an outcome | [Atomic bundles](#atomic-bundles) | What must the trade and wrapper each verify before succeeding? |
+
+</div>
+
+## CoW Hooks {#hooks}
+
+An EVM order owner can request hooks through signed [appData](/build/concepts/app-data). Supply any authorization the target contract needs. Solvers attempt pre-hooks before collecting sell funds and post-hooks after paying out. For partial fills, the pinned rules call for pre-hooks on the first fill and post-hooks on every fill. The trampoline isolates a hook target's revert, so a trade can settle even when a hook fails.
+
+If settlement needs a pre-hook result, make that result a prerequisite of the trade. For example, a trade that needs the allowance created by a permit will fail if the allowance is missing. For a post-hook, check the action's outcome separately from the fill. [Build a Hook dApp](/cow-protocol/tutorials/hook-dapp) to add an action to a swap.
+
+Sources: [Hook execution rules](https://github.com/cowprotocol/docs/blob/5c8b9c2eca4c5025fe54faffdc0cda3855191c9d/docs/cow-protocol/reference/core/auctions/competition_rules.md#L33-L46) · [Trampoline call](https://github.com/cowprotocol/hooks-trampoline/blob/102b876e02c47bb6e821470d146ca4648f6592f9/src/HooksTrampoline.sol#L39-L76) · [Hook parameters](/cow-protocol/reference/core/intents/hooks#specification)
+
+## ComposableCoW {#composablecow}
+
+For a Safe, configure its ERC-1271 verifier and call `ComposableCoW.create` from the order-owning Safe to authorize a single conditional order. Set `dispatch` to `true` if the relay watches the creation event. The handler can generate a concrete order when the condition is met. A watch-tower or your own relay reads the order and signature and submits them to the Order Book. Registration, relay acceptance and a fill are separate events. Save the submitted order UID and [track its executions](/build/guides/track-an-order#find-executions-and-confirm-settlement).
+
+Use the [programmatic orders overview](/cow-protocol/concepts/order-types/programmatic-orders) to choose between a limit, TWAP, oracle stop-loss and a custom condition. For a two-feed example, [build an oracle stop-loss order](/build/advanced/programmatic-orders/stop-loss). To implement a handler, start with [Write a custom conditional order](/build/advanced/programmatic-orders/custom-conditional-order) and use [Relay and monitor conditional orders](/build/advanced/programmatic-orders/relay-and-monitor) to plan discovery, submission and recovery.
+
+Sources: [Owner authorization and event](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L108-L122) · [Order generation and validation](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L169-L256)
+
+## Flash loans {#flash-loans}
+
+Use a compatible lender and borrower adapter when you need temporary funds inside settlement. An authorized solver starts the loan-enabled settlement through `FlashLoanRouter`. The lender's repayment check requires the principal and any applicable premium back in that transaction. If repayment fails, the loan and settlement revert together. Check the lending position's permissions for debt repayment and collateral withdrawal before choosing the route.
+
+Start with [Lender integration](/cow-protocol/concepts/flash-loans/integrators) for the metadata and adapter checks, then follow [the settlement flow](/cow-protocol/concepts/flash-loans/how-it-works). For Aave V3 collateral swaps, see the [Flash Loans SDK reference](/reference/sdks/flash-loans). The [Aave debt repayment recipe](/cow-protocol/tutorials/cow-swap/flash-loans) covers the buy order, adapter permissions and fill checks.
+
+Sources: [Router entry and callback](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/FlashLoanRouter.sol#L52-L117) · [Aave repayment boundary](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/AaveBorrower.sol#L18-L41) · [Router and borrower interfaces](/cow-protocol/reference/contracts/periphery/flashloans)
+
+## Atomic bundles {#atomic-bundles}
+
+The solver calls a wrapper that can run logic around the settlement call. `CowWrapper` authenticates its caller and propagates reverts from the next wrapper or settlement. An invoked wrapper can revert the transaction when a required result is missing. Solver rules govern order-to-wrapper pairing. On-chain, the settlement contract checks its authorized caller and each trade independently of the signed wrapper request. Make a trade that depends on the wrapper fail without its prerequisite, and make the wrapper check for the expected settlement result.
+
+`metadata.wrappers[].isOmittable: true` lets solvers skip that wrapper. The default `false` requires solvers to include the requested wrapper and its data as supplied. Check that the wrapper is on the selected settlement's allowlist. For a new wrapper, the pinned builder guide describes requesting staging allowlist access from the protocol team and obtaining DAO approval for production. [Attach the wrapper to an order](./atomic-bundles/use-in-an-order.mdx). [Build a bundle contract](/cow-protocol/integrate/wrappers#for-bundle-developers) to implement a wrapper.
+
+Sources: [Wrapper invocation](https://github.com/cowprotocol/euler-integration-contracts/blob/ea031079f82e2c039fcda31f1fa367ad0e3c4f23/src/CowWrapper.sol#L151-L234) · [Settlement entry point](https://github.com/cowprotocol/contracts/blob/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/src/contracts/GPv2Settlement.sol#L85-L143) · [Wrapper schema](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/app-data/src/schemas/wrappers/v0.2.0.json) · [Wrapper validation](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/order-validation/src/wrappers.rs#L47-L69) · [Solver rules for optional wrappers](https://github.com/cowprotocol/docs/blob/5c8b9c2eca4c5025fe54faffdc0cda3855191c9d/docs/cow-protocol/integrate/wrappers.mdx#L171-L188) · [Staging and production approval](https://github.com/cowprotocol/docs/blob/5c8b9c2eca4c5025fe54faffdc0cda3855191c9d/docs/cow-protocol/integrate/wrappers.mdx#L33-L43)
+
+</div>

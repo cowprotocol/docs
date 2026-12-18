@@ -1,0 +1,42 @@
+---
+title: "appData"
+description: "Build, hash and register the exact appData document for an EVM order."
+---
+
+<span id="this-page-will-cover" />
+
+An EVM order signs a 32-byte `appData` digest of an exact JSON string. The Order Book uses the full document to resolve metadata. Set a stable `appCode` for attribution, include the schema `version` and put supported settings under `metadata`. Treat the document as public and keep credentials out of it. [appData v1.16.0 schema lookup](/cow-protocol/reference/core/intents/app-data#schema)
+
+For version selection, validation and CID conversion, see the [appData SDK reference](/reference/sdks/app-data).
+
+## Build and hash the document
+
+Serialize once. Hash the UTF-8 bytes of the resulting string with Ethereum **Keccak-256**. Retain that exact string for registration and submission. Changing whitespace, key order, or a trailing newline changes the bytes and therefore the digest.
+
+```js
+import { keccak256, toUtf8Bytes } from 'ethers'
+
+export function buildMetadata(appCode) {
+  const fullAppData = JSON.stringify({ version: '1.16.0', appCode, metadata: {} })
+  const appDataHash = keccak256(toUtf8Bytes(fullAppData))
+  return { fullAppData, appDataHash }
+}
+```
+
+The pinned Trading SDK generates the document and returns `appDataInfo.fullAppData` and `appDataInfo.appDataKeccak256` with the quote. Keep those values together for the built order. If you merge advanced settings, review the resulting document and use its final digest and UID before requesting authorization. [Trading SDK 2.8.1](https://www.npmjs.com/package/@cowprotocol/sdk-trading/v/2.8.1) · [Backend hash function](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/app-data/src/app_data_hash.rs#L100-L105)
+
+## Keep the sign and submit fields straight
+
+| Step | Field or request |
+| --- | --- |
+| **Sign the order** | The typed-data order has `appData: appDataHash`, the hex digest. |
+| **Send the document with a quote or order** | In the JSON body, `appData` is the full document **as a string**. You can also set `appDataHash` to check that the service derives the expected hash. |
+| **Use a registered digest** | Before using a hash-only order payload, register the exact document in the matching environment with `PUT /api/v1/app_data/{hash}`, body `{ "fullAppData": "…" }`. Use the digest in the payload’s `appData` field. |
+
+For separate registration, call `api.uploadAppData(appDataHash, fullAppData)` to make the same PUT request. The endpoint returns the hash as a JSON string with 201 for a new registration or 200 if it already exists. To verify availability, `GET /api/v1/app_data/{hash}` returns `{ "fullAppData": "…" }`. Compare the returned string with the saved one and recompute its digest if needed. [AppData lookup and registration](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L623-L711) · [Order submission fields](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L1184-L1241)
+
+With HTTP, sign the hash and include the full document and matching hash in the POST. The Trading SDK can generate and submit these fields with the order. If the service reports `AppDataHashMismatch`, compare the actual submitted UTF-8 string with the saved one. Restore the exact signed document or rebuild and obtain fresh authorization for the new digest. [Order message and HTTP body](/reference/order-model/order-schema) · [Trading SDK](/reference/sdks/trading)
+
+## Review metadata that changes execution
+
+`appCode` identifies the integration. Supported metadata can affect a trade. Show any [partner fee](/governance/fees/partner-fee#add-a-partner-fee-to-an-evm-quote), [hooks](/cow-protocol/reference/core/intents/hooks) or [replacement instructions](/build/guides/cancel-or-replace#replace-choose-the-boundary-you-need) to the user before signing. Review the schema and the feature’s requirements before adding it. A changed appData digest changes the authorization and [order UID](/reference/errors#uncertain-submission).

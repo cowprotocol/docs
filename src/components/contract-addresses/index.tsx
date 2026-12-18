@@ -1,37 +1,9 @@
 import Link from '@docusaurus/Link';
 import React from 'react';
+import {defaultFragment, explorerByChain, explorerUrl} from './explorers.mjs';
 
-export const explorerByChain = {
-  "Ethereum": "https://etherscan.io",
-  "Sepolia": "https://sepolia.etherscan.io",
-  "Gnosis": "https://gnosisscan.io",
-  "Base": "https://basescan.org",
-  "Arbitrum One": "https://arbiscan.io",
-  "Avalanche": "https://snowscan.xyz",
-  "Polygon": "https://polygonscan.com",
-  "BNB": "https://bscscan.com",
-  "Linea": "https://lineascan.build",
-  "Plasma": "https://plasmascan.to",
-  "Optimism": "https://optimistic.etherscan.io",
-  "Ink": "https://explorer.inkonchain.com",
-} as const;
-
+export {explorerByChain, explorerUrl};
 export type ChainName = keyof typeof explorerByChain;
-
-interface ExplorerUrlOptions {
-  /**
-   * Which parameters to append after the Explorer URL. For example, #code
-   * points to the contract code.
-   */
-  urlTrailing?: string | undefined,
-}
-export function explorerUrl(chain: ChainName, address: string, params?: ExplorerUrlOptions) {
-  const urlTrailing = params?.urlTrailing ?? "";
-  if (!(chain in explorerByChain)) {
-    throw new Error(`Explorer URL for chain ${chain} is not known`);
-  }
-  return `${explorerByChain[chain]}/address/${address}/${urlTrailing}`;
-}
 
 interface ExplorerLinksOptions {
   /**
@@ -54,7 +26,7 @@ interface ExplorerLinksOptions {
 export function explorerLinks(chainsParam: ChainName[] | ChainName, address: string, options?: ExplorerLinksOptions): React.ReactNode {
   const chains = asArray(chainsParam);
   const separator = options?.separator ?? ", ";
-  const urlTrailing = options?.urlTrailing ?? "#code";
+  const urlTrailing = options?.urlTrailing ?? defaultFragment;
   return chains.reduce(
     (acc, chain) => {
       if (acc.length) {

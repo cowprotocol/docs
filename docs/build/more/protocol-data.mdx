@@ -1,0 +1,53 @@
+---
+title: Query protocol data
+description: Choose the Order Book for order fills or an indexed EVM subgraph for protocol totals and volume.
+---
+
+<span id="this-page-will-cover" />
+
+## Choose the source
+
+| What you need | Where to read it |
+| --- | --- |
+| Fills for an EVM order or owner | Use [EVM `GET /api/v2/trades`](/cow-protocol/reference/apis/orderbook/get-api-v2-trades) with exactly one of `orderUid` or `owner`. Paginate the results and use the [settlement receipt and logs](/build/guides/track-an-order#find-executions-and-confirm-settlement) to verify execution. |
+| Fills for a Solana order or owner | Use [Solana `GET /api/v2/trades`](/reference/apis/orderbook-solana/get-api-v2-trades) on the original deployment. Use the settlement signature and instruction index to identify and [verify each fill](/cow-protocol/integrate/solana#verify-executions-and-settlement). |
+| Total orders or volume over time on one EVM chain | Query the indexed EVM subgraph for that chain. Keep the chain and indexer in the report's scope. Indexed totals can lag chain activity. [Subgraph reference](/reference/sdks/subgraph) |
+
+Choose the intended chain and environment in [Networks and deployments](/reference/networks-and-deployments). Select the subgraph endpoint separately. Each query below covers the data indexed by one EVM subgraph deployment.
+
+## Read totals and daily volume
+
+Save this as `protocol-volume.mjs` and run `node protocol-volume.mjs` with Node.js 22 or later. Set `COW_SUBGRAPH_URL` in your server environment to the GraphQL endpoint for the chain you want to report on. A gateway URL can contain a key. Keep it out of browser code, logs and source control. [Gateway setup and Ethereum example](/reference/sdks/subgraph#select-an-endpoint)
+
+```js
+const endpoint = process.env.COW_SUBGRAPH_URL
+if (!endpoint) throw new Error('Set COW_SUBGRAPH_URL in the server environment')
+
+const query = `query ProtocolVolume($days: Int!) {
+  totals(first: 1) {
+    orders
+    volumeUsd
+  }
+  dailyTotals(first: $days, orderBy: timestamp, orderDirection: desc) {
+    timestamp
+    volumeUsd
+  }
+}`
+
+const response = await fetch(endpoint, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ query, variables: { days: 7 } }),
+  redirect: 'error',
+  signal: AbortSignal.timeout(10_000),
+}).catch(() => null)
+if (!response) throw new Error('Subgraph transport failed')
+if (!response.ok) throw new Error(`Subgraph HTTP ${response.status}`)
+
+const payload = await response.json().catch(() => null)
+if (!payload?.data || payload.errors?.length) throw new Error('Subgraph query failed')
+
+console.log(payload.data)
+```
+
+This read-only query returns `data.totals` as an array and `data.dailyTotals` as up to seven indexed buckets, newest first. Use the returned timestamps to plot the series. Keep decimal amounts as strings or use a decimal library. A missing row or null volume is missing data. For the SDK shapes, hourly buckets and a custom query, see the [Subgraph reference](/reference/sdks/subgraph). [Pinned query shapes](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/subgraph/src/queries.ts#L6-L45)

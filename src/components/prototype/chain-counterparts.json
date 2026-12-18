@@ -1,0 +1,15 @@
+{
+  "build/README": "build/solana/README",
+  "cow-protocol/integrate/sdk": "build/solana/quickstart-sdk",
+  "cow-protocol/integrate/api": "build/solana/quickstart-api",
+  "build/get-started/networks-and-environments": "build/solana/environments",
+  "cow-protocol/reference/core/intents/README": "build/solana/concepts/intent-model",
+  "cow-protocol/concepts/how-it-works/how-intents-are-formed": "build/solana/concepts/quotes",
+  "build/concepts/approvals": "build/solana/concepts/approvals",
+  "build/guides/place-orders": "build/solana/guides/place-orders",
+  "build/guides/trade-from-a-safe": "build/solana/guides/trade-from-a-squads-vault",
+  "build/guides/track-an-order": "cow-protocol/integrate/solana",
+  "build/guides/cancel-or-replace": "build/solana/guides/cancel",
+  "build/ship/test-and-go-live": "build/solana/test-and-go-live",
+  "build/ship/troubleshooting": "build/solana/troubleshooting"
+}

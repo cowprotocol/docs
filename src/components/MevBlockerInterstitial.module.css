@@ -1,45 +1,27 @@
  .card {
    width: min(640px, 100%);
-   margin: 0;
-   background: #ffffff;
+   margin: clamp(2rem, 8vh, 6rem) auto;
+   text-align: center;
+   background: var(--cow-bg-subtle);
+   border: 1px solid var(--cow-border);
    border-radius: 28px;
-   box-shadow: 0 24px 60px rgba(96, 62, 45, 0.18);
+   box-shadow: var(--cow-shadow);
    padding: 40px 40px 36px;
-   color: #1b1b1b;
+   color: var(--cow-text);
    font-family: "Onest", "Trebuchet MS", "Segoe UI", sans-serif;
  }
 
- .tag {
-   display: inline-flex;
-   align-items: center;
-   gap: 10px;
-   background: #f3d5c7;
-   color: #d4552c;
-   text-transform: uppercase;
-   letter-spacing: 0.08em;
-   font-weight: 700;
-   font-size: 12px;
-   padding: 8px 16px;
-   border-radius: 999px;
- }
-
  .title {
-   margin: 22px 0 12px;
+   margin: 0 0 12px;
+   color: var(--cow-heading);
    font-size: clamp(32px, 4vw, 46px);
    line-height: 1.06;
    font-weight: 800;
  }
 
- .text {
-   margin: 0 0 14px;
-   font-size: 18px;
-   line-height: 1.5;
-   color: #6e5e54;
- }
-
  .countdown {
    font-weight: 600;
-   color: #1b1b1b;
+   color: var(--cow-heading);
  }
 
  .button {
@@ -48,56 +30,43 @@
    justify-content: center;
    margin-top: 16px;
    padding: 14px 28px;
-   background: #d4552c;
-   color: #ffffff;
+   background: var(--cow-accent);
+   color: var(--cow-on-accent);
    font-weight: 700;
    font-size: 18px;
    border-radius: 999px;
    text-decoration: none;
-   transition: transform 160ms ease, box-shadow 160ms ease;
-   box-shadow: 0 12px 24px rgba(212, 85, 44, 0.3);
+   transition: transform 160ms ease;
    text-align: center;
  }
 
  .button:hover,
  .button:focus {
    transform: translateY(-1px);
-   box-shadow: 0 16px 28px rgba(212, 85, 44, 0.38);
-   background: #b94724;
    text-decoration: none;
-   color: #ffffff;
+   color: var(--cow-on-accent);
  }
 
  .announcement {
    margin: 14px 0 0;
    font-size: 18px;
-   color: #6e5e54;
+   color: var(--cow-text-muted);
  }
 
  .announcementLink {
-   color: #1f5aa6;
+   color: var(--cow-link);
    font-weight: 600;
  }
 
  .announcementLink:hover,
  .announcementLink:focus {
-   color: #b94724;
+   color: var(--cow-link);
  }
 
- .fallback {
-   margin-top: 18px;
-   font-size: 16px;
-   color: #6e5e54;
- }
-
- .fallbackLink {
-   color: #1f5aa6;
-   font-weight: 600;
- }
-
- .fallbackLink:hover,
- .fallbackLink:focus {
-   color: #b94724;
+ @media (min-width: 997px) {
+   :global(html.docs-doc-page) main[class*='docMainContainer_'] > :global(.container):has(.card) {
+     padding-inline: 0;
+   }
  }
 
  @media (max-width: 520px) {
