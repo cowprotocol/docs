@@ -220,7 +220,6 @@ where $$B$$ is the quote budget and $$m_j$$ is solver $$j$$'s quote metric. The 
 
 **Current metric: local payments from the quote budget of each executed order.**
 Each solver's share of the quote budget is proportional to its local payments, which are paid from the quote budgets that the executed orders themselves contributed.
-Up to and including the accounting period ending on December 15, 2026, the metric instead gave every order in scope the same weight, independent of the protocol revenue earned from the order.
 
 The metric is computed in two steps.
 
@@ -251,7 +250,8 @@ $$
 $$
 
 and solvers outside $$T_o$$ receive no local payment for that order.
-The offset $$\delta$$ is equal to $$1 \;\textrm{bps}$$.
+The offset $$\delta$$ is equal to $$1 \;\textrm{bps}$$ (0.0001).
+It prevents a quote that matches the executed price exactly from receiving the whole quote budget of the order.
 
 The quote metric of solver $$i$$ for an accounting period is the sum of its local payments,
 
