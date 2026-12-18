@@ -1,36 +1,45 @@
 ---
 sidebar_position: 1
+description: "See what an EVM trading intent authorizes and how approval, submission and settlement each work."
 ---
 
 # Intents
 
-Rather than placing orders by _**signing a raw transaction**_ that executes directly on-chain (i.e. as happens on Uniswap or SushiSwap), CoW Protocol users place orders by _**signing an "intent to trade" message**_ that specifies parameters like the assets and amounts they would like to trade.
-An intent is not an executable user transaction. It is a signed expression of trading constraints. Solvers compete to construct settlement solutions that satisfy those constraints, and the settlement contract verifies the user’s signature and settlement conditions before execution. 
+A trading intent describes an **acceptable outcome**, rather than prescribing every pool and contract call needed to reach it. For example: sell 1 WETH for at least a specified amount of USDC, deliver it to a chosen receiver, and finish no later than a particular time.
 
-There are a number of [financial](#financial-benefits-of-intents) and [technical](#technical-benefits-of-intents) advantages to intent-based trading.
+The route can change as liquidity changes while the authorized limits stay fixed. An authorized order can still remain unfilled.
 
-## Financial Benefits of Intents
+## What the trader authorizes
 
-When a user places a trade directly on-chain, the execution path is set in stone and the trader receives whatever price (+/- slippage) the AMM or aggregator they're trading on gives them. 
+On the ordinary EVM path, the signed order commits to the sell/buy tokens and amounts, receiver, validity timestamp, buy/sell kind, partial-fill policy, fee amount, balance locations and `appData` hash. The signing domain identifies the settlement deployment and chain ID used at deployment. Supported smart-contract authorization and on-chain pre-signing are alternatives to an externally owned account’s message signature.
 
-Thanks to its intent-based architecture, CoW Protocol separates user intent expression from settlement-route optimization. Independent [solvers](./solvers) compete to find valid settlement paths that satisfy user-signed constraints.
+For a sell order, the buy amount specifies the minimum return for the full sell quantity; partial fills must respect the corresponding price ratio. For a buy order, the sell amount bounds the price paid for the specified buy quantity. The separate signed `feeAmount`, when nonzero, is charged in the sell token in addition to the traded sell amount, proportionally for partial fills. Modern quote flows can instead reflect costs in the execution amounts. Together, the amounts and fees determine the total debit.
 
-Solvers not only scan all available on-chain liquidity (similar to a DEX aggregator) they also provide extra price improvements in several ways:
+The receiver can differ from the owner whose funds are spent. On EVM, a zero receiver means the owner. The contract verifies the signed `appData` commitment; execution of metadata instructions such as hooks also depends on the integration and competition rules. See the [formal order model](/cow-protocol/reference/core/intents) and [enforcement boundaries](/protocol/security).
 
-- [**Coincidence of Wants**](../how-it-works/coincidence-of-wants): Direct P2P (peer-to-peer) matching for two or more users who have expressed opposite buy and sell intents for the same token pair.
-  This optimization, enabled by batch auctions, allows users to bypass liquidity provider (LP) fees and it reduces the gas fees for trading as orders don't need to interact with other non-CoW Protocol smart contracts.
-- **Private Market Maker Inventory**: Many solvers have access to off-chain liquidity through CEX inventory, integration with private market makers, or private liquidity of their own.
-  This allows them to fill certain trades at better prices than what may be available through on-chain AMMs at any given time.
-- [**MEV Protection**](../benefits/mev-protection): On CoW Protocol, users are never exposed to MEV bots. Instead, solvers compete to provide settlement solutions for batches of intents. The winning solver must satisfy the prices and constraints signed by users and bears the execution-path and MEV risk associated with sourcing that settlement.
-  In addition, solvers submit all orders in a batch at a uniform clearing price, meaning there is no advantage to re-ordering trades (the basis of all MEV exploitation).
+## Authorization, approval, submission and settlement
 
-## Technical Benefits of Intents
+These are distinct steps:
 
-The intent-based architecture of CoW Protocol also provides a number of technical benefits: 
+| Step | What it does | What it does not establish |
+| --- | --- | --- |
+| Authorize the order | Makes particular trading conditions executable through the supported signature/pre-sign scheme. | A fill or a reservation of funds. |
+| Approve token spending | Lets the environment-specific Vault Relayer transfer ERC-20 sell tokens during an authorized EVM settlement. | An order, a payment to a solver, or escrow of the approved amount. |
+| Submit to the order book | Asks the service to accept and make the order available for execution. | On-chain completion or a guarantee that a solver will include it. |
+| Settle | Executes the transaction’s checks and transfers; updates fill state. | Finality before the chain’s confirmation policy is satisfied. |
 
-- Enabling [solvers](./solvers) to construct and submit settlement solutions involving different types of transactions, not only trades, based on user-defined parameters and relevant on-chain conditions.
-- Establishing additional rules for the way orders settle on-chain, such as uniform clearing prices (where trades with the same token pair in the same batch are cleared at the same price) and [fairness filtering](/cow-protocol/reference/core/auctions/competition-rules#off-chain-protocol) when selecting batched solutions (a batched solution is not selected if, for some token pair and direction, it gives a worse outcome than the best solution proposed for that pair and direction alone)
-- Allowing users to pay gas fees in their *sell token* without needing to hold the chain-native token (like ETH) in their wallet
-- Eliminating fees for failed transactions
-- Allowing users to place multiple orders at once
-- Allowing the protocol to settle orders in batches, generating efficiencies from [Coincidence of Wants](../how-it-works/coincidence-of-wants) or gas savings.
+Ordinary ERC-20 funds stay in the wallet until settlement, so balance and allowance must still be sufficient then. Native-token wrappers, deposits, smart-contract orders and other specialized paths may have different funding steps.
+
+**Solana uses a different authorization path:** an owner-signed creation transaction establishes an order PDA, and token-account delegation authorizes later spending. Sponsored API acceptance can precede on-chain creation; sponsorship is conditional, with no automatic owner-funded fallback. Creation, indexing and settlement are separate observations. See the [Solana lifecycle guide](/cow-protocol/integrate/solana) for creation and settlement tracking.
+
+## Financial benefits of intents
+
+Solvers compete to find routes that satisfy the order while reducing costs or improving the return. [Peer matching](/cow-protocol/concepts/how-it-works/coincidence-of-wants), shared routing and access to private inventory can help. A trader does not need to select every intermediate pool.
+
+The trader still chooses an acceptable price/slippage tolerance, expiry and receiver. A quote is an estimate, and any [surplus](/cow-protocol/concepts/benefits/price-improvement) depends on the actual fill and fees. Delegated settlement also supports [MEV mitigation](/cow-protocol/concepts/benefits/mev-protection).
+
+## Technical benefits of intents
+
+The separation lets applications express constraints once while solvers construct the execution. Batching can reduce external interactions, and solvers submit and pay native gas for the ordinary EVM settlement transaction, recovering applicable costs through the trade economics. Users may still need native gas for approvals, on-chain cancellation or specialized order creation.
+
+Follow [Life of an order](/cow-protocol/concepts/how-it-works/flow-of-an-order) for a worked example, or go straight to a [quickstart](/build).

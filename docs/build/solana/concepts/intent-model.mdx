@@ -1,0 +1,35 @@
+---
+title: "The intent model"
+description: "Inspect the exact terms a Solana transaction authorizes and keep its intent, order address and metadata linked."
+---
+
+<span id="this-page-will-cover" />
+
+## Inspect the terms the owner authorizes {#inspect-the-intent}
+
+`CreateOrder` creates the order account on-chain. The program checks that the owner of the encoded intent signed the instruction. For a wallet this is a signature on the Solana creation transaction. When the order owner is a program-derived address (PDA), the program that derived it can sign the inner instruction with its seeds through `invoke_signed`. A [Squads vault](../guides/trade-from-a-squads-vault.mdx) uses this path. Before signing, inspect the final built instruction and the rest of the transaction, including any approval and the fee and rent payers. [Pinned `CreateOrder` interface](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/instruction/create_order.rs#L16-L48)
+
+In v0.5, the instruction's first byte is `2`, followed by these 213 intent bytes. Review amounts as integer base units. [Pinned encoding](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/data/intent.rs#L214-L248)
+
+| Intent fields | What to verify |
+| --- | --- |
+| Owner, sell account and mint, buy account and mint | Five 32-byte keys. Check the exact source and receiver accounts, including the wallet destination when buying native SOL. |
+| Sell amount, buy amount, `validTo` | Two little-endian `u64` amounts and a little-endian `u32` Unix timestamp in seconds. A sell specifies the exact sell amount and minimum buy. A buy specifies the exact buy amount and maximum sell. |
+| Flags | One byte. Bit 1 selects a buy, bit 2 enables partial fills, and reserved bits stay clear. A fill-or-kill order completes its exact side in one settlement. Partial fills must meet the limit price on each settlement and stay within the exact side cumulatively. |
+| `appData` | The final 32 bytes. When using a metadata document, these are its Keccak-256 digest. |
+
+[Fill and limit checks](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/src/processor/begin_settle.rs#L377-L443) · [Verify the quoted amounts](./quotes.mdx#check-the-intent)
+
+## Identify the order and its transaction {#identify-the-order}
+
+- **UID.** SHA-256 of the 213 intent bytes. Use `0x` plus the hex digest for Order Book reads, or the SDK's final `buildOrder()` or `buildLimitOrder()` result `orderId`.
+- **Order PDA.** Derived from the versioned settlement seed, raw UID bytes and `order` under the selected program ID. Read it through RPC. Check the final `orderPda` and intent even if you have already previewed the quote. SDK build overrides can change the receiver, expiry or appData and rederive both identifiers. [Pinned order PDA](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/pda/order.rs#L18-L42)
+- **Transaction signature.** Identifies one attempt. Changing only the recent blockhash or payer changes the transaction message and requires fresh authorization, while the same intent keeps its UID and PDA under the same program and version. For a sponsored bundle, the owner's partial signature cannot stand in for the eventual fee-payer signature. [Track the identifiers](/cow-protocol/integrate/solana#three-identifiers-three-jobs)
+
+`CancelOrder` uses the owner-authorized transaction to set the account's cancelled flag. When creation may still land, supplying the exact intent can create the PDA in a cancelled state. Derive and compare the canonical PDA before asking the wallet, then reconcile fills and expiry through the [cancellation guide](../guides/cancel.mdx).
+
+## Register the exact metadata document {#register-appdata}
+
+The program stores opaque `appData` bytes. The Order Book resolves a digest to the full metadata document. Quoted SDK builds return the exact document and digest as `appDataInfo`. For a [caller-priced order](../guides/place-orders.mdx#build-a-limit-order), keep the result of `buildSolanaAppData` yourself. `buildLimitOrder` takes the bytes you provide and leaves the document with the caller. Check that its digest matches the final intent before registering it. [Pinned Solana SDK](https://www.npmjs.com/package/@cowprotocol/sdk-trading-solana/v/2.0.0)
+
+Register before submission with `orderBookApi.uploadAppData(appDataInfo.appDataKeccak256, appDataInfo.fullAppData)` on the matching environment. For HTTP use `PUT /api/v1/app_data/{hash}` with `{ "fullAppData": "<exact JSON string>" }`. A `201` registers the document and `200` means it already exists. If the response is lost, read `GET /api/v1/app_data/{hash}` and compare the exact `fullAppData` before proceeding. Keep the original JSON string and digest together. Reformatting the string can change the bytes and hash. [Pinned registration endpoint](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L462-L535)

@@ -1,202 +1,183 @@
 ---
 sidebar_position: 6
+title: Auction instance and solution schema
+description: "Look up the fields the EVM driver sends to a solver engine and the trades, prices and interactions it expects back."
 ---
 
-# Schemas
+# Auction instance and solution schema
 
-The purpose of this section is to provide an overview of the main API of the solve engine.
-
-All the instances and solutions of the batch auction problem are formatted in [JSON](https://www.json.org/json-en.html). In this section, we describe these schemas.
-
-The api spec and schema can be found [here](https://docs.cow.fi/cow-protocol/reference/apis/solver).
-
-:::caution
-
-To avoid precision loss, some numerical literals are encoded as strings, referred below as _stringified_.
-
-:::
+The EVM reference driver sends an auction to the solver engine’s `POST /solve` endpoint. The engine returns candidate trades, prices and interactions. The driver encodes and simulates them before sending scored candidates to Autopilot. [Engine API](/cow-protocol/reference/apis/solver) · [Driver API](/cow-protocol/reference/apis/driver)
 
 ## Instances (input)
 
-The instance json that solver engines currently receive contains five keys:
-- `id`
-- `tokens`
-- `orders`
-- `deadline`
-- `surplusCapturingJitOrderOwners`
-
-We now explain what each of these entries contains.
+For a regular auction, read `id`, `tokens`, `orders`, `liquidity`, `effectiveGasPrice`, `deadline` and `surplusCapturingJitOrderOwners`. The driver can send an empty liquidity list. `effectiveGasPrice` is an integer string in wei per unit of gas. Keep token amounts and prices as integers throughout the calculation.
 
 ### `id`
 
-This key is an (internal) integer identifier for the auction, that is encoded and sent as a string. In the case where the instance corresponds to a quote request, this identifier is set to `null`.
+The competition auction ID is a string. On a quote request the driver sends `id: null`, includes `priceQuality` and supplies a `quoteId`. [Driver auction mapping](https://github.com/cowprotocol/services/blob/a43632e1551cd53767703e62285b6ca9f235fdae/crates/driver/src/infra/solver/dto/auction.rs#L70-L87) Use the competition ID to look up a [published EVM competition](/cow-protocol/reference/apis/orderbook/get-api-v2-solver-competition-auction-id).
 
 ### `tokens`
 
-This key lists all tokens that appear in some order or AMM in the batch auction instance. It is a dictionary, mapping the token key (which is the smart contract address of the token) to the following information:
-
-- `decimals`: an integer equal to the number of decimals of the token.
-- `symbol`: a string denoting the shorthand name of the token (e.g., "WETH", "DAI").
-- `referencePrice`: a float that corresponds to the price of the smallest denomination of the token with respect to a _reference token_ (for mainnet, the reference token is WETH, and its referencePrice is 1000000000000000000). Only tokens that are traded by at least a user order will necessarily have non-null referencePrice, while the rest of the tokens are allowed to have a `null` referencePrice. These prices are used when evaluating the score of a given solution, and can be thought of as a way of converting and expressing all relevant quantities in WETH (note that, initially, the surplus of different orders can be denominated in different tokens), and aggregating them all in a single value, denominated in WETH.
-- `availableBalance`: a stringified integer that describes the amount (in the token's lowest denomination) of the token currently stored in the settlement contract ([internal buffers](/cow-protocol/reference/core/definitions#buffers)). This information is relevant when a solver attempts to [internalize an interaction](#using-internal-buffers).
-- `trusted`: this is a boolean flag that specifies whether the contract is willing to store the token as part of an [internalized interaction](#using-internal-buffers).
-
-We now share two example token entries corresponding to [WETH](https://etherscan.io/address/0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2) and [USDC](https://etherscan.io/token/0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48):
-
-```json
-"0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": {
-    "decimals": 18,
-    "symbol": "WETH",
-    "referencePrice": "1000000000000000000",
-    "availableBalance": "590308372204674634",
-    "trusted": true
-}
-```
-```json
-"0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": {
-    "decimals": 6,
-    "symbol": "USDC",
-    "referencePrice": "449666048539228625975640064",
-    "availableBalance": "2625685411",
-    "trusted": true
-}
-```
-We clarify a few things regarding the entries above. The referencePrice of a token, viewed in isolation, is just a number and does not have inherent meaning. However, the referencePrice suggests an (approximate) exchange rate between two tokens, and this is the reason these prices are used to convert a quantity denominated in some token to WETH. Specifically, we usually have that `WETH` has a referencePrice of 1000000000000000000, which should be interpreted as 1 wei = 1/10<sup>18</sup> `WETH` (since `WETH` has 18 `decimals`) has a price of 1000000000000000000. This implies that the `referencePrice` of `USDC`, which here is set to 449666048539228625975640064, means that one atom of USDC, i.e., 1/10<sup>6</sup> of 1 `USDC` has a price of 449666048539228625975640064, given that 1 wei has price 1000000000000000000. This suggests that 1 USDC is equal to referencePrice(USDC) * 10<sup>6</sup> / (referencePrice(WETH) * 10<sup>18</sup>) = 0.0004496660485392286 WETH, or equivalently, that 1 WETH is equal to 2223.87259 USDC.
-
-:::note
-
-Both tokens above are accepted for internalization.
-
-:::
+The keys are token contract addresses. Each entry describes the token’s decimals, symbol, reference price, settlement buffer balance and whether the token is trusted for internalization. A reference price, when available, is an integer string equal to the number of native-token atoms per token atom, scaled by 10¹⁸. For example, the fixture below uses `"1000000000000000000"` for WETH. Use `availableBalance` and `trusted` when deciding whether to [use internal buffers](#using-internal-buffers).
 
 ### `orders`
 
-This key maps to a list containing the set of orders in the batch. Each entry in the dictionary corresponds to an order, which is a dictionary containing the following:
-
-- `uid`: this is the unique identifier of the order.
-- `sellToken`: a string denoting the address of the sell token.
-- `buyToken`: a string denoting the address of the buy token.
-- `sellAmount`: a stringified integer denoting the sell amount solvers should use when computing a solution, measured in terms of the smallest denomination of the sell token. It can be smaller than `fullSellAmount` for two reasons: it's reduced by any amount already executed on a partially fillable order, and it's scaled down to net out any volume-based protocol/partner fee, so solvers can use it directly without worrying about fees.
-- `buyAmount`: the buy-side counterpart to `sellAmount`, measured in terms of the smallest denomination of the buy token. It can be smaller than `fullBuyAmount` for the same two reasons.
-- `fullSellAmount`: a stringified integer denoting the order's original sell amount as signed by the user, measured in terms of the smallest denomination of the sell token. It stays constant across auctions and is the limit the driver must not violate once fees are charged.
-- `fullBuyAmount`: a stringified integer denoting the order's original buy amount as signed by the user, measured in terms of the smallest denomination of the buy token. It stays constant across auctions and is the limit the driver must not violate once fees are charged.
-- `created`: creation time of the order, denominated in epoch seconds.
-- `validTo`: integer indicating the time until which the order is valid.
-- `kind`: a string of the set {"sell", "buy"}, describing whether the order is a `sell` or `buy` order.
-- `receiver`: the address that should receive the bought tokens.
-- `owner`: the address that created the order.
-- `partiallyFillable`: a boolean indicating whether the order may be partially matched (_true_), or if it is Fill-or-Kill order (_false_).
-- `executed`: the token amount that has already been filled.
-- `preInteractions: an array of interactions that must be executed before the order can be filled.
-- `postInteractions: an array of interactions that must be executed after the order has been filled.
-- `sellTokenBalance`: a string of the set {"erc20", "internal", "external"}
-- `buyTokenBalance`: a string of the set {"erc20", "internal"}
-- `class`: a string of the set {"market", "limit"}, indicating the order class.
-- `appData`: 32 bytes encoded as hex with `0x` prefix.
-- `signingScheme`: a string of the set {"eip712", "ethsign", "presign", "eip1271"}.
-- `signature`: hex encoded bytes with `0x` prefix.
-- `protocolFees`: array of any protocol fee policies that apply to the order.
-- `quote`: the winning quote for that order.
-- `penaltyCapNative`: a stringified integer denoting the cap on the penalty a solver can incur for winning this order but not settling it within the auction deadline, measured in terms of the smallest denomination of the native token of the chain. See the [solver rewards](/cow-protocol/reference/core/auctions/rewards#penalty-caps) page for how this cap is computed and used.
-
-  We clarify here that all `market` orders have a potentially non-zero predetermined fee, while all `limit` orders have necessarily a zero signed fee, and the actual fee charged to the order is computed and provided by the solvers when they propose an execution of such an order. More details are provided in the [solutions section](#solutions-output).
-
-An example Fill-or-Kill user limit buy order that sells 1000 [COW](https://etherscan.io/token/0xdef1ca1fb7fbcdc777520aa7f396b4e015f497ab) for at least 284.138335 USDC [USDC](https://etherscan.io/token/0xba100000625a3754423978a60c9317c58a424e3d) is given below:
-
-```json
-{
-    "uid": "0xaa4eb7b4da14b93ce42963ac4085fd8eee4a04170b36454f9f8b91b91f69705387a04752e516548b0d5d4df97384c0b22b64917965a801c1",
-    "sellToken": "0xdef1ca1fb7fbcdc777520aa7f396b4e015f497ab",
-    "buyToken": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
-    "sellAmount": "1000000000000000000000",
-    "buyAmount": "284195174",
-    "fullSellAmount": "1000000000000000000000",
-    "fullBuyAmount": "284138335",
-    "feeAmount": "0",
-    "kind": "sell",
-    "partiallyFillable": false,
-    "class": "limit"
-}
-```
-
-The above entry should be interpreted as follows. It is a Fill-or-Kill order since the flag `partiallyFillable` is set to `false`. Moreover, it is a sell order since its `kind` is set to `sell`. Finally, this is a `limit` order, meaning that it has a zero-signed fee, which implies that the solver is free to choose an appropriate fee to cover its execution cost. This means that, if executed, the user will send a total of 1000000000000000000000 COW atoms to the settlement contract, and the user has signed for a minimum of 284138335 USDC atoms (`fullBuyAmount`). The order also carries a 2 bps volume fee, which the driver will deduct from the buy side once the trade settles. Since the order has not been partially filled, `sellAmount` still equals `fullSellAmount`, but `buyAmount` is scaled up from `fullBuyAmount` to net out that fee: `buyAmount` = `fullBuyAmount` / (1 - 0.0002) = 284138335 / 0.9998 ≈ 284195174.03, rounded down to 284195174. Solvers can then route on `sellAmount`/`buyAmount` while ignoring fees entirely, and once the driver charges its 2 bps cut of the 284195174 USDC bought (≈56839 USDC atoms), the user is left with exactly the signed minimum of 284138335 USDC atoms — so the original limit is never violated. This is the usual case in practice: on most chains, orders between uncorrelated tokens carry a volume-based protocol fee and many orders carry a partner fee, so `buyAmount`/`sellAmount` differ from `fullBuyAmount`/`fullSellAmount` even without any partial fill; the two only coincide when there is no such fee, e.g. for an order between correlated tokens (which are not charged a protocol volume fee) without a partner fee.
-
+Each order identifies its UID, owner, token pair, side, fill policy, validity, token source and destination, pre- and post-interactions, appData hash and signature. Route against the driver’s `sellAmount` and `buyAmount`, which are already adjusted for prior partial fills and any volume-based protocol or partner fee. The `fullSellAmount` and `fullBuyAmount` fields give the original signed amounts; they coincide with `sellAmount` and `buyAmount` when there is no partial fill and no volume-based fee (for example, an order between correlated tokens without a partner fee). The balance fields on this interface are `sellTokenSource` and `buyTokenDestination`. The pinned driver retains `class` for compatibility and emits limit orders on this interface. Some orders also carry a [penalty cap](/cow-protocol/reference/core/auctions/rewards#penalty-caps) or [wrapper requirements](/solvers/build/atomic-bundle-orders).
 
 ### `deadline`
 
-This key is a single entry that is a string corresponding to a time stamp. This timestamp specifies the deadline by which a solution to the auction is required. Responses that go beyond this deadline are considered invalid.
-
-
-## Solutions (output)
-
-The response of a solver engine is a dictionary that contains all the information that is needed to execute the proposed solution. There is a single key, "solutions", that maps to a list of proposed solutions; this means that a solver can propose multiple solutions. The simplest possible response is the _empty solution_, which corresponds to the case where no orders are executed, and is described by the empty list as follows:
-
-```json
-{
-"solutions":
-    []
-}
-```
-Each entry of the `solutions` list describes a solution, which is a dictionary that consists of the following.
-
-### `id`
-
-This key maps to a non-negative integer that can be thought of as an index of the proposed solution and must be unique for each proposed solution. E.g., if a solver decides to propose two solutions, they can use index 0 and 1.
-
-### `prices`
-
-This key specifies the uniform clearing price vector (UCP) that governs the proposed solution. It is a dictionary mapping each token traded by a user order to its computed price. Each price is an stringified unsigned integer, and the whole vector is scale invariant, meaning that multiplying each entry by the same constant will not change anything; thus the scaling is chosen by the solver. We also stress that a solution need only contain prices for the tokens appearing in the executed user orders, and that solvers are free to choose the unit of measure they will use.
-
-An example containing the computed prices of [USDC](https://etherscan.io/token/0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48), [COW](https://etherscan.io/token/0xDEf1CA1fb7FBcDC777520aa7f396b4E015F497aB) and [WETH](https://etherscan.io/token/0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2) is given below.
-
-```json
-"prices": {
-    "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": "389193245742363509576247472",
-    "0xDEf1CA1fb7FBcDC777520aa7f396b4E015F497aB": "137298311435590",
-    "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": "1000000000000000000"
-}
-```
-
-The above entries should be interpreted as follows:
-
-- 1 wei (3rd entry) has a price of 1000000000000000000 = 10<sup>18</sup>.
-- The lowest denomination of `USDC` (1st entry), i.e., 1 / 10<sup>6</sup> of `USDC`, has a price of 389193245742363509576247472 relative to the price of 10<sup>18</sup> that wei has. This translates, for example, to 1 `WETH` having a price of $$\frac{1000000000000000000 \cdot 10^{18}}{389193245742363509576247472 \cdot 10^{6}} \approx 2569.417$$ `USDC`.
-- The lowest denomination of `COW` (2nd entry) is 1 / 10<sup>18</sup> , and it has a price of 137298311435590. This translates, for example, to 1 `COW` having a price of $$\frac{137298311435590 \cdot 10^{18}}{389193245742363509576247472 \cdot 10^{6}} \approx 0.35277$$ USDC.
-
-
-### `trades`
-
-This key maps to a list of all orders that were selected for execution. Each trade is a dictionary that contains the following entries:
-
-- `kind`: this is string of the set {"fulfillment", "jit"}, which corresponds to an order existing in the orderbook, or a just-in-time liquidity order placed by the solver, respectively.
-- `order`: in case of a "fulfillment" trade, the `uid` of the order is provided here as a string. In case it is a just-in-time liquidity order, the specifications of the order are explicitly given as a dictionary; more details can be found [here](https://docs.cow.fi/cow-protocol/reference/apis/solver).
-- `fee`: this entry exists only for "fullilment" trades, and maps to a stringified integer describing the fee of the order (either pre-signed or solver computed), denominated in the sell token.
-- `executedAmount`: this is a stringified integer corresponding to the sell amount (for sell orders) or the buy amount (for buy orders) that would get executed. Note that this is amount is "separate" from the "fee" amount that was described above; this, for example, means that for a sell "fulfillment" order, the trader will send a total of `fee + executedAmount` sell tokens to the contract. We also stress that it is the `executedAmount` where uniform clearing prices are being applied to.
-
-### `interactions`
-
-This key maps to a list of all interactions that are executed in the proposed solution, in the order they are provided in the list. Every interaction is either an AMM/liquidity order included in the input json sent to solvers, or a custom interaction the solver computed. Each interaction is a dictionary that contains the following entries:
-
-- `kind`: this is a string of the set {"liquidity", "custom"}, that specifies whether the interaction refers to an AMM/liquidity order included in the input json sent to the solvers, or it is a custom interaction.
-- `internalize`: this is a boolean flag that specifies whether the interaction can be internalized or not. More details about internalizations can be found in the section right below.
-- Depending on the "kind", the rest of the keys are different, and the details and specifications of those can be found [here](https://docs.cow.fi/cow-protocol/reference/apis/solver).
-
-
-#### Using internal buffers
-
-We now discuss some additional functionality that solvers are allowed to use. Since the settlement contract holds balances of multiple tokens, solvers are in certain cases allowed to "internalize" an interaction, in order to save on gas. More precisely, if there is an AMM interaction that buys token A and sells token B, a solver can decide to internalize the interaction if and only if the following two conditions are satisfied:
-
-1. Token A is a trusted token, i.e., the corresponding `trusted` flag is set to `true`. This means that the protocol is happy to store this token in the settlement contract.
-2. There is enough balance of sell token B, i.e., at least as much amount as the sell amount of the AMM interaction. This is revealed by the `availableBalance` entry in the token description.
-
-If both conditions are satisfied, a solver can set the `internalize` flag to `true` in order to internalize the interaction:
-
-```json
-"internalize": true
-```
-
-In such a case, the default driver will remove the interaction, and so the solution will end up using less gas, get better ranking, and also be risk-free (at least the part involving the internalized AMM interaction).
+Return candidates by this UTC timestamp so the driver has time to validate them. A later `/settle` request to the driver carries a separate block deadline.
 
 ### `surplusCapturingJitOrderOwners`
 
-A list of all addresses that are allowed to capture surplus through [surplus-capturing JIT orders](/cow-protocol/reference/core/auctions/the-problem#surplus-capturing-jit-orders).
+These addresses are eligible to capture surplus through [surplus-capturing JIT orders](/cow-protocol/reference/core/auctions/the-problem#surplus-capturing-jit-orders).
+
+### Worked auction {#worked-auction}
+
+This is the complete input to the pinned baseline engine’s direct-swap test. The fixture contains a fill-or-kill WETH sell order buying COW and one constant-product pool. The synthetic UID, presign and `validTo: 0` exercise engine routing. Driver simulation of an executable order also requires matching chain state and a valid authorization. [Upstream request and expected response](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/solvers/src/tests/cases/direct_swap.rs)
+
+Three wire details differ between the Rust implementation and the published OpenAPI at this pin:
+
+| Field | Rust fixture and implementation | Published OpenAPI |
+| --- | --- | --- |
+| Order `signingScheme` | `"presign"` | Enum spells it `"preSign"` |
+| Solution liquidity interaction `id` | String, e.g. `"0"`, referring to the input liquidity ID | Declared as a number |
+| Order `fullSellAmount` | Required | Present as a property and omitted from the required list |
+
+The examples preserve the Rust wire values. A validator using the unmodified YAML can reject the first two and miss an absent `fullSellAmount`. [Pinned auction types](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/solvers-dto/src/auction.rs) · [Pinned solution types](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/solvers-dto/src/solution.rs) · [Upstream OpenAPI](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/solvers/openapi.yml)
+
+<div className="cow-wrap-fixture">
+
+```json
+{
+  "id": "1",
+  "tokens": {
+    "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2": {
+      "decimals": 18,
+      "symbol": "WETH",
+      "referencePrice": "1000000000000000000",
+      "availableBalance": "1412206645170290748",
+      "trusted": true
+    },
+    "0xDEf1CA1fb7FBcDC777520aa7f396b4E015F497aB": {
+      "decimals": 18,
+      "symbol": "COW",
+      "referencePrice": "53125132573502",
+      "availableBalance": "740264138483556450389",
+      "trusted": true
+    }
+  },
+  "orders": [
+    {
+      "uid": "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+      "sellToken": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+      "buyToken": "0xDEf1CA1fb7FBcDC777520aa7f396b4E015F497aB",
+      "sellAmount": "133700000000000000",
+      "fullSellAmount": "133700000000000000",
+      "buyAmount": "5900000000000000000000",
+      "fullBuyAmount": "6000000000000000000000",
+      "validTo": 0,
+      "kind": "sell",
+      "owner": "0x5b1e2c2762667331bc91648052f646d1b0d35984",
+      "partiallyFillable": false,
+      "preInteractions": [],
+      "postInteractions": [],
+      "sellTokenSource": "erc20",
+      "buyTokenDestination": "erc20",
+      "class": "limit",
+      "appData": "0x6000000000000000000000000000000000000000000000000000000000000007",
+      "signingScheme": "presign",
+      "signature": "0x"
+    }
+  ],
+  "liquidity": [
+    {
+      "kind": "constantProduct",
+      "tokens": {
+        "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2": {
+          "balance": "3828187314911751990"
+        },
+        "0xDEf1CA1fb7FBcDC777520aa7f396b4E015F497aB": {
+          "balance": "179617892578796375604692"
+        }
+      },
+      "fee": "0.003",
+      "id": "0",
+      "address": "0x97b744df0b59d93A866304f97431D8EfAd29a08d",
+      "router": "0x7a250d5630b4cf539739df2c5dacb4c659f2488d",
+      "gasEstimate": "110000"
+    }
+  ],
+  "effectiveGasPrice": "15000000000",
+  "deadline": "2106-01-01T00:00:00.000Z",
+  "surplusCapturingJitOrderOwners": []
+}
+```
+
+</div>
+
+## Solutions (output)
+
+Here is the complete expected response for the auction above. Candidate `0` fulfills the auction order by UID. The liquidity interaction selects pool `"0"`. The same identities appear in both messages.
+
+<div className="cow-wrap-fixture">
+
+```json
+{
+  "solutions": [
+    {
+      "id": 0,
+      "prices": {
+        "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": "5931084729564894506003",
+        "0xdef1ca1fb7fbcdc777520aa7f396b4e015f497ab": "131204135000000000"
+      },
+      "trades": [
+        {
+          "kind": "fulfillment",
+          "order": "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+          "executedAmount": "131204135000000000",
+          "fee": "2495865000000000"
+        }
+      ],
+      "preInteractions": [],
+      "interactions": [
+        {
+          "kind": "liquidity",
+          "internalize": false,
+          "id": "0",
+          "inputToken": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+          "outputToken": "0xdef1ca1fb7fbcdc777520aa7f396b4e015f497ab",
+          "inputAmount": "133700000000000000",
+          "outputAmount": "6043910341261930467761"
+        }
+      ],
+      "postInteractions": [],
+      "gas": 166391
+    }
+  ]
+}
+```
+
+</div>
+
+If the engine finds no feasible trade, return `{"solutions":[]}`. The driver supplies the score when it sends its own candidate to Autopilot.
+
+### `id`
+
+Choose a non-negative integer that distinguishes the engine candidate from every other candidate in this response.
+
+### `prices`
+
+Map each traded user-order token to its clearing price as an integer string. Their ratios determine the exchange rate. Scaling every entry by the same factor preserves those ratios. The fixture contains prices for both WETH and COW.
+
+### `trades`
+
+A `fulfillment` identifies an auction order by UID. A `jit` trade supplies the just-in-time order. `executedAmount` is measured on the order’s fixed side. A separate execution fee, when present, is denominated in sell-token atoms. For the sell order above, the executed amount plus the fee is 133700000000000000 WETH atoms, exactly the input sell amount.
+
+### `interactions`
+
+List calls in execution order. A `liquidity` interaction refers to a source in the auction, while a `custom` interaction supplies its call data. The example routes WETH into the pool and receives COW.
+
+#### Using internal buffers
+
+When the incoming token is trusted and the settlement contract has enough of the outgoing token, the engine can mark an eligible interaction `internalize: true`. The driver can then retain the incoming tokens and pay the outgoing amount from its buffer. The example uses `false`, so the pool interaction is part of the execution. [Buffer policy](/cow-protocol/reference/core/auctions/competition-rules)

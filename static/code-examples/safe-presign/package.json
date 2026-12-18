@@ -1,0 +1,25 @@
+{
+  "name": "cow-safe-presign-example",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test test.cjs snippets.test.cjs",
+    "start": "npm test"
+  },
+  "dependencies": {
+    "@safe-global/safe-apps-sdk": "9.1.0",
+    "@cowprotocol/sdk-order-book": "4.6.1",
+    "@cowprotocol/sdk-config": "2.11.2",
+    "@cowprotocol/contracts": "1.8.0",
+    "ethers": "5.4.0"
+  },
+  "devDependencies": {
+    "@safe-global/safe-contracts": "1.4.1-2",
+    "ganache": "7.9.2",
+    "typescript": "5.9.3",
+    "@types/node": "22.18.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

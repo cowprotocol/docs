@@ -1,116 +1,45 @@
 ---
 sidebar_position: 9
-description: Fast-path orders settle out of competition for faster execution. What they are, when to use them, and how to opt in.
+description: "Learn which EVM orders can use fast path, how to set limits for fees and when an order can enter a regular auction."
 ---
 
 # Fast-path orders
 
-On CoW Protocol, orders aren't settled one at a time. They are collected and
-solved together in a fair combinatorial auction: in each auction, the protocol
-gathers the orders that are ready, solvers compete for the best execution on each
-directed token pair, and the winning solutions are submitted on-chain. Solving
-orders within an auction is what earns users the best prices, since solvers can
-match trades directly against one another (a
-[coincidence of wants](../how-it-works/coincidence-of-wants)) and compete on the
-surplus they find. The tradeoff is time: putting a (batched) solution together
-in every auction means an order waits for the next auction before it settles.
-
-But sometimes speed matters more than the potential benefits of batching. A user
-might want their order filled as quickly as possible, still at a fair price with
-their limit respected, without waiting for the whole auction cycle and the next
-auction to settle. That is what a fast-path order is for. The limit price is still
-respected for settling the order; they simply trade the extra surplus a fully
-fledged auction can potentially provide for a faster settlement.
-
-A fast-path order reuses the quote the user already holds. Quotes go through
-their own solver competition, and the winning quote is the one presented to the
-user to sign. Once signed, the solver that provided the winning quote gets the
-exclusive right to settle the order on-chain, using the solution it already
-produced, within a short window.
+Fast path lets the solver that wins the quote competition try to fill your order before it enters a [regular auction](/cow-protocol/concepts/introduction/fair-combinatorial-auction). You may get a faster fill, but you may miss out on a better price from batching orders.
 
 ## The flow
 
-Fast path is decided at the quote stage, and the order settles in a few steps:
+1. Request a fast-path quote. Solvers compete to offer you a price.
+2. Review the amounts and fees, then sign and submit the order with the quote ID.
+3. If the deployment supports fast path, Autopilot checks for the stored quote competition, an enabled solver driver and a price that meets your limit after fees. If those checks pass, the winning solver gets a short exclusive window to settle on-chain.
 
-1. The user requests a quote with fast path enabled.
-2. Solvers compete for it, and the winning quote is returned to the user.
-3. The user signs that quote and places the order.
-4. The winning solver settles it directly, outside of a standard auction, within a short
-   exclusivity window set by the protocol.
-5. If the window passes without a settlement, the order joins the next
-   auction like any other order.
-
-The exclusivity window on a fast-path order is set by the protocol.
-`validFrom` and fast path are mutually exclusive. `validFrom` sets when a regular
-order becomes eligible to enter the auction cycle, whereas fast path settles
-right after placement, so a fast-path order ignores `validFrom`.
+If Autopilot cannot start the attempt or the window ends without a fill, an admitted order can enter regular auctions while it remains valid and meets the auction filters. Neither path guarantees a fill. [Dispatch and fallback](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/autopilot/src/fast_path.rs#L165-L269)
 
 ## Enabling fast path
 
-Fast path is opt-in and changes nothing else about your order. Two things have to
-line up:
-
-1. **You opt in.** Set `enableFastPath` in the order's
-   [`appData`](/cow-protocol/reference/core/intents/app-data). It is signed with
-   the order, so without it an order is never fast-pathed. Eth-flow orders need
-   one more step, described in [Eth-flow orders](#eth-flow-orders).
-2. **The winning solver settles in time.** The solver that provided the winning
-   quote settles the order within the fast-path deadline.
-
-If both hold, the order is fast-pathed. If the solver doesn't settle in time,
-the order settles through the normal auction.
+Set `metadata.enableFastPath` to `true` in the same [appData document](/cow-protocol/reference/core/intents/app-data) for the quote and the order. Omit `metadata.validFrom` and `metadata.enableWaitForCow` (which waits for a [canonical batch](/cow-protocol/reference/apis/orderbook/get-api-v1-canonical-batch-schedule)). These [execution modes are mutually exclusive](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/shared/src/order_validation.rs#L2001-L2071).
 
 ## Which orders can use fast path
 
-Fast path only fits orders that are ready to settle the moment they are placed.
+Use a **fill-or-kill EVM market order** with an immediately valid [EIP-712, `eth_sign` or ERC-1271 signature](/cow-protocol/reference/core/signing-schemes#supported-schemes). For partially fillable orders or orders that need [pre-signing](/cow-protocol/reference/core/signing-schemes#presign), use the regular auction.
 
-Supported:
+### Matching the quote
 
-- **Market (fill-or-kill) orders** signed with
-  [`EIP-712`](/cow-protocol/reference/core/signing-schemes#eip-712),
-  [`eth_sign`](/cow-protocol/reference/core/signing-schemes#eth_sign) or
-  [`ERC-1271`](/cow-protocol/reference/core/signing-schemes#erc-1271)
-  (smart-contract wallets).
-- **[Eth-flow](/cow-protocol/reference/contracts/periphery/eth-flow) orders**,
-  see [Eth-flow orders](#eth-flow-orders).
+Keep the same token pair, order kind and fixed amount (`sellAmount` for a sell order or `buyAmount` for a buy order). Submit before the quote’s `expiration`. If it expires, request a fresh quote and review the new terms. The Order Book can [recompute a missing quote](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/shared/src/order_validation.rs#L1275-L1323) without fast path.
 
-Not supported, so these settle through the normal auction:
+### Partner fees and signed limits
 
-- **Partially fillable orders.**
-- **[Pre-signed](/cow-protocol/reference/core/signing-schemes#presign)
-  orders.** These aren't supported yet.
+The [raw API quote](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/shared/src/fee_engine.rs#L220-L238) accounts for the applicable protocol volume fee and leaves out [partner volume fees](/governance/fees/partner-fee#request-display-and-sign). The Order Book checks both at submission. If you build the order from the raw quote, leave room for the partner fee in your signed limit.
 
-### What a fast-path order needs
+- For a **sell order**, lower the minimum `buyAmount` by the fee.
+- For a **buy order**, raise the maximum `sellAmount` by the fee.
 
-The order has to use the fast-path quote you received, with the same tokens,
-order kind and amount. It also has to be placed before the quote's
-`expiration`, and fast-path quotes are short-lived. An order placed after its
-quote expired settles through the normal auction.
+If your SDK already adjusted the amounts, skip this adjustment. Review the final limit before signing.
 
-The order's limit price can't be tighter than the quote minus volume fees. A
-looser limit is fine, and the order still settles at the quoted price. An order
-whose limit is too tight is rejected with `FastPathLimitTooTight` when it's
-placed.
+If the Order Book has no usable quote or the limit is too tight after fees, it can reject an API submission with [HTTP 400 `FastPathLimitTooTight`](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/orderbook/src/api/post_order.rs#L280-L289). A [rejected order](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/shared/src/order_validation.rs#L1203-L1217) never enters an auction.
 
-### Partner fees
+### EthFlow orders
 
-The quoted amounts already include the protocol's volume fee but not a
-[partner fee](/governance/fees/partner-fee). So with a partner fee, signing the
-quote unchanged makes the limit too tight. To leave room for it, lower the buy
-amount of a sell order, or raise the sell amount of a buy order, by at least the
-partner fee.
+[Register the full appData document](/cow-protocol/reference/core/intents/app-data#transport-and-registration) on the same Order Book before calling [EthFlow’s `createOrder`](/cow-protocol/reference/contracts/periphery/eth-flow#createorder). The indexer reads the order from the on-chain event. Allow time for the transaction to be mined before the quote expires.
 
-### Eth-flow orders
-
-An [Eth-flow](/cow-protocol/reference/contracts/periphery/eth-flow) order only
-puts its `appData` hash on-chain. Register the full `appData` with the
-[Order book API](/cow-protocol/reference/apis/orderbook) before calling
-`createOrder`. An Eth-flow order whose `appData` isn't registered is rejected,
-and its ETH is refunded once the order expires.
-
-The protocol only picks up an Eth-flow order once its `createOrder` transaction
-is mined. That's when the order counts as placed, so the transaction has to be
-mined before the fast-path quote expires.
-
-An Eth-flow order can't be rejected when it's placed. If its limit is too tight,
-it settles through the normal auction instead.
+If the limit is too tight for fast path, an otherwise valid EthFlow order can still enter regular auctions. On deployments with the [stricter indexer checks](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/autopilot/src/database/onchain_order_events/mod.rs#L727-L810), the indexer marks the order invalid if it cannot find the document for a nonzero hash or cannot parse it. Invalid orders stay out of auctions.

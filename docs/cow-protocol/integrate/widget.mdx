@@ -1,89 +1,118 @@
-# Widget Integration
+---
+title: Embed the widget
+description: Embed a pinned CoW Swap Widget using plain TypeScript or React, then verify rendering and lifecycle without connecting a wallet.
+---
 
-The CoW Widget is the fastest way to integrate CoW Protocol's trading functionality into your application. It provides a complete, pre-built trading interface that can be embedded with just a few lines of code.
+import CodeBlock from '@theme/CodeBlock';
+import paramsSource from '!!raw-loader!@site/static/code-examples/widget/src/config.ts';
 
 ## Overview
 
-The CoW Widget is a ready-to-use component that provides the full CoW Swap trading experience. It's perfect for projects that want to add trading functionality quickly without building a custom interface from scratch.
+Embed CoW Swap’s hosted trading UI instead of building your own form. This quickstart uses **`widget-lib@4.15.0`** for a plain DOM entry point and **`widget-react@3.3.5`** for React. Both use the same configuration. Start with a standalone **Ethereum swap** UI, without a host wallet provider or partner fee.
 
-## Key Features
+<span id="key-features" />
+<span id="when-to-use-the-widget" />
 
-- **Zero configuration**: Works out-of-the-box with minimal setup
-- **Fully responsive**: Adapts to different screen sizes
-- **Customizable themes**: Light, dark, and custom color schemes
-- **Partner fees**: Earn revenue on trades through your integration
-- **Multi-network support**: All CoW Protocol-enabled networks
-- **Wallet integration**: Connect to existing wallet providers or standalone mode
+The host library creates an iframe, passes configuration and relays supported events. The remote application supplies trading, wallet selection and network-dependent capabilities. Installing a host package does not pin the deployed iframe application, prove liquidity, or establish support for every CoW chain/product. The verified path here is an EVM wallet integration; these releases’ Ethereum provider interface does not establish Solana wallet support. Use the [Solana SDK path](/build/solana/quickstart-sdk) for that separately verified integration.
 
-## Quick Start Example
+## 1. Install the packages {#installation}
+
+For a browser TypeScript app, install the DOM library in your existing project.
+
+```sh
+npm install --save-exact @cowprotocol/widget-lib@4.15.0
+```
+
+Rendering the hosted iframe contacts its public services. This example leaves wallet connection to the hosted app and requests no host wallet permissions.
+
+## 2. Mount the Widget {#quick-start-example}
+
+The configuration below selects Ethereum mainnet USDC/WETH, swap only and no cross-chain destination. Amounts are omitted from the host configuration; the hosted app may supply its own defaults and fetch indicative quotes. `sell.amount`/`buy.amount`, when configured, are human token-unit strings such as `"0.1"`, unlike the API’s integer base units.
+
+<CodeBlock language="typescript" title="src/config.ts">{paramsSource}</CodeBlock>
+
+Use the configuration above as `config.ts`. Put a container in your page and mount once it exists.
+
+```html
+<section id="cow-swap" aria-label="CoW Swap trading"></section>
+```
 
 ```typescript
-import { createCowSwapWidget, CowSwapWidgetParams } from '@cowprotocol/widget-lib'
+import { createCowSwapWidget } from '@cowprotocol/widget-lib'
+import { params } from './config'
 
-// HTML element where the widget will be rendered
-const widgetContainer = document.getElementById('cowswap-widget')
+export function mountSwap() {
+  const container = document.getElementById('cow-swap')
+  if (!container) throw new Error('Missing CoW Swap container')
 
-const params: CowSwapWidgetParams = {
-  appCode: 'YOUR-APP-NAME', // Required: identifies your app
-  rootStyle: {
-    width: '600px',
-    height: '640px',
-  },
-  sell: { asset: 'USDC' },
-  buy: { asset: 'WETH', amount: '0.1' },
-  theme: 'light', // 'light' | 'dark' | custom theme object
-  partnerFee: {
-    bps: 50, // 0.5% fee
-    recipient: '0xYourFeeRecipientAddress',
-  },
+  const widget = createCowSwapWidget(container, {
+    params,
+    enableSafeSdkBridge: false,
+    onReady: () => console.info('CoW Swap widget ready'),
+    onLoadingError: () => console.error('CoW Swap widget failed to load'),
+  })
+  widget.iframe.title = 'CoW Swap trading widget'
+  return () => widget.destroy()
 }
-
-createCowSwapWidget(widgetContainer, { params })
 ```
 
-## Installation
+Call `mountSwap()` once on page mount and call its returned cleanup on unmount. The container uses the full available width up to 480 px and gives the frame 700 px of height. `onReady` signals the iframe handshake. Check quote and order status separately.
 
-```bash
-# Install the widget library
-npm install @cowprotocol/widget-lib
+## React variant {#react}
+
+Install the published wrapper and its matching React peer in your browser app. Keep `widget-lib` for the shared configuration above.
+
+```sh
+npm install --save-exact @cowprotocol/widget-react@3.3.5 react@19.1.2 react-dom@19.1.2
 ```
 
-Building with React? Use [`@cowprotocol/widget-react`](https://www.npmjs.com/package/@cowprotocol/widget-react) instead - it wraps the widget as a React component.
+```tsx
+import { useEffect, useRef } from 'react'
+import { CowSwapWidget } from '@cowprotocol/widget-react'
+import { params } from './config'
 
-## Configuration Options
+export function SwapPanel() {
+  const section = useRef<HTMLElement>(null)
+  useEffect(() => {
+    section.current?.querySelector('iframe')?.setAttribute('title', 'CoW Swap trading widget')
+  }, [])
+  return (
+    <section ref={section} aria-label="CoW Swap trading">
+      <CowSwapWidget params={params} enableSafeSdkBridge={false} />
+    </section>
+  )
+}
+```
 
-The widget supports extensive customization:
+Render `SwapPanel` on the client. The wrapper owns creation and destruction. If you add a host wallet later, give the wrapper a new key on provider identity changes to remount it. [Events and wallet provider](/build/widget/events-and-wallet-provider)
 
-- **Trading pairs**: Pre-select sell/buy tokens and amounts
-- **Partner fees**: Earn revenue on trades (up to 1%)
-- **Custom themes**: Match your app's branding
-- **Token lists**: Use custom token lists
-- **Wallet integration**: Connect to your app's wallet or standalone mode
-- **Event handling**: Listen to trading events and notifications
-- **And more**: Slippage limits, token pair constraints, custom sounds and images
+## Runtime prerequisites and troubleshooting {#runtime-prerequisites}
 
-## When to Use the Widget
+The host needs a browser DOM, HTTPS access to `https://swap.cow.fi`, and a policy allowing that origin in **`frame-src`**. Serve the host’s bundle and stylesheet through origins permitted by your own CSP. The package also sets host/iframe styles; investigate concrete style-policy violations in DevTools instead of broadly disabling CSP.
 
-- **Rapid integration**: Get trading functionality live in minutes
-- **Standard UI/UX**: When CoW Swap's interface meets your needs
-- **Minimal development**: Perfect for MVPs and quick prototypes
-- **Partner fees**: Easy way to monetize trading volume
+Keep the library’s iframe sandbox, permissions and referrer policy intact. The sandbox permits scripts, same-origin behavior, forms and wallet-related popups; the allow attribute delegates clipboard access. The referrer policy is `strict-origin-when-cross-origin`, used alongside ancestor/referrer discovery for parent-frame communication. Browser storage restrictions, blocked services, extensions and popup policies can affect the hosted UI independently of host compilation.
 
-## Widget Configurator
+| Symptom | Check |
+| --- | --- |
+| Blank/collapsed box | Confirm the container exists, has an explicit usable height and is visible; inspect iframe network/CSP errors. |
+| Loading error after about 30 seconds | Check frame/network access and parent-origin communication; use Remount after correction. `onLoadingError` does not provide a diagnostic payload. |
+| Remote UI loads but host events do not | Keep the expected origin/source and referrer behavior. Do not add wildcard message forwarding. |
+| Parameters disappear on an update | The library takes a complete params object; merge application state before calling it. |
+| Wrong wallet/duplicate provider requests | Use a single selected provider and the remount pattern; see the pinned transport limitation. |
+| Expected chain/product is absent | Verify the deployed widget/configurator, actual token/network availability and selected trade mode; SDK enum membership alone is not evidence. |
 
-Use the interactive configurator at [widget.cow.fi](https://widget.cow.fi) to:
-- Preview different configurations
-- Generate code snippets
-- Test custom themes
-- Configure partner fees
+## Continue {#next-steps}
 
-## Next Steps
+<span id="configuration-options" />
 
-For detailed configuration options, event handling, and advanced customization, see the [Widget Tutorial](../tutorials/widget/widget.md).
+For appearance, token selection and updates, see [Configure](/cow-protocol/tutorials/widget). To connect a wallet or handle events, see [Events and wallet provider](/build/widget/events-and-wallet-provider). Look up individual fields in [Widget parameters](/reference/sdks/widget-parameters).
 
-## Resources
+Run the [Widget browser checks](/build/ship/test-and-go-live#widget-browser-checks) before launch. Fee policy and payment details remain on [Partner fees](/governance/fees/partner-fee); this example adds no fee.
 
-- **[Widget Configurator](https://widget.cow.fi)** - Interactive configuration tool
-- **[Complete Widget Guide](../tutorials/widget/widget.md)** - Detailed documentation
-- **[GitHub Repository](https://github.com/cowprotocol/cowswap)** - Source code
-- **[Partner Fee Program](/governance/fees/partner-fee)** - Revenue sharing details
+### Widget configurator {#widget-configurator}
+
+[widget.cow.fi](https://widget.cow.fi) is useful for exploring settings. Verify generated output against the release you installed; configurator presets are not library defaults.
+
+### Resources {#resources}
+
+[DOM library source](https://github.com/cowprotocol/cowswap/blob/6c149fdcb76a5e4f89a6068f751b46792a221052/libs/widget-lib/src/cowSwapWidget.ts) · [React wrapper source](https://github.com/cowprotocol/cowswap/blob/6c149fdcb76a5e4f89a6068f751b46792a221052/libs/widget-react/src/lib/CowSwapWidget.tsx) · [Parameter and event types](/reference/sdks/widget-parameters)

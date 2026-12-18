@@ -1,169 +1,128 @@
-# SDK Integration
+---
+title: 'Quickstart: SDK'
+description: Quote, review, submit and track an EVM swap through the TypeScript SDK.
+---
 
-The CoW SDK provides programmatic access to CoW Protocol's functionality, enabling you to build custom trading applications with full control over the user interface and trading logic.
+<span id="overview" />
+<span id="when-to-use-the-sdk" />
+<span id="key-features" />
 
-## Overview
+## Before you start {#quick-start-example-evm}
 
-The CoW SDK is a TypeScript library that offers multiple levels of abstraction, from high-level trading functions to low-level API access. It supports multiple blockchain adapters (Ethers v5/v6, Viem) and works across all CoW Protocol-enabled networks.
+<span id="2-prepare-a-test-wallet" />
 
-For Solana, use `@cowprotocol/sdk-trading-solana` to fetch quotes, build orders, and manage approvals. See [Integrate on Solana](./solana.mdx) for more details.
+- Use Node.js 22 or later and TypeScript's `bundler` module resolution.
+- Use a test wallet on **Sepolia (`11155111`) staging** with test tokens and gas. Staging on a mainnet still uses real assets. [Networks and environments](/build/get-started/networks-and-environments)
+- Supply `sepoliaRpcUrl`, the public `ownerAddress`, and the EIP-1193 `connectedWalletProvider` from your wallet integration.
+- Run the browser app over HTTPS or localhost. In production, prevent concurrent submissions across tabs and persist the attempt before requesting a signature.
 
-## Key Features
+## 1. Install the SDK {#installation}
 
-- **Trading SDK**: High-level API for swaps and limit orders
-- **Multi-network support**: Ethereum, Gnosis Chain, Arbitrum, Base, Polygon, and more
-- **Flexible adapters**: Works with Ethers v5/v6 and Viem
-- **Order management**: Create, sign, and manage orders programmatically
-- **Quote fetching**: Get real-time pricing before executing trades
+Install the pinned dependencies and use the JavaScript blocks in order in one browser module.
 
-## Quick Start Example (EVM)
+```sh
+npm install --save-exact @cowprotocol/sdk-trading@2.8.1 \
+  @cowprotocol/sdk-config@2.11.2 @cowprotocol/sdk-order-book@4.6.1 \
+  @cowprotocol/sdk-ethers-v6-adapter@0.4.24 ethers@6.15.0
+```
 
-```typescript
-import { SupportedChainId, OrderKind, TradeParameters, TradingSdk } from '@cowprotocol/cow-sdk'
-import { ViemAdapter } from '@cowprotocol/sdk-viem-adapter'
-import { createPublicClient, http, privateKeyToAccount } from 'viem'
-import { mainnet } from 'viem/chains'
+## 2. Get a read-only quote {#3-get-a-read-only-quote}
 
-// Setup adapter
-const adapter = new ViemAdapter({
-  provider: createPublicClient({
-    chain: mainnet,
-    transport: http('YOUR_RPC_URL')
-  }),
-  signer: privateKeyToAccount('YOUR_PRIVATE_KEY' as `0x${string}`)
+Preview 0.12 test WETH for test COW. Both tokens use 18 decimals. The order uses 50 bps of slippage and a 20-minute validity. Test liquidity can vary.
+
+```javascript
+import { TradingSdk } from '@cowprotocol/sdk-trading'
+import { OrderBookApi, OrderKind } from '@cowprotocol/sdk-order-book'
+import { EthersV6Adapter } from '@cowprotocol/sdk-ethers-v6-adapter'
+import { BrowserProvider, JsonRpcProvider } from 'ethers'
+
+const chainId = 11155111, env = 'staging'
+const book = new OrderBookApi({
+  chainId, env, backoffOpts: { numOfAttempts: 1 },
 })
-
-// Initialize SDK
-const sdk = new TradingSdk({
-  chainId: SupportedChainId.MAINNET,
-  appCode: 'YOUR_APP_CODE',
-}, {}, adapter)
-
-// Define trade parameters
-const parameters: TradeParameters = {
-  kind: OrderKind.SELL,
-  sellToken: '0xA0b86a33E6411Ec5d0b9dd2E7dC15A9CAA6C1F8e', // USDC
-  sellTokenDecimals: 6,
-  buyToken: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2', // WETH
-  buyTokenDecimals: 18,
-  amount: '1000000', // 1 USDC
+const rpc = new JsonRpcProvider(sepoliaRpcUrl)
+const adapter = new EthersV6Adapter({ provider: rpc })
+const sdk = new TradingSdk({ chainId, env, appCode: 'cow-docs-example' },
+  { orderBookApi: book }, adapter)
+const amount = 120_000_000_000_000_000n
+const params = {
+  kind: OrderKind.SELL, owner: ownerAddress, receiver: ownerAddress,
+  sellToken: '0xfff9976782d46cc05630d1f6ebab18b2324d6b14',
+  buyToken: '0x0625afb445c3b6b7b929342a04a22599fd5dbb59',
+  sellTokenDecimals: 18, buyTokenDecimals: 18,
+  amount: String(amount), slippageBps: 50,
 }
-
-// Get quote and execute trade
-const { quoteResults, postSwapOrderFromQuote } = await sdk.getQuote(parameters)
-const orderId = await postSwapOrderFromQuote()
-
-console.log('Order created:', orderId)
+console.log((await sdk.getQuoteOnly({ ...params, validFor: 1200 })).orderToSign)
 ```
 
-## Quick Start Example (Solana)
+Check the test wallet's balance and staging Vault Relayer allowance over read-only RPC. A new wallet can have zero allowance. Connect a signer only for deliberate execution, after reviewing the final terms for that action.
 
-Both flows use a connected `wallet` and a Solana mainnet-beta `connection`.
+## 3. Approve the sell token {#4-approve-sign-and-submit}
 
-### User-funded Orders
+Show the owner, sell token, staging Vault Relayer and approval amount. Use this step when the test wallet starts with zero allowance. If the allowance is already sufficient, configure the signer and skip the approval transaction. If it is positive but too low, review and confirm a separate reset before approving again. Confirm the resulting allowance before signing the swap. [Approvals and balances](/build/concepts/approvals)
 
-The wallet needs USDC to sell and SOL for fees and account rent.
-
-```typescript
-import { SolanaTradingSdk } from '@cowprotocol/sdk-trading-solana'
-import { OrderKind } from '@cowprotocol/sdk-order-book'
-import { Transaction } from '@solana/web3.js'
-
-// Initialize SDK
-const sdk = new SolanaTradingSdk({ env: 'prod' })
-const sellToken = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' // USDC
-const buyToken = '11111111111111111111111111111111' // Native SOL
-
-// Get a quote
-const { solanaQuote, buildOrder, postSponsoredOrder } = await sdk.getQuote({
-  ownerAddress: wallet.publicKey,
-  sellTokenAddress: sellToken,
-  sellTokenDecimals: 6,
-  buyTokenAddress: buyToken,
-  buyTokenDecimals: 9,
-  amount: 1_000_000n, // 1 USDC in base units
-  kind: OrderKind.SELL,
-  slippageBps: 50, // 0.5%
-})
-
-// Approve tokens and build the order
-const approval = sdk.approveCowProtocol({
-  ownerAddress: wallet.publicKey,
-  sellTokenAddress: sellToken,
-  approveAmount: solanaQuote.intent.sellAmount,
-})
-const { instruction, orderId } = await buildOrder()
-
-// Sign and submit the creation transaction
-const { blockhash } = await connection.getLatestBlockhash('confirmed')
-const transaction = new Transaction({
-  feePayer: wallet.publicKey,
-  recentBlockhash: blockhash,
-}).add(approval, instruction)
-
-const signed = await wallet.signTransaction(transaction)
-await connection.sendRawTransaction(signed.serialize(), {
-  preflightCommitment: 'confirmed',
-})
-
-console.log('Order submitted:', orderId)
+```javascript
+if (!window.confirm('Approve exactly 0.12 test WETH for the Vault Relayer?')) {
+  throw Error('Approval declined')
+}
+const wallet = new BrowserProvider(connectedWalletProvider)
+const network = await wallet.getNetwork()
+if (network.chainId !== 11155111n) throw Error('Select Sepolia')
+adapter.setSigner(await wallet.getSigner(ownerAddress))
+const tokenAddress = params.sellToken
+const hash = await sdk.approveCowProtocol({ tokenAddress, amount })
+if ((await rpc.waitForTransaction(hash, 2))?.status !== 1) {
+  throw Error('Approval unconfirmed')
+}
 ```
 
-### Sponsored Orders
+## 4. Review, sign, and submit the order
 
-Use the same quote and approval above, replacing the order-building and submission steps with:
+Get fresh terms after approval. Review the wallet, final debit and minimum output in base units, tokens, receiver, fee field and both expiries. Request a fresh quote and review it again if terms expire. The SDK signs and posts the reviewed quote in one call. [Signing and wallet types](/build/concepts/signing)
 
-```typescript
-if (!solanaQuote.funder) throw new Error('Sponsorship is unavailable')
-
-const { instruction, feePayer } = await buildOrder(undefined, {
-  sponsor: solanaQuote.funder,
+```javascript
+const validTo = Math.floor(Date.now() / 1000) + 1200
+const { quoteResults, postSwapOrderFromQuote } = await sdk.getQuote({
+  ...params, validTo,
 })
-const { blockhash } = await connection.getLatestBlockhash('confirmed')
-const transaction = new Transaction({
-  feePayer,
-  recentBlockhash: blockhash,
-}).add(approval, instruction)
-
-const signed = await wallet.signTransaction(transaction)
-const bytes = signed.serialize({ requireAllSignatures: false })
-const orderId = await postSponsoredOrder(btoa(String.fromCharCode(...bytes)))
-
-console.log('Order submitted:', orderId)
+console.log(quoteResults.orderToSign, quoteResults.quoteResponse.expiration)
+if (!window.confirm('Sign and submit the terms shown in the console?')) {
+  throw Error('Swap declined')
+}
+const { orderId: uid } = await postSwapOrderFromQuote()
+console.log('Order UID:', uid)
 ```
 
-The SDK sends the partially signed transaction to the Order Book API. CoW adds the sponsor's signature and submits it. Use `orderId` to [track the order](./solana.mdx#track-an-order) in either flow.
+## 5. Track the order {#5-verify-the-result}
 
-## Installation
+Save the returned UID with the chain, environment, owner and expiry. Use the same owner and deployment after a restart. [Order UID](/reference/order-model/order-schema#order-uid)
 
-```bash
-# Install the EVM SDK
-npm install @cowprotocol/cow-sdk
-
-# Install an EVM adapter (choose one)
-npm install @cowprotocol/sdk-viem-adapter viem
-npm install @cowprotocol/sdk-ethers-v6-adapter ethers
-npm install @cowprotocol/sdk-ethers-v5-adapter ethers@^5.7.0
-
-# Install the Solana SDK
-npm install @cowprotocol/sdk-trading-solana @cowprotocol/sdk-order-book @solana/web3.js@1.98.4
+```javascript
+console.log((await book.getOrder(uid)).status)
 ```
 
-## When to Use the SDK
+If the SDK call fails after signing, list the owner's orders on the same deployment with `book.getOrders({ owner: ownerAddress })` or `GET /api/v1/account/{owner}/orders`. Match the reviewed terms and expiry, then reconcile status and fills before retrying. A missing entry or temporary 404 can mean indexing is still in progress. Archive the record after reconciliation, and use shared order history across devices. [Recover an uncertain submission](/reference/errors#uncertain-submission)
 
-- **Custom UI requirements**: Building unique trading interfaces
-- **Advanced features**: Implementing complex trading logic or order types
-- **Backend integration**: Server-side order management
-- **DApp development**: Integrating trading into existing applications
+## Next steps {#next-steps}
 
-## Next Steps
+- Choose a [provider and signer adapter](/reference/sdks/adapters). Use the [EVM Trading SDK](/reference/sdks/trading) and [Order Book client](/reference/sdks/order-book) references to check methods and their side effects.
+- Use [Place swap and limit orders](/build/guides/place-orders) for buy orders, fixed-price limits, and partial fills. See [Trade native tokens](/build/guides/native-tokens) for native assets. If you add metadata, review the final [appData document and digest](/build/concepts/app-data).
+- Save the UID and [track executions and settlement](/build/guides/track-an-order). If you build signing and submission yourself, [save the derived UID before POST and use it to recover an uncertain submission](/reference/errors#uncertain-submission).
+- See [Cancel or replace](/build/guides/cancel-or-replace) and [Test and go live](/build/ship/test-and-go-live).
+- For HTTP integrations, see [quote quality in the API quickstart](./api.mdx#3-request-a-read-only-quote), [Paid quotes with x402](./x402.mdx), and [streaming quotes](/cow-protocol/concepts/how-it-works/how-intents-are-formed#stream-quotes-on-a-configured-deployment).
 
-For comprehensive documentation, examples, and advanced usage patterns, visit the [CoW SDK Documentation](/cow-protocol/reference/sdks/cow-sdk).
+<span id="quick-start-example-solana" />
+<span id="user-funded-orders" />
+<span id="sponsored-orders" />
 
-## Resources
+For Solana, use the separate [Solana SDK guide](/build/solana/quickstart-sdk), including its owner-funded and conditional sponsored flows.
 
-- **[Complete SDK Documentation](/cow-protocol/reference/sdks/cow-sdk)** - Detailed guides and API reference
-- **[Solana Integration](./solana.mdx)** - Solana swaps with `@cowprotocol/sdk-trading-solana`
-- **[GitHub Repository](https://github.com/cowprotocol/cow-sdk)** - Source code and examples
-- **[API Reference](https://api.cow.fi/docs/)** - REST API documentation
-- **[Examples](https://github.com/cowprotocol/cow-sdk/tree/main/examples)** - React and Node.js examples
+### Official SDK examples {#official-setup-and-examples}
+
+<span id="resources" />
+
+The official [cowprotocol/cow-sdk](https://github.com/cowprotocol/cow-sdk) repository maintains installation instructions, supported adapters, and complete examples. Choose an example for your app. Check its configuration before running it because chains and environments can differ.
+
+- [Trading SDK README](https://github.com/cowprotocol/cow-sdk/blob/main/packages/trading/README.md) covers installation, quoting, and order submission.
+- [React with ethers v6](https://github.com/cowprotocol/cow-sdk/tree/main/examples/react/ethers6) shows browser-wallet integration.
+- [Node.js with ethers v6](https://github.com/cowprotocol/cow-sdk/tree/main/examples/nodejs/ethers6) shows backend integration.

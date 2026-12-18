@@ -1,0 +1,32 @@
+.types {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.types dt code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 700;
+}
+
+.types dd {
+  min-width: 0;
+  margin: 0 0 0.75rem;
+}
+
+.types dd > :last-child {
+  margin-bottom: 0;
+}
+
+.types pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 1200px) {
+  .types {
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.5rem 1.25rem;
+  }
+}

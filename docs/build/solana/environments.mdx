@@ -1,0 +1,41 @@
+---
+title: "Environments"
+description: "Choose a Solana deployment and check that your RPC, Order Book, program and saved orders match it."
+---
+
+<span id="this-page-will-cover" />
+
+## Pick the deployment {#pick-the-deployment}
+
+Use the [Solana deployment directory](/reference/networks-and-deployments#solana-mainnet-beta) for API bases, settlement program IDs and CoW Explorer links. CoW staging and production run on the same **mainnet-beta** cluster and use real tokens and SOL. The CoW environment selects a separate Order Book and settlement deployment. Local fixtures exercise construction without spending assets. A local validator or devnet would need its own compatible program, service and solver setup.
+
+Set the environment explicitly in both clients. With `@cowprotocol/sdk-trading-solana@2.0.0`, `@cowprotocol/sdk-order-book@4.7.0` and `@cowprotocol/sdk-config@2.11.2`, this builds a target without contacting a service. Pass `'staging'` for the quickstarts or `'prod'` for the production row. [Pinned SDK](https://www.npmjs.com/package/@cowprotocol/sdk-trading-solana/v/2.0.0) · [Pinned deployment config](https://www.npmjs.com/package/@cowprotocol/sdk-config/v/2.11.2)
+
+```js
+import { SupportedChainId } from '@cowprotocol/sdk-config'
+import { OrderBookApi } from '@cowprotocol/sdk-order-book'
+import {
+  getSolanaDelegateAuthority,
+  getSolanaSettlementProgramId,
+  SolanaTradingSdk,
+} from '@cowprotocol/sdk-trading-solana'
+
+export function solanaTarget(env) {
+  if (env !== 'staging' && env !== 'prod') throw new Error('Choose staging or prod')
+  const orderBookApi = new OrderBookApi({ chainId: SupportedChainId.SOLANA, env })
+  return {
+    sdk: new SolanaTradingSdk({ env, orderBookApi }), orderBookApi,
+    program: getSolanaSettlementProgramId(env), state: getSolanaDelegateAuthority(env),
+  }
+}
+```
+
+## Check the pairing before using it {#check-the-pairing}
+
+The chosen directory row and matching installed config bind the API base to the settlement program. Check the service and program health separately after you have selected that pair. Both deployments can pass those checks on mainnet-beta.
+
+1. **RPC cluster.** Use `getGenesisHash` to confirm mainnet-beta. For the raw client, use the staging quickstart's [cluster and account checks](./quickstart-api.mdx#prepare-accounts) with its pinned helper. If the RPC comes from a wallet or custom provider, check that connection too.
+2. **Service and program.** Compare the client's API base and builder's program with the selected row. Use `GET /api/v1/version` to check which build the service reports. On RPC, confirm the program account is executable and owns the versioned state derived by the matching SDK. [Pinned version endpoint](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml)
+3. **Accounts and features.** Use that deployment's versioned state PDA for approval and check the appropriate buy buffer. Verify the intended mint programs, token eligibility and sponsorship for the selected deployment and order. [Approvals and buffers](./concepts/approvals.mdx) · [Funding paths](./concepts/sponsored-orders.mdx)
+
+Save the cluster, API environment, program and version with the UID, order PDA and transaction attempt. Keep using the original pairing for recovery and select its Explorer link from the directory. A program or version change can move PDAs and delegates. For an existing order or unexpected 404, reconcile the saved attempt before changing environments. [Track an order](/cow-protocol/integrate/solana#track-an-order) · [Test and go live](./test-and-go-live.mdx)

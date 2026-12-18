@@ -1,8 +1,8 @@
 ---
 sidebar_position: 3
+description: "Prepare the price discovery and settlement interfaces and documentation needed to integrate a liquidity source."
+title: Get your liquidity routed
 ---
-
-# Getting new routes integrated Into CoW Protocol
 
 ## Overview
 
@@ -13,13 +13,13 @@ This guide is designed for teams building in DeFi who want to get their routes i
 CoW Protocol's unique batch auction mechanism and competition between multiple solvers provides several advantages:
 
 - Gain access to our growing ecosystem of traders and protocol integrators
-- The protocol finds optimal prices by aggregating liquidity across multiple sources
-- Trades gain protection from MEV through our batch auction system
-- Users benefit from reduced gas costs through our order batching mechanism
+- Solvers can compare your venue’s executable quotes with other sources when constructing a bid
+- Traders submit an intent off-chain, reducing their exposure to public mempool front-running
+- Batching can spread settlement gas costs across several trades
 
-## Integration Requirements
+## Integration requirements
 
-### 1. Price Discovery Interface
+### 1. Price discovery interface
 
 Solvers need a reliable way to obtain price estimates and available liquidity. This can be provided through:
 
@@ -28,7 +28,7 @@ Solvers need a reliable way to obtain price estimates and available liquidity. T
 - WebSocket feeds for continuous updates
 - Documentation of pricing functions or AMM curves
 
-### 2. Settlement Interface
+### 2. Settlement interface
 
 A well-documented smart contract interface for executing trades, including:
 
@@ -37,7 +37,7 @@ A well-documented smart contract interface for executing trades, including:
 - Gas consumption estimates
 - Safety checks and failure modes
 
-### 3. Technical Documentation
+### 3. Technical documentation
 
 Comprehensive documentation should include:
 
@@ -47,13 +47,13 @@ Comprehensive documentation should include:
 - Rate limits and other technical constraints
 - Example implementations or code snippets
 
-## Self Service Integration
+## Self service integration
 
 Instead of waiting for solver teams to have the capacity and resources to deliver your integration, few solver teams offer a self service integration.
 
 **Tycho (Propeller heads) - read more [here](https://docs.propellerheads.xyz/tycho/for-dexs/protocol-integration-sdk)**
 
-## Integration Process
+## Integration process
 
 1. **Submit Integration Proposal**
     - Use the integration proposal template and make sure to add all necessary information
@@ -63,7 +63,7 @@ Instead of waiting for solver teams to have the capacity and resources to delive
     - Development and testing
     - Deployment to production
 
-## Integration Proposal Template
+## Integration proposal template
 
 ```markdown
 # Liquidity Source Integration Proposal
@@ -115,7 +115,7 @@ Instead of waiting for solver teams to have the capacity and resources to delive
 
 ```
 
-## Support and Communication
+## Support and communication
 
 - Join the CoW Protocol Discord for technical discussions
 - Participate in the CoW Protocol forum
