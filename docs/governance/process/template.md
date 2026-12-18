@@ -1,14 +1,14 @@
 ---
+title: "CIP template"
+description: "Use the CIP template to structure a draft CoW DAO Improvement Proposal for discussion."
 sidebar_position: 2
 ---
 
-# CIP Template
-
-> 📜 This template is to be used to create any new CoW DAO Improvement Proposal.
+# CIP template
 
 :::note
 
-CIP number will be assigned by a forum moderator when the proposal is moved to the second phase. When creating a topic to submit your CIP, please name accordingly, `CIP-draft: title`.
+Use `CIP-draft: title` for the forum discussion. Assign the next consecutive CIP number when moving the proposal to Snapshot. The historical forum template describes oSnap execution. CIP-77 retired that module. The main Safe’s signers execute approved transactions. [Forum template](https://forum.cow.fi/t/cip-0-template/28) · [CIP-77](https://forum.cow.fi/t/cip-77-disabling-osnap-module-due-to-uma-deprecation/3272)
 
 :::
 
@@ -51,9 +51,11 @@ important objections or concerns raised during discussion.
 
 ## Execution
 
+For a proposed DAO transaction, describe what the transaction should do.
+
 ### Safe Transaction Data
 
-Mandatory for every proposal that requires transaction from CoW DAO.
+Include the target, value and calldata when available for review.
 
 ```
 <payload>
@@ -61,8 +63,7 @@ Mandatory for every proposal that requires transaction from CoW DAO.
 
 ### Tenderly Simulation
 
-Mandatory for every proposal that requires transaction from CoW DAO.
-Link to Tenderly simulation
+Link to a simulation if you prepared one.
 
 ## Snapshot
 

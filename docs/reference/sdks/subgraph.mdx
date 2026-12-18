@@ -1,0 +1,77 @@
+---
+title: Subgraph
+description: Look up the pinned EVM subgraph endpoints, totals, volume buckets and custom query behavior.
+---
+
+<span id="this-page-will-cover" />
+
+<div style={{overflowWrap: 'anywhere'}}>
+
+`SubgraphApi` is deprecated in `@cowprotocol/sdk-subgraph@1.3.2`. For a new integration, see the [raw GraphQL example](/build/more/protocol-data#read-totals-and-daily-volume). This client reads indexed data from one EVM subgraph at a time. For individual fills and order lifecycle, use the [Order Book client](/reference/sdks/order-book) or [Solana fill lookup](/reference/apis/orderbook-solana/get-api-v2-trades).
+
+Sources: [Pinned implementation](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/subgraph/src/api.ts#L18-L59)
+
+## Select an endpoint
+
+For a direct GraphQL request, [create a Graph API key](https://thegraph.com/studio/apikeys/) and substitute it for `YOUR_GRAPH_API_KEY` in the gateway URL.
+
+`https://gateway.thegraph.com/api/YOUR_GRAPH_API_KEY/subgraphs/id/SUBGRAPH_ID`
+
+For Ethereum mainnet, use `8mdwJG7YCSwqfxUbhCypZvoubeZcFVpCHb4zmHhvuKTD` as `SUBGRAPH_ID`. Set the completed URL as `COW_SUBGRAPH_URL` in your server environment.
+
+`new SubgraphApi(apiKey, context?)` defaults to Ethereum mainnet. The built-in URL map at this pin contains **Ethereum mainnet, Gnosis Chain, Arbitrum One, Base and Sepolia**. Other entries, including Solana, are null. These are configured routes at the pin. Check the indexer serving your chosen chain before relying on its data.
+
+Pass a `baseUrls` map in the constructor context or set it on `api.context` to replace the built-in map. A per-call context can select `chainId`. URL routing reads the instance's map. Setting `env: 'staging'` or passing per-call `baseUrls` leaves that routing in place.
+
+Sources: [Pinned gateway path and IDs](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/subgraph/src/api.ts#L38-L45) · [Default chain](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/config/src/types/configs.ts#L99-L105) · [Built-in URLs and lookup](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/subgraph/src/api.ts#L38-L59) · [Context resolution](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/subgraph/src/api.ts#L104-L144)
+
+## Methods and response shapes
+
+| Method | Returned value |
+| --- | --- |
+| `getTotals(context?)` | The first row from the GraphQL `data.totals` array. The row has `tokens`, `orders`, `traders`, `settlements`, `volumeUsd`, `volumeEth`, `feesUsd` and `feesEth`. An empty array raises `No totals found`. |
+| `getLastDaysVolume(days, context?)` | `{ dailyTotals: [{ timestamp, volumeUsd }, …] }`. Uses `first: $days` and sorts by timestamp descending. |
+| `getLastHoursVolume(hours, context?)` | `{ hourlyTotals: [{ timestamp, volumeUsd }, …] }`. Uses `first: $hours` and sorts by timestamp descending. |
+| `runQuery<T>(query, variables?, context?)` | The GraphQL `data` object typed as `T`. Accepts a query string or `DocumentNode`. The caller supplies the response type and any runtime validation. |
+
+The day and hour arguments request a count of indexed buckets. The client passes the count to GraphQL and preserves the returned rows. A result can be shorter and have gaps. The tagged fixtures include counts, decimal amounts and timestamps as strings. The generated timestamp type is `number`, so check the actual wire value before formatting it. Preserve decimal precision and allow null or absent volume fields.
+
+Sources: [Pinned methods](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/subgraph/src/api.ts#L61-L108) · [GraphQL selections](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/subgraph/src/queries.ts#L6-L45) · [Generated result types](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/subgraph/src/graphql.ts#L3071-L3104) · [Tagged fixtures](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/subgraph/src/api.spec.ts#L27-L88)
+
+## Run a query with variables
+
+Run this with Node.js 22 or later and packages `@cowprotocol/sdk-subgraph@1.3.2` and `@cowprotocol/sdk-config@2.11.2` installed. Set `COW_SUBGRAPH_PROXY_URL` to a **credential-free** GraphQL URL for your server-side proxy or local fixture. This example fixes the chain to Ethereum mainnet and passes the token count as a GraphQL variable.
+
+```js
+import { SubgraphApi } from '@cowprotocol/sdk-subgraph'
+import { SupportedChainId } from '@cowprotocol/sdk-config'
+
+const endpoint = process.env.COW_SUBGRAPH_PROXY_URL
+if (!endpoint) throw new Error('Set COW_SUBGRAPH_PROXY_URL to your keyless proxy endpoint')
+
+const chainId = SupportedChainId.MAINNET
+const api = new SubgraphApi('', { chainId })
+api.context.baseUrls = Object.fromEntries(
+  Object.keys(api.SUBGRAPH_PROD_CONFIG).map(id => [id, Number(id) === chainId ? endpoint : null]),
+)
+
+const totals = await api.getTotals()
+const { dailyTotals } = await api.getLastDaysVolume(7)
+const { hourlyTotals } = await api.getLastHoursVolume(24)
+const { tokens } = await api.runQuery(`query TokensByVolume($limit: Int!) {
+  tokens(first: $limit, orderBy: totalVolumeUsd, orderDirection: desc) {
+    address
+    symbol
+    totalVolumeUsd
+    priceUsd
+  }
+}`, { limit: 2 })
+
+console.log({ totals, dailyTotals, hourlyTotals, tokens })
+```
+
+A null URL raises `Unsupported Network` before any request. HTTP failures and GraphQL errors, including errors in a `200` response, surface as `CowError`. This version logs the underlying error and includes the endpoint, query and variables in the thrown message. Keep key-bearing gateway URLs behind the proxy and avoid secrets in query variables.
+
+Sources: [Pinned error handling](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/subgraph/src/api.ts#L104-L123)
+
+</div>

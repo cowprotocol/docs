@@ -1,268 +1,153 @@
 ---
 sidebar_position: 6
+title: Repay Aave debt with collateral
+description: Build and review a CoW order that uses a flash loan against Aave V3 collateral to reduce variable debt.
 ---
 
-# Flash loans
+This recipe uses the `RepayCollateral` mode in `@cowprotocol/sdk-flash-loans@4.1.3` with `@cowprotocol/sdk-trading@2.8.1`. The factory borrows the **collateral underlying** for an adapter instance. Settlement trades it for the **debt underlying**. The instance uses those proceeds to repay the wallet's variable debt, then withdraws collateral to return the flash loan in the same transaction. The position wallet authorizes the factory's typed data, and the adapter instance is the EIP-1271 order owner. The [historical Safe example](#historical-sepolia-example) used a separate pre-signature flow.
 
-We’ll walk through a concrete example of a debt repayment using flash loans on Sepolia.
+Sources: [Tagged SDK methods](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/AaveCollateralSwapSdk.ts#L274-L353) · [Verified Aave repay adapter source](https://basescan.org/address/0x40bf6655e0B0A7ccF896319536DE3005422bAC9b#code)
 
-There is an [example order](https://explorer.cow.fi/sepolia/orders/0x86ff28a37bf70c549edfe753d899d44307b1b4c3ae943c6f5bdfe271942fd4f135ed9a9d1122a1544e031cc92fcc7ea599e28d9c67dc66ab) for this particular case on Sepolia, including the [corresponding on-chain transaction](https://sepolia.etherscan.io/tx/0x6f4fc9b450e08dab0ab2d935e7c7dcade9e44e330e484657e5b1fadb6c6e8851).
-The example was executed using an [automated script](https://github.com/cowprotocol/cow-flashloan-tester) that places and signs a flash loan order on the Sepolia network. The following sections of the tutorial include code snippets from this tool.
+## 1. Set up the wallet and amounts {#setup}
 
-## Setup
-The setup for the flash loan example is as follows:
-* A Safe wallet at address `0x35eD9A9D1122A1544e031Cc92fCC7eA599e28D9C`. We use a smart contract wallet [so that smart contracts can initiate the withdrawal](/cow-protocol/concepts/order-types/pay-debt-flash-loans#lender-does-not-allow-a-third-party-to-initiate-the-transfer-of-collateral-tokens) of the collateral token.
-* The Safe borrows 10,000 USDT on Aave using 500,000 USDC as collateral.
-* Aave is used as the flash loan lender.
-* The necessary `ERC-20` approvals are set in the wallet:
-    * The collateral token (USDC) is approved for CoW's Vault Relayer contract to facilitate the trade.
-    * The borrowed token (USDT) is approved for the Aave pool contract to enable debt repayment.
-* The Safe must have a non-zero balance of the order's sell token (USDC in this case) to pass CoW Swap order validation, which serves as a spam protection measure.
+1. Select the chain and one CoW environment in the [deployment directory](/reference/networks-and-deployments). The tagged SDK's default staging factory and `RepayCollateral` implementation are configured on **Base**. Confirm the factory's pool, settlement and router, that the factory is unpaused and that the implementation is active for it. Use the same chain and environment in your provider, both SDKs and Order Book. Verify flash-loan support, order admission and solver execution for that deployment. Source verification and a configured address leave those runtime conditions open.
+2. Use a connected EOA on Base for these SDK steps and verify the wallet chain before running the module. Verify that its address owns the Aave variable debt and the collateral aTokens. Use the underlying collateral and debt token addresses and decimals from that pool. Check current variable debt, Aave flash liquidity and the collateral transferable after repayment. Use the premium for the **factory** as the borrower, including any applicable exemption and pool rounding. Configure an [EVM SDK adapter](/reference/sdks/adapters) and keep the same reviewed wallet through approval and signing.
 
-The order itself intends to:
-1. Request a flash loan to Aave of 5,000 USDT.
-2. Use those 5,000 to partially repay the 10,000 USDT debt on Aave.
-3. Withdraw 400,000 USDC from Aave.
-4. Perform a trade on CoW Swap, selling up to 400,000 USDC for 5,002.5 USDT (borrowed amount + [0.05% flash loan fee on Aave](https://aave.com/docs/concepts/flash-loans)).
-2. Use the 5,002.5 USDT from the trade to fully repay the flash loan (including the fee).
+Start with a fixed, non-partially-fillable **buy** order. These invented amounts show the unit conversions. Price the trade and check position health for your own inputs.
 
-:::info
+| Role | Example inputs in base units |
+| --- | --- |
+| Flash loan and planned aToken withdrawal | 2,000 USDC (6 decimals) → `2000000000` |
+| Sample Aave premium | 1 USDC → `1000000` |
+| CoW maximum sell amount | 1,999 USDC → `1999000000`. Subtract the premium from the principal so the instance can retain it even at the sell cap. |
+| CoW exact buy amount and requested debt repayment | 1 WETH (18 decimals) → `1000000000000000000`. The verified adapter caps repayment at the available output and current variable debt. |
 
-Exchange ratios on the Sepolia network can be very inconsistent. To ensure successful execution of the order, a large amount of USDC is withdrawn from Aave and used in the trade.
+The SDK encodes the loan principal as the planned collateral withdrawal. In the worst case the swap spends the full sell cap. The instance then holds 1 USDC from the flash loan and withdraws 2,000 USDC from the position to return 2,001 USDC. At a better fill price, the verified adapter sweeps the excess back to the position wallet. The sell cap limits the CoW trade. Review the larger aToken withdrawal and allowance separately.
 
-General considerations when testing flash loans on Sepolia and Aave:
-- [Token addresses in Aave may not correspond](https://github.com/cowprotocol/cow-flashloan-tester?tab=readme-ov-file#2-select-aave-tokens) with tokens names in other dapps.
-- [Token ratios](https://github.com/cowprotocol/cow-flashloan-tester?tab=readme-ov-file#4-determine-token-amounts-needed-to-trade-and-deposit) may need to be balanced, and trading amounts adjusted accordingly.
-- Tokens in Aave can be [obtained from the faucet](https://github.com/cowprotocol/cow-flashloan-tester?tab=readme-ov-file#5-get-tokens-from-the-faucet).
-- Check [withdrawal and borrowing availability](https://github.com/cowprotocol/cow-flashloan-tester?tab=readme-ov-file#7-check-aaves-withdrawalborrow-availability) of the tokens on Aave.
+Install the packages below. Copy the JavaScript in Steps 1–5 into one
+module activated from a deliberate action in your existing connected-wallet
+app. Replace both underlying token addresses and the collateral aToken
+address with the reviewed addresses from the Aave pool. The example uses Base
+staging and an injected wallet.
 
-In a production network (e.g. mainnet), these considerations generally won’t apply.
-
-:::
-
-## Aave repay pre-hook
-We need to define a [pre-hook](/cow-protocol/reference/core/intents/hooks) to repay the 5,000 USDT debt on Aave, ensuring the Aave pool allows us to withdraw the associated collateral.
-
-As part of the settlement, we want to call the [`repay` function on Aave's pool](https://aave.com/docs/developers/smart-contracts/pool#write-methods-repay):
-```solidity
-function repay(
-    address asset,
-    uint256 amount,
-    uint256 interestRateMode,
-    address onBehalfOf
-) public virtual override returns (uint256)
+```sh
+npm install --save-exact @cowprotocol/sdk-flash-loans@4.1.3 \
+  @cowprotocol/sdk-trading@2.8.1 @cowprotocol/sdk-common@0.14.8 \
+  @cowprotocol/sdk-config@2.11.2 @cowprotocol/sdk-order-book@4.6.1 \
+  @cowprotocol/sdk-contracts-ts@4.0.1 @cowprotocol/sdk-order-signing@1.1.25 \
+  @cowprotocol/sdk-app-data@6.1.1 @cowprotocol/sdk-ethers-v6-adapter@0.4.24 \
+  ethers@6.15.0
 ```
 
-The following Typescript code generates the corresponding function data using [`viem`](https://viem.sh/):
-```typescript
-const repayTxData = encodeFunctionData({
-    abi, // ABI definition for the repay function
-    functionName: 'repay',
-    args: [
-      '0xaA8E23Fb1079EA71e0a56F48a2aA51851D8433D0', // asset: USDT
-      '5000000000', // amount: 5,000 USDT (USDT has 6 decimals)
-      2, // interestRateMode: 2 for variable
-      '0x35eD9A9D1122A1544e031Cc92fCC7eA599e28D9C', // onBehalfOf: Safe address
-    ]
-  });
+```javascript
+import { BrowserProvider } from 'ethers'
+import { setGlobalAdapter } from '@cowprotocol/sdk-common'
+import { EthersV6Adapter } from '@cowprotocol/sdk-ethers-v6-adapter'
+import { AaveCollateralSwapSdk, AaveFlashLoanType, HASH_ZERO }
+  from '@cowprotocol/sdk-flash-loans'
+import { TradingSdk, getOrderToSign } from '@cowprotocol/sdk-trading'
+import { OrderBookApi, OrderKind } from '@cowprotocol/sdk-order-book'
+const provider = new BrowserProvider(window.ethereum)
+if ((await provider.getNetwork()).chainId !== 8453n) throw Error('Use Base.')
+const signer = await provider.getSigner()
+setGlobalAdapter(new EthersV6Adapter({ provider, signer }))
+const owner = await signer.getAddress(), chainId = 8453, env = 'staging'
+const appCode = 'repay-collateral'
+const flashSdk = new AaveCollateralSwapSdk({ env })
+const flashLoanAmount = 2_000_000_000n, flashLoanFeeAmount = 1_000_000n
+const limitOrder = {
+  chainId, env, appCode, kind: OrderKind.BUY, partiallyFillable: false,
+  sellToken: 'YOUR_COLLATERAL_UNDERLYING', sellTokenDecimals: 6,
+  buyToken: 'YOUR_DEBT_UNDERLYING', buyTokenDecimals: 18,
+  sellAmount: String(flashLoanAmount - flashLoanFeeAmount),
+  buyAmount: '1000000000000000000',
+  validTo: Math.floor(Date.now() / 1000) + 600,
+}
 ```
 
-The `repay` call (as well as the `withdraw` call later on) must be executed as a pre-hook during the order settlement process. This ensures that the user has the collateral tokens available before the settlement contract pulls in the sell tokens from all settled orders.
+Sources: [Tagged address maps](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/const.ts#L53-L121) · [Verified factory source](https://basescan.org/address/0xF06B99bFD3ABa9b494eE531c23b19dfCc14e2627#code) · [Order admission and routing](/cow-protocol/concepts/flash-loans/integrators)
 
-To enable this, the pre-hook defines a transaction that will be sent to the Safe wallet. The Safe then executes the actual repay call to the Aave pool.
-The transaction can be built using the [Safe Protocol Kit](https://docs.safe.global/sdk/protocol-kit) as shown below:
-```typescript
-  const repaySafeTxData: SafeTransactionDataPartial = {
-    to: '0x6Ae43d3271ff6888e7Fc43Fd7321a503ff738951', // Aave pool address in Sepolia
-    value: '0',
-    data: repayTxData, // created previously
-    operation: OperationType.Call,
-    nonce, // current Safe nonce + 1
-  };
+## 2. Inspect the factory pre-hook {#aave-repay-pre-hook}
 
-  const safeTransaction = await safe.createTransaction({ transactions: [repaySafeTxData] });
-  const signedSafeTransaction = await safe.signTransaction(safeTransaction, SigningMethod.ETH_SIGN);
-  const encodedSafeTransaction = await safe.getEncodedTransaction(signedSafeTransaction);
+Build the fixed order terms with `getOrderToSign` using `applyCostsSlippageAndFees: false`. Pass those terms and the reviewed `flashLoanAmount`, `flashLoanFeeAmount`, position wallet and absolute `validTo` to `getOrderPostingSettings(AaveFlashLoanType.RepayCollateral, ...)`. It reads the factory for the deterministic instance address. Inspect the returned `swapSettings.appData.metadata` and decode the two hooks.
+
+- `flashloan.liquidityProvider` is the Aave pool. Both `protocolAdapter` and the hint's `receiver` are the factory. `token` is the sell underlying and `amount` is the principal in its base units. The hint describes the request. The driver uses the factory as the borrower when it encodes this loan.
+- The pre-hook targets the factory with `deployAndTransferFlashLoan(implementation, hookData)`. Inspect the selected repay implementation and the tuple's position wallet as `owner`, deterministic instance as `receiver`, tokens, limits, expiry, principal and premium. The factory initializes the instance, funds it from the flash loan, and the instance grants its underlying-token allowance to the Vault Relayer.
+- The post-hook targets the same instance with `repayDebtWithFlashLoan(permit)`. This allowance-only recipe encodes an empty permit. The SDK uses gas limits of 300,000 pre and 600,000 post by default. Verify both limits with the actual settlement simulation.
+
+```javascript
+const { validTo } = limitOrder
+const orderToSign = getOrderToSign({
+  chainId, from: owner, isEthFlow: false, applyCostsSlippageAndFees: false,
+}, limitOrder, HASH_ZERO)
+const { swapSettings, instanceAddress } =
+  await flashSdk.getOrderPostingSettings(AaveFlashLoanType.RepayCollateral,
+    { chainId, validTo, owner, flashLoanFeeAmount },
+    { flashLoanAmount, orderToSign })
+console.log({ instanceAddress, metadata: swapSettings.appData.metadata })
 ```
 
-:::note
-For this example, the `nonce` should be offset by 1 from the current Safe's nonce.
-This is necessary to avoid reusing the same nonce, since a separate transaction will be sent to emit the pre-signature for our order, which is required to make it executable in the first place.
-:::
+Sources: [Tagged hook construction and gas settings](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/AaveCollateralSwapSdk.ts#L482-L605) · [Pinned driver loan encoding](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/driver/src/domain/competition/solution/encoding.rs#L263-L289)
 
-## Aave withdraw pre-hook
-We need to define another pre-hook to withdraw 400,000 USDC from the Aave deposit. This ensures that our Safe wallet holds the necessary sell tokens for the order. Otherwise, the settlement contract would be unable to pull the funds from the Safe, causing the settlement to revert.
+## 3. Approve collateral withdrawal for the post-hook {#aave-withdraw-pre-hook}
 
-For this, we need to call the [`withdraw` function on Aave's pool](https://aave.com/docs/developers/smart-contracts/pool#write-methods-withdraw):
-```solidity
-function withdraw(
-    address asset,
-    uint256 amount,
-    address to
-) public virtual override returns (uint256)
+Read `getCollateralAllowance({ trader: owner, collateralToken, instanceAddress, amount })`. Here `collateralToken` is the **aToken contract**, `trader` is the position wallet, and `amount` is the planned withdrawal (2,000 USDC worth of aTokens at the reserve's token precision in the fixture). Check the aToken balance and allowance on the chosen chain. Confirm the instance is available for deployment and the factory has no cancellation recorded for that wallet and instance. If allowance is insufficient, have that wallet use `approveCollateral` with the reviewed amount and wait for the receipt. Re-read the allowance. A supported aToken permit can be encoded in the post-hook instead. Review the spender, value and deadline before using a permit. An approval for the underlying sell token targets a different asset.
+
+```javascript
+const approval = { trader: owner, collateralToken: 'YOUR_COLLATERAL_ATOKEN',
+  instanceAddress, amount: flashLoanAmount }
+if (await flashSdk.getCollateralAllowance(approval) < approval.amount) {
+  if (!window.confirm('Approve this aToken amount?')) throw Error('Declined.')
+  await (await flashSdk.approveCollateral(approval)).wait()
+}
 ```
 
-The corresponding function data can be created as follows:
-```typescript
-  const txData = encodeFunctionData({
-    abi, // ABI definition for the withdraw function
-    functionName: 'withdraw',
-    args: [
-      '0x94a9d9ac8a22534e3faca9f4e7f2e2cf85d5e4c8', // asset: USDC
-      '400000000000', // amount: 400,000 USDC (USDC has 6 decimals)
-      '0x35eD9A9D1122A1544e031Cc92fCC7eA599e28D9C', // to: Safe address
-    ]
-  });
+Sources: [SDK allowance and approval methods](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/AaveCollateralSwapSdk.ts#L355-L427) · [Verified aToken transfer and withdrawal implementation](https://basescan.org/address/0x40bf6655e0B0A7ccF896319536DE3005422bAC9b#code)
+
+## 4. Build and review the final order {#building-and-publishing-the-order}
+
+Keep `limitOrder` and `swapSettings` together. Changing the wallet, tokens,
+amounts or expiry can change the instance and require a new approval.
+
+```javascript
+console.log({ limitOrder, instanceAddress, appData: swapSettings.appData })
 ```
 
-Like in the previous section, the `withdraw` call will be executed during the order settlement process via a Safe transaction, and can be built with:
-```typescript
-  const safeTxData: SafeTransactionDataPartial = {
-    to: '0x6Ae43d3271ff6888e7Fc43Fd7321a503ff738951', // Aave pool address in Sepolia
-    value: '0',
-    data: txData, // created previously
-    operation: OperationType.Call,
-    nonce, // current Safe nonce + 2
-  }
+Review the **position wallet** in the pre-hook and **instance** as final order owner and receiver. Check the signed buy and sell amounts, token contracts, ERC-20 balance modes, expiry, zero order `feeAmount`, and both hooks in the exact appData to be uploaded. Before posting, derive the full appData hash with `buildAppData` using the same app code, limit-order class, zero extra slippage and hook settings. Save the UID from `getOrderToSign` and `computeOrderUid` using the instance as owner and receiver and the Base staging settlement domain. Keep the planner inputs, deployment, UID, instance, appData/hash and aToken approval receipt.
 
-  const safeTransaction = await safe.createTransaction({ transactions: [safeTxData] })
-  const signedSafeTransaction = await safe.signTransaction(safeTransaction, SigningMethod.ETH_SIGN);
-  const encodedSafeTransaction = await safe.getEncodedTransaction(signedSafeTransaction);
+Sources: [AppData reference](/cow-protocol/reference/core/intents/app-data) · [Order schema and UID](/reference/order-model/order-schema)
 
-  return encodedSafeTransaction;
-```
-:::note
-Just like the `repay` pre-hook, the `nonce` should be incremented to ensure it doesn't conflict with other transactions. Here, we increase it by 2 because there are two preceding transactions: the pre-signature and the `repay` pre-hook.
-:::
+## 5. Authorize and submit {#setting-the-pre-signature-of-the-order}
 
-## Building and publishing the order
-With both the `repay` and `withdraw` pre-hooks in place, we can now build the metadata of our order:
-```typescript
-  const appData = {
-    metadata: {
-      flashloan: {
-        lender: config.AAVE_POOL_ADDRESS,
-        token: USDT_ADDRESS,
-        amount: "5000000000" // 5,000 USDT
-      },
-      hooks: {
-        pre: [
-          {
-            target: config.SAFE_ADDRESS,
-            value: "0",
-            callData: repayTx, // repay pre-hook data
-            gasLimit: "1000000"
-          },
-          {
-            target: config.SAFE_ADDRESS,
-            value: "0",
-            callData: withdrawTx, // withdraw pre-hook data
-            gasLimit: "1000000"
-          }
-        ],
-        "post": []
-      },
-      signer: config.SAFE_ADDRESS,
-    },
-  };
+After review and allowance confirmation, call `tradingSdk.postLimitOrder(limitOrder, swapSettings)`. It uploads appData, then invokes the SDK's EIP-1271 signature callback and posts to the Order Book. Confirm the active wallet and exact order at the signing boundary. The wallet signs the factory's EIP-712 `AdapterOrderSig`, which binds the instance, token pair, amounts, expiry and appData hash. The SDK packages the order and wallet signature for the instance's EIP-1271 check. The UID belongs to the instance. The wallet's typed-data authorization is the only order signature step for this recipe.
+
+```javascript
+if (Date.now() >= validTo * 1000) throw Error('Review a fresh order.')
+if (!window.confirm('Authorize this repayment order?')) throw Error('Declined.')
+const orderBookApi = new OrderBookApi({ chainId, env })
+const sdk = new TradingSdk({ chainId, env, appCode }, { orderBookApi })
+const result = await sdk.postLimitOrder(limitOrder, swapSettings)
+console.log(result)
 ```
 
-To programmatically create and submit a CoW Swap order, we can use [cow-sdk](https://github.com/cowprotocol/cow-sdk):
-```typescript
-  // Setup CoW SDK
-  const sdk = new TradingSdk({
-    chainId: SupportedChainId.SEPOLIA,
-    signer: new VoidSigner(config.SAFE_ADDRESS, new JsonRpcProvider(config.RPC_URL)),
-    appCode: 'Our flashloan example',
-  });
+[Track the returned order](/build/guides/track-an-order) and compare its `orderId` to the saved UID. If the Order Book already accepted the order, resubmitting the same signed order returns `DuplicatedOrder` for the same UID. If the response is lost or differs, or the API reports a duplicate, look up the saved UID and trades in the same environment before submitting again. A temporary 404 leaves the attempt uncertain. To retire this plan before expiry, the position wallet can call `cancelInstance(instanceAddress)` on the verified factory. Check the receipt and `isInstanceCancelled(wallet, instanceAddress)`, reconcile any racing fill, and revoke unused aToken allowance separately. A replacement may need a new instance and approval.
 
-  // Define trade parameters
-  const parameters: TradeParameters = {
-    env: 'staging', // Required for Sepolia
-    kind: OrderKind.BUY,
-    sellToken: USDC_ADDRESS,
-    sellTokenDecimals: 6, // USDC has 6 decimals
-    buyToken: USDT_ADDRESS,
-    buyTokenDecimals: 6, // USDT has 6 decimals as well
-    amount: '5002500000', // 5,002.5 USDT (borrowed amount + 0.05% Aaave flash loan fee)
-    // receiver is always the settlement contract because the driver takes
-    // funds from the settlement contract to pay back the loan
-    receiver: '0x9008D19f58AAbD9eD0D60971565AA8510560ab41', // cow settlement contract address on sepolia
-  }
+Sources: [Tagged signature builder](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/flash-loans/src/aave/AaveCollateralSwapSdk.ts#L608-L638) · [Trading SDK limit posting](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/trading/src/postLimitOrder.ts#L8-L44) · [Verified factory cancellation source](https://basescan.org/address/0xF06B99bFD3ABa9b494eE531c23b19dfCc14e2627#code)
 
-  const advancedParameters: SwapAdvancedSettings = {
-    quoteRequest: {
-      // An EIP-1271 signature could also be used instead
-      signingScheme: SigningScheme.PRESIGN,
-    },
-    appData,
-  }
+## 6. Verify execution {#order-execution}
 
-  const orderId = await sdk.postSwapOrder(parameters, advancedParameters);
-  console.log('Order created, id: ', orderId);
-```
+Find the settlement transaction from the fill for the saved UID. Compare the actual trade and in the same successful receipt or trace verify:
 
-We've now placed our order on CoW Swap. You can track its progress on [CoW Explorer](https://explorer.cow.fi/). Here is an [example of a filled order](https://explorer.cow.fi/sepolia/orders/0x86ff28a37bf70c549edfe753d899d44307b1b4c3ae943c6f5bdfe271942fd4f135ed9a9d1122a1544e031cc92fcc7ea599e28d9c67dc66ab) corresponding to the particular case shown in this tutorial.
+1. Aave `FlashLoan` for the expected **collateral underlying**, principal, factory and premium.
+2. Settlement's transfer of **debt underlying** to the instance, followed by the pool's `Repay` for the position wallet and debt reserve. Use the repayment amount and before/after variable debt to reconcile interest accrual or a smaller remaining debt.
+3. The aToken movement from the wallet and pool `Withdraw` of the **collateral underlying**. The instance returns principal plus premium through the factory. Check the pool pull, any surplus swept back to the wallet, and the wallet's remaining collateral and allowance.
 
-## Setting the pre-signature of the order
+The offline fixture checks the tagged construction, ABI encoding, appData, authorization payload, UID and mocked posting. Check deployment admission and live execution separately.
 
-After placing the order, its pre-signature must be submitted by calling the [`setPresignature` function on the CoW Settlement contract](https://docs.cow.fi/cow-protocol/reference/contracts/core/settlement#setpresignature):
-```solidity
-function setPreSignature(bytes calldata orderUid, bool signed) external;
-```
+Sources: [Verified adapter source](https://basescan.org/address/0x40bf6655e0B0A7ccF896319536DE3005422bAC9b#code) · [Aave V3 pool source](https://github.com/aave-dao/aave-v3-origin/blob/cff15de6d1271b0c800fc001f4aea4c263e8a597/src/contracts/protocol/pool/Pool.sol#L178-L255)
 
-To build and send the transaction through our Safe wallet:
-```typescript 
-  const txData = encodeFunctionData({
-    abi, // ABI for the setPresignature function
-    functionName: 'setPreSignature',
-    args: [
-      orderId,
-      true,
-    ]
-  });
+### Historical Sepolia example
 
-  const safeTransactionData: SafeTransactionDataPartial = {
-    to: "0x9008D19f58AAbD9eD0D60971565AA8510560ab41", // CoW settlement contract on Sepolia
-    value: '0',
-    data: txData,
-    operation: OperationType.Call,
-  }
+The earlier Safe-owned order borrowed USDT to repay USDT debt, withdrew USDC in a pre-hook, and sold it to return the loan. The Safe executed `setPreSignature` for its order. The old `lender` metadata and Safe hook construction belong to that deployment.
 
-  const safeTransaction = await safe.createTransaction({ transactions: [safeTransactionData] });
-  const signedSafeTransaction = await safe.signTransaction(safeTransaction, SigningMethod.ETH_SIGN);
-
-  const transactionResult = await safe.executeTransaction(signedSafeTransaction);
-  console.log('setPreSignature transaction hash: ' + transactionResult.hash);
-```
-
-After the pre-signature transaction is confirmed, the order's status will be `Open`, making it eligible for execution within the CoW Protocol.
-
-:::note
-This example uses a pre-signature, but a valid EIP-1271 contract signature could also be used.
-With an EIP-1271 signature, the `setPreSignature` transaction would not be necessary.
-:::
-
-## Order execution
-
-Once an order is placed within the CoW Protocol, it enters an auction batch. When a solution is found, the following steps occur:
-
-1. The winning solver calls the flash loan [`IFlashLoanRouter`](/cow-protocol/reference/contracts/periphery/flashloans#iflashloanrouter-contract) contract.
-2. The 5,000 USDT gets transferred to the flash loan `IFlashLoanRouter` contract.
-3. In the pre-hook:
-    - Transfer 5,000 USDC from the flash loan `IFlashLoanRouter` contract to the user.
-    - Execute the user's pre-hook: Repay the outstanding debt.
-    - The user receives their 400,000 USDC of collateral.
-4. Transfer funds into the settlement contract.
-5. Execute the user's order:
-    - Swap USDC for USDT.
-6. Transfer funds to the `receiver` address (funds are sent to the settlement contract, which is to itself).
-7. Execute the post-interaction
-    - Depending on the flash loan provider, either pay back 5,002.5 USDT to the flash loan provider from the settlement contract, or send the funds to the flash loan `IFlashLoanRouter` contract, and then send it to the flash loan provider.
-
-State after the order's execution:
-- Some USDC may remain in the user’s wallet as surplus.
-- On Aave: 
-    - The USDT debt is reduced from 10,000 to 5,000.
-    - The USDC collateral is reduced by 400,000.
-- The flash loan provider is fully repaid (5,002.5 USDT).
+Sources: [Historical order UID](https://explorer.cow.fi/sepolia/orders/0x86ff28a37bf70c549edfe753d899d44307b1b4c3ae943c6f5bdfe271942fd4f135ed9a9d1122a1544e031cc92fcc7ea599e28d9c67dc66ab) · [Historical transaction](https://sepolia.etherscan.io/tx/0x6f4fc9b450e08dab0ab2d935e7c7dcade9e44e330e484657e5b1fadb6c6e8851) · [Safe authorization guide](/build/guides/trade-from-a-safe)

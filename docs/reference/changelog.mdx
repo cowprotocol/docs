@@ -1,0 +1,62 @@
+---
+title: Changelog and migrations
+description: Migrate EVM adapter setup and cancellation requests, and upgrade Solana token-program inputs against pinned releases.
+---
+
+<span id="this-page-will-cover" />
+
+<div style={{overflowWrap: 'anywhere'}}>
+
+These notes cover changes verified against specific SDK releases and an Order Book source revision. Check your package lock, HTTP path and deployment separately before applying a migration.
+
+## SDK packages
+
+### EVM umbrella SDK v6 to v7 {#evm-umbrella-v6-to-v7}
+
+Version 7 of `@cowprotocol/cow-sdk` uses an explicit provider adapter. [Choose the adapter for your application's existing library](/reference/sdks/adapters).
+
+1. Add `@cowprotocol/sdk-ethers-v5-adapter`, `@cowprotocol/sdk-ethers-v6-adapter` or `@cowprotocol/sdk-viem-adapter` and its peer dependencies. For example, the 7.0.0 source tag pairs the ethers v6 adapter release `0.1.0` with ethers `^6.13.7`.
+2. [Construct the adapter with your provider](/cow-protocol/integrate/sdk) and give it the connected signer when you need wallet authorization. Change `new TradingSdk(traderParams, options)` to `new TradingSdk(traderParams, options, adapter)`. This sets the shared adapter. For standalone helpers that rely on it, initialize it with `setGlobalAdapter(adapter)` before use.
+3. When the connected account or chain changes, update the adapter and SDK trader parameters. Review the deployment and order again before posting. The v7 quote callback reads the current adapter signer when invoked.
+
+Sources: [Migration guide](https://github.com/cowprotocol/cow-sdk/blob/912e31551440ebfa61d7d2f5c846d61162559448/packages/sdk/README.md#L85-L175) · [Adapter peer dependencies](https://github.com/cowprotocol/cow-sdk/blob/912e31551440ebfa61d7d2f5c846d61162559448/packages/providers/ethers-v6-adapter/package.json) · [TradingSdk implementation](https://github.com/cowprotocol/cow-sdk/blob/912e31551440ebfa61d7d2f5c846d61162559448/packages/trading/src/tradingSdk.ts#L28-L84)
+
+### Solana Trading SDK 1.1.0 to 2.0.0 {#solana-trading-1-1-to-2-0}
+
+Version 1.1.0 defaulted omitted token programs to classic SPL Token. Version 2.0.0 requires them in the calls below. An associated token account (ATA) address depends on the owner, mint and token program.
+
+| Call or value | In 2.0.0 |
+| --- | --- |
+| `sdk.getQuote` and `sdk.buildLimitOrder` | Pass `sellTokenProgramId` and `buyTokenProgramId`. The standalone `buildSolanaLimitOrderOrder` takes the same fields as `sdk.buildLimitOrder`. |
+| `approveCowProtocol` | Pass the same `sellTokenProgramId` you used for the sell mint and ATA. |
+| `deriveAta(mint, owner, tokenProgram)` | Pass the token program as the third argument. |
+| `solanaQuote.buyTokenProgramId` | Read it as a required `PublicKey`. The SDK uses it if a receiver override changes the buy ATA. |
+
+Use the [actual owner program of each mint](/reference/sdks/solana-trading#native-assets-and-token-programs). The [locked WSOL → USDC example](/build/solana/quickstart-sdk) uses `TOKEN_PROGRAM_ID` for both sides. A Token-2022 mint needs `TOKEN_2022_PROGRAM_ID` and a separate check of extension support. For the SDK's native SOL buy marker, supply `TOKEN_PROGRAM_ID` for the required buy field. A native SOL sell uses the WSOL mint and its token program for approval.
+
+Sources: [1.1.0 declarations](https://unpkg.com/@cowprotocol/sdk-trading-solana@1.1.0/dist/index.d.ts) · [2.0.0 declarations](https://unpkg.com/@cowprotocol/sdk-trading-solana@2.0.0/dist/index.d.ts)
+
+#### Resume an existing WSOL → USDC attempt {#resume-an-existing-solana-journal}
+
+If you stored a 1.1.0 order on mainnet-beta staging, use that same deployment and saved UID and PDA when resuming after the upgrade. Existing classic SPL orders do not need rebuilding merely to look them up. Check the original creation signature and [reconcile any trades](/build/solana/troubleshooting) before starting another order.
+
+## EVM Order Book API {#evm-order-book-api}
+
+### Move single-order cancellations to the batch endpoint {#evm-cancel-single-to-batch}
+
+The pinned API still describes the [single-UID path](/cow-protocol/reference/apis/orderbook/delete-api-v1-orders-uid) as deprecated. To migrate it, keep the original order UID and deployment, and obtain a new signature over the [batch format](/cow-protocol/reference/apis/orderbook/delete-api-v1-orders).
+
+| HTTP request | Signed message | JSON body fields |
+| --- | --- | --- |
+| Deprecated `DELETE /api/v1/orders/{UID}` | `OrderCancellation(bytes orderUid)` | `signature`, `signingScheme`. The UID is in the path. |
+| `DELETE /api/v1/orders` | `OrderCancellations(bytes[] orderUids)` | `orderUids`, `signature`, `signingScheme`. Use a one-element array for one order. |
+
+In `sdk-order-signing@1.1.25`, both `signOrderCancellation(uid, …)` and `signOrderCancellations([uid], …)` sign the batch message. Put the signed UID array and both returned fields at the top level of the body. Keep the returned ECDSA scheme (`eip712` or `ethsign`). With `sdk-order-book@4.6.1`, pass the body to `sendSignedOrderCancellations`. [Reconcile racing fills and uncertain requests](/build/guides/cancel-or-replace) against the saved UID.
+
+Sources: [Signed body and type hashes](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/model/src/order.rs#L439-L523)
+
+## Networks and deployments {#networks-and-deployments}
+
+A package upgrade or API path change leaves the saved order's deployment binding in place. Recover existing orders using their original API environment and settlement contract or program. For new orders, use [Networks and deployments](/reference/networks-and-deployments) to select the API base and verify the matching EVM contracts or Solana program and version. Use the [TypeScript SDK package map](/cow-protocol/reference/sdks/cow-sdk) to choose versions for your integration.
+
+</div>

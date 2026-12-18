@@ -1,0 +1,98 @@
+---
+title: "Place swap and limit orders"
+description: "Choose quoted or caller-priced terms, build an unsigned Solana order and prepare its token accounts."
+---
+
+<span id="this-page-will-cover" />
+
+## Choose where the price comes from {#choose-the-price}
+
+Use a **quoted swap** when you want the Order Book's current estimate and a bound computed with your slippage setting. Reuse the inputs from the [SDK quickstart](../quickstart-sdk.mdx#3-inspect-without-signing), call `sdk.getQuote(quoteParams)`, and then `await quote.buildOrder()` to get the unsigned `CreateOrder` instruction and final intent. Review the [expected amount and protected limit](../concepts/quotes.mdx#expected-output-and-minimum) and the quote deadline. The [raw-API quickstart](../quickstart-api.mdx#get-a-quote) builds the equivalent fixed-sell quote path with HTTP and SPL tools.
+
+Use a **limit order** when the owner chooses the price in advance. Set both amounts in base units, an explicit expiry and whether partial fills are allowed. In a sell the buy amount is the minimum. In a buy the sell amount is the maximum. The SDK limit builder uses those amounts as provided, with no quote ID or slippage adjustment. Fill depends on a solver meeting those terms. [Pinned SDK release](https://www.npmjs.com/package/@cowprotocol/sdk-trading-solana/v/2.0.0) · [Check the built intent](../concepts/intent-model.mdx#inspect-the-intent)
+
+## Build a limit order {#build-a-limit-order}
+
+Use the [matching environment's SDK](../environments.mdx#pick-the-deployment) with `@cowprotocol/sdk-trading-solana@2.0.0`. This unsigned example sets a fixed sell of 0.001 WSOL for at least 0.199001 USDC, with no partial fills. Pass the reviewed mint addresses and their token program IDs, the owner's public key, and a future Unix-seconds `validTo`. The numbers illustrate a limit and carry no price estimate. The builder sets the owner as fee and order-rent payer.
+
+```js
+import { OrderKind } from '@cowprotocol/sdk-order-book'
+import { buildSolanaAppData } from '@cowprotocol/sdk-trading-solana'
+import { Transaction } from '@solana/web3.js'
+
+export async function buildLimit(sdk, accounts, validTo) {
+  const appDataInfo = await buildSolanaAppData({ appCode: 'your-app', orderClass: 'limit' })
+  const order = await sdk.buildLimitOrder({
+    ...accounts, // ownerAddress, sellTokenAddress, buyTokenAddress, and both token program IDs
+    sellAmount: 1_000_000n, buyAmount: 199_001n, kind: OrderKind.SELL,
+    validTo, partiallyFillable: false, appData: appDataInfo.appDataBytes,
+  })
+  return { order, appDataInfo }
+}
+
+export function composeCreation(order, preparation) {
+  return new Transaction({ feePayer: order.feePayer }).add(...preparation, order.instruction)
+}
+```
+
+Retain the returned `appDataInfo` for [registration on the matching Order Book](../concepts/intent-model.mdx#register-appdata). For a quoted order, use the final built order's `appDataInfo`. At this SDK pin the limit builder is owner-funded. Use the [funding guide](../concepts/sponsored-orders.mdx) to evaluate sponsorship for a quoted order.
+
+## Prepare the exact assets and compose the transaction {#prepare-the-assets}
+
+- **SPL tokens.** Verify both mints' RPC owners. Pass `TOKEN_PROGRAM_ID` for a classic SPL mint and `TOKEN_2022_PROGRAM_ID` for a Token-2022 mint. The SDK uses each program when deriving that side's ATA, and `approveCowProtocol` uses the sell program. Check the exact accounts, mint extensions, buffer and delegate. A correct Token-2022 address does not establish settlement for a particular extension. Verify the actual amount credited when testing a route with transfer fees. [Pinned two-token-program cases](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/tests/settle_token_programs.rs) · [Account and allowance checks](../concepts/approvals.mdx)
+- **Selling native SOL.** `SOL_NATIVE_CURRENCY_ADDRESS` from `@cowprotocol/sdk-config` is the SDK's native marker. A sell using it becomes a WSOL mint and owner WSOL ATA in the intent. The builder returns only order creation. With an existing ATA, transfer lamports to it and sync native before approval, or prepare WSOL ahead of time. When approving, pass the actual **WSOL mint** and classic SPL token program. For an absent WSOL ATA, create it before funding and syncing. [Pinned wrap and approve builders](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/test-cli/src/utils/spl_instructions.rs#L10-L57)
+- **Buying native SOL.** Pass `SOL_NATIVE_CURRENCY_ADDRESS` on the buy side and the receiver wallet as `receiverAddress`. Supply `TOKEN_PROGRAM_ID` in the SDK's required buy program field for this call. The intent uses the native marker and the wallet itself. Settlement pays lamports from the deployment's dedicated native SOL buffer. For a sponsored native buy, the pinned endpoint validates the receiver's System Program ownership and payout rent requirements. The classic WSOL/USDC raw helper covers token-account payouts. [Pinned native asset encoding](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/data/intent.rs#L114-L166) · [Pinned sponsored native constraints](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L371-L401)
+
+Use `composeCreation` with the reviewed preparation instructions in order. Create or fund accounts and sync WSOL first, then approve if the sell allowance needs changing, then create the order. Recheck shared allowances before adding approval. Keep sponsored transactions within the [accepted bundle](../concepts/sponsored-orders.mdx#sponsored-bundle), which has stricter preparation rules. The unsigned transaction still needs a recent blockhash, funding checks, and the owner's authorization through the chosen quickstart flow.
+
+Save the final UID, order PDA and attempt details before sending. If the quote expires or the intended terms change, review a fresh quote or new limit. If an earlier attempt is unresolved, [reconcile it before retrying](../concepts/sponsored-orders.mdx#recover-a-creation-attempt). After creation, [verify fills separately](/cow-protocol/integrate/solana#verify-executions-and-settlement).
+
+## Place an order from your program’s PDA {#place-from-a-program-pda}
+
+Use an owner-funded Solana transaction that calls your program. Inside that call, your program signs for its **owner PDA** using `invoke_signed` with the validated seeds and bump for both the SPL approval and CoW `CreateOrder` CPIs. Your program enforces authorization and checks the pair, accounts, amounts and expiry before invoking either instruction. A [Squads vault](./trade-from-a-squads-vault.mdx) uses the Squads program’s proposal and execution rules. [Pinned owner signature and intent checks](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/src/processor/create_order.rs#L16-L83)
+
+- **Order owner and token authority.** Use the PDA derived under your program ID as `intent.owner` and the sell ATA’s token authority. For this example it also receives the buy tokens. Pass the PDA as owner and receiver to [the limit builder](#build-a-limit-order). For each mint, derive the ATA with `getAssociatedTokenAddressSync(mint, ownerPda, true, tokenProgramId)`. The `true` allows an off-curve authority. Check both existing ATAs, the buy buffer and current sell allowance before creating the order. [Pinned SDK 2.0.0](https://www.npmjs.com/package/@cowprotocol/sdk-trading-solana/v/2.0.0) · [Account and allowance checks](../concepts/approvals.mdx)
+- **Fee and rent.** Set the outer transaction’s `feePayer` to a funded System Program wallet. In this example that same wallet signs for order rent and is passed to `CreateOrder` as `createdBy`. The roles can use separate signing wallets. CoW records `createdBy` as the [rent recipient](./cancel.mdx#reclaim-rent). [Pinned separate-payer test](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/tests/create_order.rs#L104-L171)
+
+Build the two inner instructions in this order when approval needs changing. This unsigned snippet shows their payloads using the final order from the limit builder, a checked deployment and the wallet’s public key as `createdBy`. The lower-level builder keeps the intent and PDA while setting the rent payer. [SPL approval builder](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/test-cli/src/utils/spl_instructions.rs#L39-L57) · [CreateOrder builder](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/instruction/create_order.rs#L16-L74)
+
+```js
+import { createApproveInstruction } from '@solana/spl-token'
+import {
+  buildCreateOrderInstruction,
+  getSolanaDelegateAuthority,
+  getSolanaSettlementProgramId,
+} from '@cowprotocol/sdk-trading-solana'
+
+export function orderCpis(order, createdBy, sellTokenProgramId, env) {
+  const { intent, orderPda } = order
+  const { programId } = order.instruction
+  if (
+    !['staging', 'prod'].includes(env) ||
+    !programId.equals(getSolanaSettlementProgramId(env))
+  ) {
+    throw new Error('Explicit environment must match the order settlement program.')
+  }
+  const { owner, sellTokenAccount, sellAmount } = intent
+  const delegate = getSolanaDelegateAuthority(env)
+  return [
+    createApproveInstruction(
+      sellTokenAccount, delegate, owner, sellAmount, [], sellTokenProgramId
+    ),
+    buildCreateOrderInstruction({ programId, owner, createdBy, orderPda, intent }),
+  ]
+}
+```
+
+| Inner instruction | Accounts in order |
+| --- | --- |
+| Sell mint’s token program `Approve` | Sell ATA (writable), CoW settlement **state PDA** (read-only delegate), owner PDA (read-only signer) |
+| CoW settlement `CreateOrder` | Owner PDA (read-only signer), `createdBy` (writable signer), CoW order PDA (writable), System Program (read-only) |
+
+Forward these accounts and the executable token and CoW settlement programs to your custom program. Mark the owner PDA as a **non-signer in the outer instruction**. Inside your program, `invoke_signed` grants its signer privilege for each CPI. CoW signs for its own order PDA when allocating it and for its state PDA when pulling delegated tokens during settlement. Propagate CPI failures so approval and creation succeed or roll back together. [Order PDA signer seeds](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/pda/order.rs#L18-L42) · [Delegated transfer](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/programs/settlement/src/processor/begin_settle.rs#L316-L362)
+
+Register the exact [appData document](../concepts/intent-model.mdx#register-appdata) and submit the outer transaction through RPC. The [sponsored endpoint](/reference/apis/orderbook-solana) expects a top-level trailing `CreateOrder`; this wrapper uses the RPC path. The pinned indexer source handles nested settlement instructions. Confirm that your deployment indexes your program’s CPI before using it with funded accounts. [Indexer CPI handling](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/solana-indexer/src/indexer/decoder.rs#L807-L889)
+
+Before sending, save the environment, intent bytes, UID, order PDA, outer transaction signature and original blockhash window. After a timeout, look up the signature with `getTransaction`. Check that it succeeded and its `innerInstructions` include the expected CoW `CreateOrder`, PDA and intent. If the signature is unavailable, look up history for the order PDA. Check the PDA on-chain and read by UID from the same Order Book. Reconcile the original attempt and any fills before rebuilding, even if the API returns 404 or the PDA is absent. [Indexing and recovery checks](../troubleshooting.mdx#confirmed-creation-but-order-book-returns-404) · [Verify fills](/cow-protocol/integrate/solana#verify-executions-and-settlement)
+
+Offline validation covered instruction bytes and account flags. Validate your program’s authorization, PDA signing, account privileges and creation and settlement behavior in your runtime before using this path.
