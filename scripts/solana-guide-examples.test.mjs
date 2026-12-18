@@ -33,6 +33,26 @@ const program = getSolanaSettlementProgramId(env)
 const wsol = new PublicKey('So11111111111111111111111111111111111111112')
 const usdc = new PublicKey('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
 
+test('owner-funded limit orders default to fill-or-kill and allow partial fills on request', async () => {
+  const sdk = new SolanaTradingSdk({env})
+  const owner = Keypair.fromSeed(Buffer.alloc(32, 1)).publicKey
+  const accounts = {
+    ownerAddress: owner, sellTokenAddress: wsol, buyTokenAddress: usdc,
+    sellTokenProgramId: TOKEN_PROGRAM_ID, buyTokenProgramId: TOKEN_PROGRAM_ID,
+  }
+  const validTo = 2_000_000_000
+  const {order: full} = await buildLimit(sdk, accounts, validTo)
+  const {order: partial} = await buildLimit(sdk, accounts, validTo, {partiallyFillable: true})
+  for (const [order, partiallyFillable] of [[full, false], [partial, true]]) {
+    assert.equal(order.intent.sellAmount, 1_000_000n)
+    assert.equal(order.intent.buyAmount, 199_001n)
+    assert.equal(order.intent.validTo, validTo)
+    assert.equal(order.intent.partiallyFillable, partiallyFillable)
+    assert.deepEqual(order.feePayer, owner)
+    assert.deepEqual(order.instruction.keys[1], meta(owner, true, true))
+  }
+})
+
 test('PDA owner delegates the sell ATA and creates the same intent with a separate rent payer', async () => {
   const custom = key(8)
   const feePayer = Keypair.fromSeed(Buffer.alloc(32, 9)).publicKey
