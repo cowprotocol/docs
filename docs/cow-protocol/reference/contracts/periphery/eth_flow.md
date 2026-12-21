@@ -198,8 +198,10 @@ An on-chain create or invalidation transaction uses native gas on the selected E
 ### For users
 
 #### `createOrder`
-    
-Before submitting a native sell order, [register the exact appData document](/cow-protocol/reference/core/intents/app-data#transport-and-registration) on the same Order Book. The transaction carries only its hash. If the indexer cannot find the document, it cannot apply the [fast-path flag](/cow-protocol/concepts/order-types/fast-path-orders#which-orders-can-use-fast-path) or index the hooks. [On-chain order indexing](https://github.com/cowprotocol/services/blob/627883488010e3503180d79e512abd7af6dd43da/crates/autopilot/src/database/onchain_order_events/mod.rs#L718-L790)
+
+**Before sending the transaction**, [register the exact appData document](/cow-protocol/reference/core/intents/app-data#transport-and-registration) on the same Order Book you used for the quote. The contract records only the hash. An all-zero hash means empty appData and needs no registration.
+
+Even when the Order Book [saves full appData from quote requests](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/orderbook/src/quoter.rs#L301-L317), that write runs in the background and can fail. Send an explicit [`PUT`](/cow-protocol/reference/apis/orderbook/put-api-v1-app-data-app-data-hash) and check the returned hash before calling `createOrder`.
 
 ```solidity
 function createOrder(EthFlowOrder.Data order) payable;
@@ -216,6 +218,12 @@ The intent parameters are used to compute the intent digest according to the [in
 ```raw
 intent digest -> (msg.sender, validTo)
 ```
+
+**Check the indexed order.** A successful transaction can still produce an invalid order. On deployments with [appData validation](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/autopilot/src/database/onchain_order_events/mod.rs#L748-L786), the indexer marks the order invalid if it cannot resolve a nonzero hash or parse the document. Check `onchainOrderData.placementError` in [`GET /api/v1/orders/{UID}`](/cow-protocol/reference/apis/orderbook/get-api-v1-orders-uid) for [`invalidOrderData`](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/e2e/tests/e2e/fast_path_settle.rs#L2106-L2120).
+
+The protocol excludes the order from auctions. The creator can reclaim the remaining ETH at any time with [`invalidateOrder`](#invalidateorder). After expiry, anyone can call it to return the funds to the creator. The [automatic refund service](#automatic-refund-service) does this only for eligible orders.
+
+[Older indexers](https://github.com/cowprotocol/services/blob/627883488010e3503180d79e512abd7af6dd43da/crates/autopilot/src/database/onchain_order_events/mod.rs#L718-L790) can accept an order with missing appData and silently omit its partner fee, hooks and [fast-path flag](/cow-protocol/concepts/order-types/fast-path-orders#which-orders-can-use-fast-path).
 
 #### `invalidateOrder`
 

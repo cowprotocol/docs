@@ -1,46 +1,45 @@
 ---
 sidebar_position: 9
-description: "See when to opt in to fast-path orders for faster execution outside the solver competition."
+description: "Learn which EVM orders can use fast path, how to set limits for fees and when an order can enter a regular auction."
 ---
 
 # Fast-path orders
 
-In the [regular auction](/cow-protocol/concepts/introduction/fair-combinatorial-auction), solvers compete to fill eligible orders and can combine trades to find additional surplus. Fast path gives the winning quote solver a short window to execute a single order before it enters a regular auction.
-
-But sometimes speed matters more than the potential benefits of batching. A user
-might want their order filled as quickly as possible, still at a fair price with
-their limit respected, without waiting for the whole auction cycle and the next
-auction to settle. That is what a fast-path order is for. The limit price is still
-respected for settling the order; they simply trade the extra surplus a fully
-fledged auction can potentially provide for a faster settlement.
-
-A fast-path order reuses the quote the user already holds. Quotes go through
-their own solver competition, and the winning quote is the one presented to the
-user to sign. Once signed, the solver that provided the winning quote gets the
-exclusive right to settle the order on-chain, using the solution it already
-produced, within a short window.
+Fast path lets the solver that wins the quote competition try to fill your order before it enters a [regular auction](/cow-protocol/concepts/introduction/fair-combinatorial-auction). You may get a faster fill, but you may miss out on a better price from batching orders.
 
 ## The flow
 
-Fast path is decided at the quote stage, and the order settles in a few steps:
+1. Request a fast-path quote. Solvers compete to offer you a price.
+2. Review the amounts and fees, then sign and submit the order with the quote ID.
+3. If the deployment supports fast path, Autopilot checks for the stored quote competition, an enabled solver driver and a price that meets your limit after fees. If those checks pass, the winning solver gets a short exclusive window to settle on-chain.
 
-1. The user requests a quote with fast path enabled.
-2. Solvers compete for it, and the winning quote is returned to the user.
-3. The user reviews and signs the order built from the quote. Include the quote ID when placing the order.
-4. The winning solver settles it directly, outside of a standard auction, within a short
-   exclusivity window set by the protocol.
-5. If the window passes without a fill, the order becomes eligible for regular auctions while it remains valid. The regular auction filters still apply.
-
-The deployment configures the exclusivity window. Choose only one of `metadata.enableFastPath`, `metadata.validFrom` and `metadata.enableWaitForCow`. The last option waits for a [canonical batch](/cow-protocol/reference/apis/orderbook/get-api-v1-canonical-batch-schedule) on deployments that support it. [Execution mode validation](https://github.com/cowprotocol/services/blob/627883488010e3503180d79e512abd7af6dd43da/crates/shared/src/order_validation.rs#L2056-L2073)
+If Autopilot cannot start the attempt or the window ends without a fill, an admitted order can enter regular auctions while it remains valid and meets the auction filters. Neither path guarantees a fill. [Dispatch and fallback](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/autopilot/src/fast_path.rs#L165-L269)
 
 ## Enabling fast path
 
-Set `metadata.enableFastPath` in the [appData](/cow-protocol/reference/core/intents/app-data) used for both the quote and the signed order. Review the final signed amounts. The Order Book checks that a quote exists and that the limit leaves room for the configured protocol and partner volume fees. It can reject the submission with HTTP `400 FastPathLimitTooTight`. A rejected order never enters the auction. [Order validation](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/shared/src/order_validation.rs#L1143-L1157) · [API response](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/orderbook/src/api/post_order.rs#L254-L263)
+Set `metadata.enableFastPath` to `true` in the same [appData document](/cow-protocol/reference/core/intents/app-data) for the quote and the order. Omit `metadata.validFrom` and `metadata.enableWaitForCow` (which waits for a [canonical batch](/cow-protocol/reference/apis/orderbook/get-api-v1-canonical-batch-schedule)). These [execution modes are mutually exclusive](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/shared/src/order_validation.rs#L2001-L2071).
 
 ## Which orders can use fast path
 
-Use a fill-or-kill EVM market order with an immediately usable signature for this path.
+Use a **fill-or-kill EVM market order** with an immediately valid [EIP-712, `eth_sign` or ERC-1271 signature](/cow-protocol/reference/core/signing-schemes#supported-schemes). For partially fillable orders or orders that need [pre-signing](/cow-protocol/reference/core/signing-schemes#presign), use the regular auction.
 
-For [EthFlow orders](/cow-protocol/reference/contracts/periphery/eth-flow#createorder), [register the full appData document](/cow-protocol/reference/core/intents/app-data#transport-and-registration) before calling `createOrder`. The indexer looks up the document by its hash to read `enableFastPath`. Registration alone does not guarantee fast execution. [Indexer logic](https://github.com/cowprotocol/services/blob/627883488010e3503180d79e512abd7af6dd43da/crates/autopilot/src/database/onchain_order_events/mod.rs#L718-L790)
+### Matching the quote
 
-The winning quote solver needs an enabled driver and a viable stored quote competition. If an admitted order cannot be dispatched or its exclusivity window passes without a fill, it becomes eligible for regular auctions while its terms remain valid and subject to the regular auction filters. [Autopilot dispatch and fallback](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/autopilot/src/fast_path.rs#L163-L251)
+Keep the same token pair, order kind and fixed amount (`sellAmount` for a sell order or `buyAmount` for a buy order). Submit before the quote’s `expiration`. If it expires, request a fresh quote and review the new terms. The Order Book can [recompute a missing quote](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/shared/src/order_validation.rs#L1275-L1323) without fast path.
+
+### Partner fees and signed limits
+
+The [raw API quote](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/shared/src/fee_engine.rs#L220-L238) accounts for the applicable protocol volume fee and leaves out [partner volume fees](/governance/fees/partner-fee#request-display-and-sign). The Order Book checks both at submission. If you build the order from the raw quote, leave room for the partner fee in your signed limit.
+
+- For a **sell order**, lower the minimum `buyAmount` by the fee.
+- For a **buy order**, raise the maximum `sellAmount` by the fee.
+
+If your SDK already adjusted the amounts, skip this adjustment. Review the final limit before signing.
+
+If the Order Book has no usable quote or the limit is too tight after fees, it can reject an API submission with [HTTP 400 `FastPathLimitTooTight`](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/orderbook/src/api/post_order.rs#L280-L289). A [rejected order](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/shared/src/order_validation.rs#L1203-L1217) never enters an auction.
+
+### EthFlow orders
+
+[Register the full appData document](/cow-protocol/reference/core/intents/app-data#transport-and-registration) on the same Order Book before calling [EthFlow’s `createOrder`](/cow-protocol/reference/contracts/periphery/eth-flow#createorder). The indexer reads the order from the on-chain event. Allow time for the transaction to be mined before the quote expires.
+
+If the limit is too tight for fast path, an otherwise valid EthFlow order can still enter regular auctions. On deployments with the [stricter indexer checks](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/autopilot/src/database/onchain_order_events/mod.rs#L727-L810), the indexer marks the order invalid if it cannot find the document for a nonzero hash or cannot parse it. Invalid orders stay out of auctions.
