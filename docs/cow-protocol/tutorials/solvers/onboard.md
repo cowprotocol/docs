@@ -71,7 +71,7 @@ Use the call to confirm the following details.
 
 - Which network can you start on, and what must happen before you can add others, including Ethereum mainnet?
 - Which KYC documents are needed, who receives them, and how long does the review take?
-- Is any part of your weekly rewards locked or withheld, beyond the service fee?
+- Is any part of your weekly rewards locked or withheld, beyond the 10% service fee (withheld) or 20% hodl rule (locked)?
 - Which IP addresses send auctions, if you restrict access to your endpoint?
 - What native-token balance should each submission account hold in staging and in production?
 - When can you get solver-specific Order Book API access?
