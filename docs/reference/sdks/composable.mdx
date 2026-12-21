@@ -1,0 +1,66 @@
+---
+title: Composable orders
+description: Encode a single conditional order for registration, check multiplexer compatibility and read indexed TWAP history on EVM.
+---
+
+<span id="this-page-will-cover" />
+
+Use `@cowprotocol/sdk-composable@1.8.16` to work with ComposableCoW [conditional orders](/build/advanced/programmatic-orders/relay-and-monitor) on EVM. A **rule** describes an authorized trade or schedule. A **part** is a concrete order generated from it, with its own Order Book UID.
+
+Sources: [Package exports](https://github.com/cowprotocol/cow-sdk/blob/b2941128be5cb59d875dc0a139486f2e36eb24ee/packages/composable/src/index.ts)
+
+## Construct and decode a TWAP {#build-a-twap}
+
+Install the exact versions and run the JavaScript with Node.js in a `.cjs` file. The example uses synthetic token addresses and a fixed salt so its result is reproducible. The provider URL initializes the adapter. The example runs offline and needs no local node.
+
+```sh
+npm install --save-exact \
+  @cowprotocol/sdk-composable@1.8.16 @cowprotocol/sdk-ethers-v6-adapter@0.4.24 \
+  ethers@6.15.0
+```
+
+```js
+const {
+  ConditionalOrderFactory, StartTimeValue, TWAP_ADDRESS, Twap,
+} = require('@cowprotocol/sdk-composable')
+const { EthersV6Adapter } = require('@cowprotocol/sdk-ethers-v6-adapter')
+
+const adapter = new EthersV6Adapter({ provider: 'http://127.0.0.1:8545' })
+const factory = new ConditionalOrderFactory({ [TWAP_ADDRESS]: Twap.fromParams }, adapter)
+const zeroHash = '0x' + '00'.repeat(32)
+const order = Twap.fromData({
+  sellToken: '0x0000000000000000000000000000000000000001',
+  buyToken: '0x0000000000000000000000000000000000000002',
+  receiver: '0x0000000000000000000000000000000000000003',
+  sellAmount: 300n, buyAmount: 150n, numberOfParts: 3n, timeBetweenParts: 600n,
+  startTime: { startType: StartTimeValue.AT_EPOCH, epoch: 2000000000n },
+  appData: zeroHash,
+}, zeroHash)
+const decoded = factory.fromParams(order.leaf)
+const registration = order.createCalldata
+console.log(
+  decoded.id === order.id, order.staticInput.partSellAmount, registration.slice(0, 10)
+)
+```
+
+The example prints `true`, `100n` and `0x6bfae1ca`, the selector for `create((address,bytes32,bytes),bool)`. The SDK divides the total sell and minimum buy amounts by the number of parts using integer division. Here each of three parts offers 100 base units for at least 50, at 600-second intervals. Check the effective totals when either division leaves a remainder. The explicit epoch fixes the start time. The default mining-time start instead needs the timestamp context when the owner registers the rule. [TWAP conversion](https://github.com/cowprotocol/cow-sdk/blob/b2941128be5cb59d875dc0a139486f2e36eb24ee/packages/composable/src/orderTypes/Twap.ts#L563-L603) · [TWAP schedule and windows](/cow-protocol/concepts/order-types/twap-orders)
+
+## Register a single rule {#factory-and-multiplexer}
+
+`order.leaf` contains `handler`, `salt` and ABI-encoded `staticInput`. The factory’s `fromParams(leaf)` picks the decoder registered for that handler address and returns `undefined` for an unknown handler. The rule’s `id` hashes the parameters. [Factory lookup](https://github.com/cowprotocol/cow-sdk/blob/b2941128be5cb59d875dc0a139486f2e36eb24ee/packages/composable/src/ConditionalOrderFactory.ts) · [Rule identifier](https://github.com/cowprotocol/cow-sdk/blob/b2941128be5cb59d875dc0a139486f2e36eb24ee/packages/composable/src/ConditionalOrder.ts#L162-L204)
+
+For this explicit start time, `order.createCalldata` encodes `create(order.leaf, true)`. Before executing the call, require matching settlement and ComposableCoW domain separators and [check the owner’s verifier setup](/build/advanced/programmatic-orders/custom-conditional-order#configure-the-safe). The contract records the authorization under that account and emits a creation event a relay can watch. For a mining-time start, the SDK encodes `createWithContext` with the timestamp factory. [Calldata builder](https://github.com/cowprotocol/cow-sdk/blob/b2941128be5cb59d875dc0a139486f2e36eb24ee/packages/composable/src/ConditionalOrder.ts#L116-L149) · [Registration and context](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L108-L143) · [Safe authorization and relay](/build/advanced/programmatic-orders/custom-conditional-order)
+
+**Multiplexer compatibility.** Use single-rule registration with SDK 1.8.16 and ComposableCoW `c0435953`. For groups, the SDK builds its Merkle tree by ABI-encoding three top-level arguments. The contract hashes the fields as one ABI tuple. The resulting roots differ for a two-rule tree. A one-rule SDK tree produces an empty proof, which this contract verifies against its single-order registrations. [SDK tree encoding](https://github.com/cowprotocol/cow-sdk/blob/b2941128be5cb59d875dc0a139486f2e36eb24ee/packages/composable/src/Multiplexer.ts#L284-L296) · [Contract hash and proof verification](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/src/ComposableCoW.sol#L278-L311)
+
+## Read TWAP history {#read-twap-history}
+
+`ProgrammaticOrderApi` queries the programmatic orders GraphQL indexer. Its default endpoint is `https://programmatic-orders.cow.fi/graphql`. Pass `{ apiUrl }` to use your own compatible indexer. [Client and query methods](https://github.com/cowprotocol/cow-sdk/blob/b2941128be5cb59d875dc0a139486f2e36eb24ee/packages/composable/src/programmaticOrders/ProgrammaticOrderApi.ts#L33-L172)
+
+| Call | Key and result |
+| --- | --- |
+| `getTwapOrders({ chainId, resolvedOwner }, { limit, offset })` | Page of parent schedules for an EOA or Safe. Use the EOA behind a known CoW Shed proxy as `resolvedOwner`. The parent’s `owner` can be the proxy. |
+| `getTwapOrder({ chainId, eventId })` | One parent or `null` for a missing TWAP. Save the chain and creation event ID together. Multiple creation events can share the same rule hash. |
+| `getTwapPartOrders({ chainId, eventId }, { limit, offset })` | Page of known parts for that parent, including unconfirmed candidates. Each item carries an `orderUid`. |
+
+Page results contain `items` and `totalCount`. Advance `offset` by the number returned. A request failure raises `ProgrammaticOrderApiError`. An empty or lagging index cannot establish that creation failed. Check the creation receipt before retrying and match each part UID to trades and a confirmed settlement receipt when reporting a fill. [Indexed identifiers and part fields](https://github.com/cowprotocol/cow-sdk/blob/b2941128be5cb59d875dc0a139486f2e36eb24ee/packages/composable/src/programmaticOrders/twap-types.ts) · [Verify a fill](/build/guides/track-an-order#find-executions-and-confirm-settlement)

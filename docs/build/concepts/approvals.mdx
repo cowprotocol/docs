@@ -1,0 +1,28 @@
+---
+title: Approvals and balances
+description: Check the sell-token balance and Vault Relayer allowance before authorizing an EVM order.
+---
+
+<span id="this-page-will-cover" />
+
+For an EVM order with `sellTokenBalance: 'erc20'`, the **order owner** needs both a sell-token balance and an ERC-20 allowance to the **Vault Relayer**. Check both on the selected chain before asking the wallet to authorize the order. Wrap native currency first or use a supported [EthFlow native sell](/build/guides/native-tokens).
+
+## Check the owner, token and spender
+
+1. Select the chain and CoW environment together. Find their settlement and relayer in [Networks and deployments](/reference/networks-and-deployments#evm-settlement-and-vault-relayer). Check the RPC and wallet chain IDs, contract bytecode and the settlement's `vaultRelayer()` against that deployment. Use the settlement address in the [order signing domain](/build/concepts/signing).
+2. On the sell-token contract, check `decimals()`, `balanceOf(owner)` and `allowance(owner, vaultRelayer)`. Use the account that holds the tokens and owns the order. For a [Safe trade](/build/guides/trade-from-a-safe), use the Safe address and execute any approval from the Safe.
+3. Compare both reads with the full sell debit authorized by the final order, `BigInt(sellAmount) + BigInt(feeAmount)`. For a buy order that is the maximum sell debit including any signed fee. If the order has `feeAmount: '0'`, use its signed `sellAmount` as the bound. A quote can show fees separately that are already accounted for in the built order.
+
+For a 0.12 WETH quote, compare the owner’s balance and Vault Relayer allowance with the 120000000000000000 base-unit budget. Recheck both against the final order’s debit. The Trading SDK reads allowance with `sdk.getCowProtocolAllowance({ tokenAddress, owner })`. For direct RPC, call the token’s `allowance(owner, vaultRelayer)`. [Read allowance with the SDK](/cow-protocol/integrate/sdk) · [ERC-20 allowance calldata](/reference/sdks/low-level)
+
+## Change allowance only when needed
+
+- **Both reads cover the debit.** Reuse the allowance. Approval sets a total allowance for that token and spender. Existing open or partially filled orders can consume the same allowance and balance.
+- **Balance too low.** Fund the order owner or reduce the order size and obtain a fresh quote. Tokens remain available to other transactions after approval.
+- **Allowance too low.** Send `approve(vaultRelayer, amount)` from the order owner **to the sell-token contract**, using base units and a deliberate spending cap. If an insufficient nonzero allowance needs to be replaced, review outstanding orders that depend on it. If you proceed, reset the allowance to zero explicitly and confirm the reset before approving the new amount.
+
+Keep the approval transaction hash, wait for successful execution, then reread the allowance and balance. If the result is unclear, check the receipt and current allowance on the same chain before retrying. An ERC-20 approval is an on-chain wallet action that needs gas. A wallet that supports batching can include the call in a wallet transaction. An ordinary [order signature](/build/concepts/signing) authorizes the trade separately.
+
+If approval took time, get a fresh quote. Before signing, check that chain, owner, token and receiver still match and review the sell debit, buy amount or minimum, and expiry. Recheck funds if the account changed or the quote exceeds the prepared budget. Balance and allowance can change again before settlement.
+
+The [pinned Vault Relayer](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/GPv2VaultRelayer.sol) and [settlement transfer logic](https://github.com/cowprotocol/contracts/blob/acb95d9167abc97a87aea748be7dc06f1017396c/src/contracts/GPv2Settlement.sol#L373-L435) define the ERC-20 transfer and fee debit. The example's approval helper is from [Trading SDK 2.8.1](https://www.npmjs.com/package/@cowprotocol/sdk-trading/v/2.8.1) and resolves the spender through [SDK Config 2.11.2](https://www.npmjs.com/package/@cowprotocol/sdk-config/v/2.11.2).

@@ -1,6 +1,7 @@
 ---
 id: hooks-trampoline
 sidebar_position: 2
+description: "See how HooksTrampoline isolates user hooks from settlement and handles reverting calls."
 ---
 
 # HooksTrampoline
@@ -53,11 +54,11 @@ sequenceDiagram
     deactivate Settlement
 ```
 
-### Guarantees and Invariants
+### Guarantees and invariants
 
 1. The trampoline contract is not upgradable
 2. Hooks are only executed during the course of a settlement on CoW Protocol
-3. Enough gas is forwarded to the hooks to execute the logic
+3. The trampoline checks the available gas before each call and requests the specified gas limit. Call overhead can reduce the gas forwarded. A hook that fails can leave settlement successful. [Gas check and call](https://github.com/cowprotocol/hooks-trampoline/blob/102b876e02c47bb6e821470d146ca4648f6592f9/src/HooksTrampoline.sol#L39-L76)
 
 :::warning
 As a hook **developer**, you should:
@@ -85,7 +86,7 @@ Do not design hooks that rely on the caller (`msg.sender`) being a specific `Hoo
 :::
 
 
-## Data Types and Storage
+## Data types and storage
 
 ### `Hook`
 
@@ -121,10 +122,6 @@ function execute(Hook[] calldata hooks) external onlySettlement;
 | --- | --- |
 | `hooks` | Array of hooks to execute |
 
-## Indexing
+<span id="indexing"></span>
 
-Nil
-
-## Off-chain
-
-Nil
+<span id="off-chain"></span>

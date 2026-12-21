@@ -1,0 +1,85 @@
+---
+title: "appData"
+description: "Look up appData SDK schema, validation, deterministic hashing and CID helpers."
+---
+
+<span id="this-page-will-cover" />
+
+<div style={{overflowWrap: 'anywhere'}}>
+
+This reference uses **`@cowprotocol/sdk-app-data@6.1.1`**. Use `new AppDataSdk(adapter?)` for new code. `new MetadataApi(adapter?)` is the deprecated compatibility class with the same instance methods. [Supplying an adapter](./adapters.mdx) sets the shared SDK adapter. You can also initialize it before constructing either class. Schema lookup, document generation and validation are local. Hashing and hex-to-CID conversion use the configured adapter's utilities.
+
+Sources: [Published declarations](https://unpkg.com/@cowprotocol/sdk-app-data@6.1.1/dist/index.d.ts) · [Release source](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/app-data/src/api/index.ts#L13-L41)
+
+## Select and validate a schema
+
+| Instance method | Declared return | Behavior |
+| --- | --- | --- |
+| `getAppDataSchema(version: string)` | `Promise<AnyAppDataDocVersion>` | Loads the bundled JSON Schema for a version such as `'1.16.0'`. The runtime result is the schema export despite the document type in the declaration. Rejects an invalid or unsupported version. |
+| `generateAppDataDoc(params?: AppDataParams)` | `Promise<LatestAppDataDocVersion>` | Builds a document at `LATEST_APP_DATA_VERSION` and applies your supplied fields. In 6.1.1 the version is `'1.16.0'`. Pass your integration's own `appCode`. |
+| `validateAppDataDoc(doc: AnyAppDataDocVersion)` | `Promise<ValidationResult>` | Selects the schema from `doc.version` and returns `{ success, errors? }`. For an object with unsupported version or invalid metadata, check `success` and show the validation errors. |
+
+For an existing document, use its own `version` when looking up the schema. `AppDataParams` omits `version`, so `generateAppDataDoc` is for the pinned latest schema. [Validate the completed document](/build/concepts/app-data) after setting metadata.
+
+Sources: [Bundled v1.16.0 schema](https://unpkg.com/@cowprotocol/sdk-app-data@6.1.1/schemas/v1.16.0.json) · [Version resolution](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/app-data/src/importSchema.ts#L4-L13)
+
+## Derive the digest and CID
+
+| Method | Declared return | Behavior |
+| --- | --- | --- |
+| `getAppDataInfo(doc: AnyAppDataDocVersion)` | `Promise<AppDataInfo>` | Deterministically serializes the object, validates it and derives the hash and CID. |
+| `getAppDataInfo(fullAppData: string)` | `Promise<AppDataInfo \| undefined>` | Validates the parsed JSON and hashes the **original string**, preserving whitespace and field order. In this release the implementation returns the info on success and rejects invalid JSON, invalid metadata or a hashing failure. |
+| `appDataHexToCid(appDataHex: string)` | `Promise<string>` | Wrap a 32-byte appData digest as a base16 CIDv1 with raw codec and Keccak-256 multihash. |
+| `cidToAppDataHex(cid: string)` | `Promise<string>` | Extract the CID's embedded digest as hex. Compare it with the independently computed appData hash when verifying bytes. |
+| `stringifyDeterministic(obj: object)` | `Promise<string>` | Standalone package export. Serializes with sorted object keys and keeps array order. |
+
+`AppDataInfo` contains `{ appDataContent, appDataHex, cid }`. `appDataHex` is Ethereum Keccak-256 of the exact UTF-8 bytes of `appDataContent`. For EVM signing, put that digest in the [typed order’s `appData` field](../order-model/order-schema.mdx#order-type). Store the content string beside the digest. If you already have serialized content, hashing a parsed and reserialized object can change the digest. CID conversion derives or extracts an identifier locally. It does not publish or fetch content, and a decoded CID alone does not verify any document.
+
+Sources: [Hash and serialization implementation](https://github.com/cowprotocol/cow-sdk/blob/b8b9c8cf913d543f891cf34917d1fe31a814a1f4/packages/app-data/src/api/getAppDataInfo.ts#L39-L79)
+
+## Register or retrieve the exact document
+
+Use the [Order Book client](./order-book.mdx#metadata-version-and-other-lookups) on the deployment that will receive the order. `uploadAppData(appDataHex, appDataContent)` sends the exact string in `{ fullAppData }` with `PUT /api/v1/app_data/{hash}`. The API returns the hash string. `getAppData(hash)` reads `{ fullAppData }` with `GET /api/v1/app_data/{hash}`. Recompute the digest from the returned string to check that it matches the one you saved. These calls are separate from the metadata SDK.
+
+For [EVM submission with inline metadata](/build/concepts/app-data#keep-the-sign-and-submit-fields-straight), send the full string as `appData` and the digest as `appDataHash`. `TradingSdk` quote results use the names `appDataInfo.fullAppData` and `appDataInfo.appDataKeccak256`. For Solana, the intent carries the digest bytes. Keep the matching document and [register it on the selected Solana Order Book](/build/solana/concepts/intent-model#register-appdata).
+
+## Check the bytes offline
+
+Generate the metadata and check the hash of exact input bytes locally. The provider is unused.
+
+With Node.js 22 or later, install the versions used here.
+
+```sh
+npm install --save-exact \
+  @cowprotocol/sdk-app-data@6.1.1 @cowprotocol/sdk-ethers-v6-adapter@0.4.24 \
+  ethers@6.15.0
+```
+
+```sh
+node <<'JS'
+const assert = require('node:assert/strict')
+const { AppDataSdk } = require('@cowprotocol/sdk-app-data')
+const { EthersV6Adapter } = require('@cowprotocol/sdk-ethers-v6-adapter')
+const { JsonRpcProvider, keccak256, toUtf8Bytes } = require('ethers')
+
+async function check() {
+  const provider = new JsonRpcProvider('https://rpc.example.invalid')
+  const metadata = new AppDataSdk(new EthersV6Adapter({ provider }))
+  const doc = await metadata.generateAppDataDoc({ appCode: 'docs-fixture' })
+  assert.equal((await metadata.validateAppDataDoc(doc)).success, true)
+
+  const canonical = await metadata.getAppDataInfo(doc)
+  const input = JSON.stringify(doc, null, 2)
+  const received = await metadata.getAppDataInfo(input)
+  assert.equal(received.appDataContent, input)
+  assert.equal(received.appDataHex, keccak256(toUtf8Bytes(input)))
+  assert.notEqual(received.appDataHex, canonical.appDataHex)
+  assert.equal(await metadata.cidToAppDataHex(canonical.cid), canonical.appDataHex)
+  console.log(canonical.appDataHex)
+}
+
+check().catch(error => { console.error(error); process.exitCode = 1 })
+JS
+```
+
+</div>

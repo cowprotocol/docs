@@ -1,0 +1,4 @@
+node_modules/
+dist/
+solana-state*.json
+.env

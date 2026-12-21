@@ -6,4 +6,6 @@ import {SwaggerDoc} from '../../../../src/components/swagger-doc/SwaggerDoc';
 
 # Solver API
 
-<SwaggerDoc url="https://raw.githubusercontent.com/cowprotocol/services/main/crates/solvers/openapi.yml" />
+The EVM driver sends the auction to the engine’s `POST /solve` handler. Quote requests include `priceQuality` (`fast`, `optimal` or `verified`). Regular auctions omit this field. For a complete engine request and response, including three differences between the schema and the Rust implementation at this revision, see [the worked auction](/cow-protocol/reference/core/auctions/schema#worked-auction). The reference below uses the [upstream solver specification at `68421fd`](https://github.com/cowprotocol/services/blob/68421fd67eed073ad361b874fcfb9a6173021574/crates/solvers/openapi.yml).
+
+<SwaggerDoc url="/schemas/services/68421fd67eed073ad361b874fcfb9a6173021574/solver.yml" validatorUrl={null} />

@@ -1,0 +1,33 @@
+{
+  "order": {
+    "sellToken": "0x1111111111111111111111111111111111111111",
+    "buyToken": "0x2222222222222222222222222222222222222222",
+    "receiver": "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf",
+    "sellAmount": "1000000",
+    "buyAmount": "2000000",
+    "feeAmount": "0",
+    "validTo": 2000000000,
+    "appData": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "kind": "sell",
+    "partiallyFillable": true,
+    "sellTokenBalance": "erc20",
+    "buyTokenBalance": "erc20",
+    "owner": "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf",
+    "status": "open",
+    "signingScheme": "eip712",
+    "executedSellAmount": "400000",
+    "executedSellAmountBeforeFees": "400000",
+    "executedBuyAmount": "800000",
+    "uid": "0xd861f535905a3d8f06c8adab417ac68e2d31f00d7eba47ca6036ac030d07f6417e5f4552091a69125d5dfcb7b8c2659029395bdf77359400"
+  },
+  "domain": {
+    "name": "Gnosis Protocol",
+    "version": "v2",
+    "chainId": 11155111,
+    "verifyingContract": "0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13"
+  },
+  "batchDigest": "0x3ab63c6374af6e510563a9d4109a65951c20ad4f93b9a956018353772379b909",
+  "legacyDigest": "0xd57311db5e57e1709329a37fd9ad59b2f2bd26fdedb2c5278b932ea00bc2d32b",
+  "signature": "0x1732385b712fd5a9030bb0b3f4e0bcee57b0ae68761c84b6537a5ea60d1484232ee45c2dc164a5055cebf6f96e15f24d607108336a94a961052097b6ceb280961c",
+  "owner": "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf"
+}

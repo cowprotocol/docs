@@ -1,6 +1,11 @@
-# Snapshot (Voting)
+---
+title: "Snapshot (voting)"
+description: "See how CoW DAO uses Snapshot to vote on proposals and how its strategies count voting power."
+---
 
-CoW DAO uses [Snapshot](https://snapshot.org/#/cow.eth) for voting on [CoW DAO Improvement Proposals (CIPs)](process/#cow-dao-improvement-proposals-cips). Votes on snapshot are weighted by the number of vCOW+COW held, or delegated to the addressed, as determined by the [snapshot strategies](#snapshot-strategies).
+# Snapshot (voting)
+
+For [CoW DAO Improvement Proposals (CIPs)](process/#cow-dao-improvement-proposals-cips), [Snapshot](https://snapshot.org/#/cow.eth) weights votes by the vCOW and COW held by or delegated to the voting address, according to the [voting strategies](#snapshot-strategies).
 
 :::tip Voting requirements
 
@@ -12,9 +17,9 @@ For a proposal to pass, it must have a _simple majority_ of **YES** votes **and*
 
 | **Parameter** | **Value** |
 | --- | --- |
-| `vote.type` | Basic |
-| `vote.quorum` | 35,000,000 |
-| `vote.period` | 7 days |
+| `voting.type` | Basic |
+| `voting.quorum` | 35,000,000 |
+| `voting.period` | 7 days |
 
 :::tip
 
@@ -30,17 +35,17 @@ The settings are located in a JSON file that is stored on IPFS, whose hash is re
 
 ### ENS name controller
 
-Snapshot spaces are tied to ENS names. In CoW DAO's case; [cow.eth](https://app.ens.domains/cow.eth). The method of assigning the ENS name controller is by adding the address of the desired controller to the `snapshot` text record.
+Snapshot spaces are tied to ENS names. In CoW DAO's case; [cow.eth](https://app.ens.domains/cow.eth). The DAO points the ENS `snapshot` text record to the IPFS configuration. Updating that record requires authority over the ENS name. [Space settings procedure](https://github.com/cowprotocol/snapshot-settings#readme)
 
 ### Roles
 
 #### Super admin
 
-The super admin is able to control all of the spaces' parameters including adding authors, admins, changing strategies etc. The super admin role is assigned by the ENS name controller and is [currently set](https://app.ens.domains/cow.eth) to the [CoW DAO main safe](https://app.safe.global/eth:0xcA771eda0c70aA7d053aB1B25004559B918FE662/home)
+CoW DAO controls its space through the ENS record. To change voting strategies, roles or other settings, the main DAO Safe updates that record to point to the approved configuration. [CIP-31](https://forum.cow.fi/t/cip-31-change-cow-daos-cow-eth-snapshot-space-settings/1897)
 
 #### Regular admins
 
-[Regular admins](https://snapshot.org/#/cow.eth/about) can do all of what the super admin can do except adding and removing admins. As of CIP-31 CoW DAO's snapshot space has no admins except the [CoW DAO main safe](https://app.safe.global/eth:0xcA771eda0c70aA7d053aB1B25004559B918FE662/home) as a super admin.
+The space lists no regular admins. CIP-31 removed individual admin access and reserved configuration changes to the DAO. [Space settings](https://hub.snapshot.org/api/spaces/cow.eth)
 
 #### Moderators
 
@@ -48,7 +53,7 @@ Moderators can create and delete proposals but cannot change any space parameter
 
 #### Authors
 
-Authors cannot change any of the space parameters but they are able to create proposals.  As of CIP-31, there are no authors on CoW DAO's snapshot space. Anyone with at least 10K COW holding can create proposals on snapshot according the the [governance process](process). 
+Authors cannot change any of the space parameters but they are able to create proposals.  As of CIP-31, there are no authors on CoW DAO's snapshot space. An address with at least 10,000 voting power under the space’s strategies can submit a proposal. [CIP-31](https://forum.cow.fi/t/cip-31-change-cow-daos-cow-eth-snapshot-space-settings/1897) · [Governance process](/governance/process)
 
 ## Snapshot strategies
 
@@ -65,6 +70,6 @@ To ensure a democratic and fair voting process within the CoW DAO, the organizat
 | 7 | Balance of delegated `ERC-20`s COW | COW | Ethereum Mainnet | Yes |
 | 8 | Balance of delegated `ERC-20`s COW | COW | Gnosis Chain  | Yes  |
 
-The aggregate voting power of a CoW DAO member is the sum of their balances across all eight strategies. This system ensures that every token, whether it is vCOW or COW, and regardless of its location or delegation status, contributes to the overall governance process. By accounting for both vested and liquid tokens, and considering their respective delegation choices, the CoW DAO captures a complete snapshot of an individual's vested interests and participation in the ecosystem. This comprehensive approach underlines the CoW DAO's commitment to an inclusive and representative governance structure, where each stakeholder's voice is heard and weighted accurately in the collective decision-making process.
+The listed strategies count eligible COW and vCOW balances and delegations on Ethereum and Gnosis Chain at the proposal’s snapshot block. A COW balance bridged to another network is outside these strategies.
 
 To confirm, the current deployed voting strategies can be found [here](https://snapshot.org/#/cow.eth/about).

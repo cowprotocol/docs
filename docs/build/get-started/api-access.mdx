@@ -1,0 +1,71 @@
+---
+title: "API access and rate limits"
+description: "Choose the EVM or Solana Order Book base URL, configure access and handle throttled requests."
+---
+
+<span id="this-page-will-cover" />
+
+## Select the Order Book base URL
+
+Pick the chain and environment in [Networks and deployments](/reference/networks-and-deployments), then append the operation path to that base. Keep the chain suffix in the URL. Use the same deployment for quotes, order submission and tracking.
+
+For TypeScript, see [Order Book client configuration](/reference/sdks/order-book#configure-a-client) for environment selection, credential headers and retry options.
+
+| Integration | Base path and first request | Where orders are created |
+| --- | --- | --- |
+| **EVM** | An EVM chain suffix such as `/sepolia` or `/mainnet`. Use `POST /api/v1/quote` to estimate a swap and `GET /api/v1/orders/{uid}` to track it. | Ordinary ERC-20 orders go to `POST /api/v1/orders` with the order’s authorization. Start with the [EVM API quickstart](/cow-protocol/integrate/api). |
+| **Solana** | The `/solana` suffix. Quotes and tracking use the same route names as EVM, with Solana-specific request fields and identifiers. | Owner-funded creation goes through Solana RPC. `POST /api/v1/orders` is for [conditional sponsored creation](/build/solana/concepts/sponsored-orders). Start with the [Solana HTTP quickstart](/build/solana/quickstart-api). |
+
+Use the [EVM OpenAPI](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml) and the [Solana endpoint reference](/reference/apis/orderbook-solana) for the wire formats. For example, these read-only requests check the two staging services used by the runnable examples. [EVM staging base](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L50-L55) · [Solana staging base](https://github.com/cowprotocol/services/blob/24756395572d2ab503fe595da5ad103fb73a9082/crates/solana-orderbook/openapi.yml#L8-L11)
+
+```sh
+curl --fail-with-body --max-time 10 https://barn.api.cow.fi/sepolia/api/v1/version
+curl --fail-with-body --max-time 10 https://barn.api.cow.fi/solana/api/v1/version
+```
+
+`/version` identifies the responding service build. Use the directory and installed SDK configuration to match the API, RPC and settlement deployment. The EVM trading examples use Sepolia test assets. Solana staging uses mainnet-beta with real tokens and SOL. [EVM deployment checks](./networks-and-environments.mdx) · [Solana deployment checks](/build/solana/environments)
+
+## Keep HTTP access and wallet authorization separate
+
+The EVM quickstart sends quote and status requests without an API credential. To create an order, follow the intended owner’s [signing flow](/build/concepts/signing). For authorized Solana access, the HTTP quickstart reads `COW_API_BEARER_TOKEN`. When calling the SDK from a backend that requires authenticated access, give its `OrderBookApi` client the `bearerToken` option. Keep private credentials on your backend. [Solana API quickstart](/build/solana/quickstart-api#get-a-quote) · [Order Book client configuration](/reference/sdks/order-book#configure-a-client)
+
+If a request returns `401` or `403`, check the response and access configuration for that host. The EVM Order Book also uses `401 WrongOwner` for a replacement signed by a different owner and `403 Forbidden` for a deny-listed owner. [EVM submission errors](/reference/errors#submit-errors)
+
+## Public API limits {#limits}
+
+Basic access to `api.cow.fi` is free within its limits. Budget requests per IP address **and per network**. The published EVM policy groups these endpoints together.
+
+| Requests | Published limit |
+| --- | --- |
+| Quotes, streaming quotes and native prices (`POST /api/v1/quote`, `POST /api/v1/quote/stream`, `GET /api/v1/token/{token}/native_price`) | 1 request per second, averaging about 500 per hour. Both limits apply. |
+| Other requests | 5 requests per second. |
+
+The published policy describes a one-hour IP block for sustained excess traffic. Keep requests within the limits without distributing traffic across IPs. Operators can change enforcement. For a different host or a Solana endpoint, check its access policy and actual responses. [Published API policy](https://github.com/cowprotocol/docs/blob/510b476308b08c50454c6cf5bae0a1f54130d34d/docs/cow-protocol/integrate/rate-limits.mdx#limits)
+
+### Schedule refreshes {#fair-use}
+
+Request a quote when the trade changes. While it stays on screen, refresh at most once every 30 seconds. For order status, allow at least two seconds between polls and stop at a terminal state. Use a market-data source for analytics and keep requests within the IP limits. Set an identifiable `appCode` in [appData](/build/concepts/app-data). [Fair-use policy](https://github.com/cowprotocol/docs/blob/510b476308b08c50454c6cf5bae0a1f54130d34d/docs/cow-protocol/integrate/rate-limits.mdx#fair-use)
+
+<span id="if-you-go-over-a-limit" />
+
+## Handle throttling and uncertain responses
+
+On `429`, honor `Retry-After` when present. Use bounded backoff with jitter for retryable reads and cap concurrent polling. After an uncertain order POST, look up the saved UID on the same API before retrying. A timeout can follow acceptance, and a pending lookup may briefly return 404. For Solana RPC creation, reconcile the signature and order PDA as well as the UID. [Quote response codes](https://github.com/cowprotocol/services/blob/5d1c273871c06999e5f0118d0326299c8d91cdd8/crates/orderbook/openapi.yml#L437-L491) · [EVM errors and recovery](/reference/errors) · [Solana troubleshooting](/build/solana/troubleshooting)
+
+<span id="need-higher-limits" />
+
+## Higher-volume access
+
+Integrations routing more than $1 million in monthly trading volume through CoW Protocol can contact `@MooKeeper` on the official CoW Protocol Discord about the Partner API. [CoW Protocol Discord](https://discord.gg/cowprotocol) · [Published eligibility](https://github.com/cowprotocol/docs/blob/510b476308b08c50454c6cf5bae0a1f54130d34d/docs/cow-protocol/integrate/rate-limits.mdx#need-higher-limits) · [Configure an authenticated client](/reference/sdks/order-book#configure-a-client)
+
+<span id="x402-limits" />
+
+## Use x402 for paid quotes
+
+[Paid quotes with x402](/cow-protocol/integrate/x402) uses a separate payment-aware endpoint for scripts and agents without sign-up or an API key. The example uses Base USDC to pay for an Ethereum quote. Payment authorizes the quote request. Use the regular order workflow for submission and tracking. Check the current charge and spending limit through the linked guide before using the paid flow.
+
+The published limits on `x402.cow.fi` are **10 HTTP requests per second per IP** on the paid quote endpoint and **5 per second** on other endpoints, with no hourly cap. A normal purchase makes two quote-path requests (unsigned challenge and authorized POST). A terms preview or a retry also consumes a request. Completed purchases per second depend on that traffic and operator policy. Streaming quotes are unavailable on this endpoint. [Published x402 limits](https://github.com/cowprotocol/docs/blob/510b476308b08c50454c6cf5bae0a1f54130d34d/docs/cow-protocol/integrate/rate-limits.mdx#x402-limits)
+
+An unsigned quote or terms request that receives `429` can back off according to `Retry-After` when supplied. After sending a payment authorization, preserve the attempt and [reconcile its outcome](/cow-protocol/integrate/x402-recovery#recover-an-uncertain-payment) before paying again, even when the response includes a retry delay.
+
+Start with an offline check in [Example projects](./examples.mdx).
