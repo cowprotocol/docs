@@ -15,7 +15,7 @@ First, [exercise the engine locally](#2-locally-developing-your-solver). Then [c
 
 With the **CoW DAO bonding pool**, coordinate onboarding, KYC, driver operation, submission keys and applicable service fees with the onboarding team. With an **independent bonding pool**, arrange vouching with that pool and agree with the competition operator who runs the driver, manages the submission keys and coordinates allowlisting. The pool vouches for a submission address and its rewards address. Follow the [bonding pool procedure](/cow-protocol/reference/core/auctions/bonding-pools) and confirm the pool’s current fees, financial obligations and supported networks before committing funds.
 
-Under [CIP-48](https://snapshot.box/#/s:cow.eth/proposal/0x563ab9a66265ad72c47a8e55f620f927685dd07d4d49f6d1812905c683f05805), the CoW DAO pool’s default [service fee](/cow-protocol/reference/core/auctions/accounting#service-fee-on-cow-rewards) is 15% of weekly COW rewards after six months in the pool. Confirm when it applies to your solver.
+As specified in [CIP-94](https://snapshot.org/#/s:cow.eth/proposal/0x4fe01186f69599f031c3bfb33837f2717960fc9be113ae05c041d7291b9ee957), the CoW DAO pool’s default [service fee](/cow-protocol/reference/core/auctions/accounting#service-fee-on-cow-rewards) is 10% of weekly COW rewards.
 
 ## Run the engine locally {#2-locally-developing-your-solver}
 

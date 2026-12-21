@@ -104,10 +104,14 @@ We note that currently all solvers use the settlement contract to deposit protoc
 
 ### Service fee on COW rewards
 
-As specified in [CIP-94](https://snapshot.org/#/s:cow.eth/proposal/0x4fe01186f69599f031c3bfb33837f2717960fc9be113ae05c041d7291b9ee957), all solvers that are part of the CoW DAO bonding pool, with or without a reduced bonding pool, are charged a service fee from their first day in the pool. The service fee is applied to positive COW rewards (performance, consistency and quote rewards) and is withheld before payout. The factor is 10%, unless configured otherwise by governance.
+As specified in [CIP-94](https://snapshot.org/#/s:cow.eth/proposal/0x4fe01186f69599f031c3bfb33837f2717960fc9be113ae05c041d7291b9ee957), all solvers that are part of the CoW DAO bonding pool, with or without a reduced bonding pool, are charged a service fee from their first day in the pool.
+The service fee is applied to positive COW rewards (performance, consistency and quote rewards) and is withheld before payout.
+The factor is 10%, unless configured otherwise by governance.
 
 ### HODL rule (Solver Bond Safe)
-As specified in [CIP-94](https://snapshot.org/#/s:cow.eth/proposal/0x4fe01186f69599f031c3bfb33837f2717960fc9be113ae05c041d7291b9ee957), each solver in the CoW DAO bonding pool has a dedicated Solver Bond Safe on Mainnet, owned by the Solver Payouts safe (eth:0xA03be496e67Ec29bC62F01a428683D7F9c204930). During each payout, 20% of the rewards the solver claims is transferred to that Safe instead of the solver's rewards address. See [bonding pools](/cow-protocol/reference/core/auctions/bonding-pools#setting-up-a-reduced-bonding-pool) for how this Safe is used.
+As specified in [CIP-94](https://snapshot.org/#/s:cow.eth/proposal/0x4fe01186f69599f031c3bfb33837f2717960fc9be113ae05c041d7291b9ee957), each solver in the CoW DAO bonding pool has a dedicated Solver Bond Safe on Mainnet, owned by the Solver Payouts safe (eth:0xA03be496e67Ec29bC62F01a428683D7F9c204930).
+During each payout, 20% of the rewards the solver claims are transferred to that Safe instead of the solver's rewards address.
+For solvers with an existing [reduced bonding pool](/cow-protocol/reference/core/auctions/bonding-pools#setting-up-a-reduced-bonding-pool), this 20% of rewards is transferred to the reduced bonding pool Safe (i.e., there is no separate Solver Bond Safe for such solvers).
 
 ### Minimum transfer thresholds (dust handling)
 
