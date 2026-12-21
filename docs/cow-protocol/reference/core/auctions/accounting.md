@@ -104,7 +104,10 @@ We note that currently all solvers use the settlement contract to deposit protoc
 
 ### Service fee on COW rewards
 
-As specified in [CIP-48](https://snapshot.org/#/cow.eth/proposal/0x563ab9a66265ad72c47a8e55f620f927685dd07d4d49f6d1812905c683f05805), some solvers (e.g., those that are part of the CoW DAO bonding pool and flagged for a service fee) are charged a service fee on their COW-denominated rewards. The payout calculation applies the configured fee to positive combined performance and consistency rewards, and separately to quote rewards. It withholds the fee before payout. The default factor for solvers subject to the service fee is 15%. [Payout calculation](https://github.com/cowprotocol/solver-rewards/blob/main/src/fetch/payouts.py#L137-L175)
+As specified in [CIP-94](https://snapshot.org/#/s:cow.eth/proposal/0x4fe01186f69599f031c3bfb33837f2717960fc9be113ae05c041d7291b9ee957), all solvers that are part of the CoW DAO bonding pool, with or without a reduced bonding pool, are charged a service fee from their first day in the pool. The service fee is applied to positive COW rewards (performance, consistency and quote rewards) and is withheld before payout. The factor is 10%, unless configured otherwise by governance.
+
+### HODL rule (Solver Bond Safe)
+As specified in [CIP-94](https://snapshot.org/#/s:cow.eth/proposal/0x4fe01186f69599f031c3bfb33837f2717960fc9be113ae05c041d7291b9ee957), each solver in the CoW DAO bonding pool has a dedicated Solver Bond Safe on Mainnet, owned by the Solver Payouts safe (eth:0xA03be496e67Ec29bC62F01a428683D7F9c204930). During each payout, 20% of the rewards the solver claims is transferred to that Safe instead of the solver's rewards address. See [bonding pools](/cow-protocol/reference/core/auctions/bonding-pools#setting-up-a-reduced-bonding-pool) for how this Safe is used.
 
 ### Minimum transfer thresholds (dust handling)
 
