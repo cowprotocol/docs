@@ -47,6 +47,12 @@ curl --fail-with-body 'https://barn.api.cow.fi/sepolia/api/v1/quote' \
   }'
 ```
 
+:::warning Don’t subtract gas twice
+
+For a sell order, `quote.buyAmount` already reflects estimated settlement gas and any applicable protocol volume fee. `quote.feeAmount` expresses that same gas cost in the sell token. [Compare quotes across providers](/cow-protocol/concepts/how-it-works/how-intents-are-formed#compare-quotes-across-providers).
+
+:::
+
 - Use integer **base units** as decimal strings. Both tokens have 18 decimals, so `120000000000000000` is 0.12 WETH.
 - `sellAmountBeforeFee` is the total input budget including fees. `validFor` is in seconds.
 - `fast` gives a price estimate without verified execution simulation. Token and solver availability can change. Use `verified` or `optimal` quotes to prepare orders, as specified in [Swagger](https://api.cow.fi/docs/).
