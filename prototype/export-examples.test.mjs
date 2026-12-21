@@ -57,9 +57,9 @@ test('all displayed imports survive Markdown cleanup as fenced source', () => {
 
 test('all contract pages export Markdown links in tables, lists and standalone expressions', () => {
   const pages = {
-    'contracts/core/README.mdx': [3, 39],
-    'contracts/periphery/README.mdx': [7, 52],
-    'core/signing_schemes.mdx': [5, 16],
+    'contracts/core/README.mdx': [3, 36],
+    'contracts/periphery/README.mdx': [7, 48],
+    'core/signing_schemes.mdx': [5, 15],
   }
   for (const [file, [calls, links]] of Object.entries(pages)) {
     const {edits, result} = render(read('docs/cow-protocol/reference/' + file))
@@ -68,6 +68,7 @@ test('all contract pages export Markdown links in tables, lists and standalone e
     const urls = edits.flatMap(edit => [...edit.text.matchAll(/\]\((https:\/\/[^)]+)\)/g)].map(m => m[1]))
     assert.equal(urls.length, links)
     const markdown = cleanMarkdownContent(result, true, true)
+    assert.doesNotMatch(markdown, /\[Linea\]\(|lineascan\.build/i, file)
     for (const url of urls) assert.ok(markdown.includes(url))
     if (file.startsWith('core/')) {
       assert.ok(markdown.includes('[Ethereum](https://etherscan.io/address/0x9008D19f58AAbD9eD0D60971565AA8510560ab41/#readContract#F2)'))
