@@ -52,7 +52,8 @@ The rules fall into three classes:
   - Solvers are supposed to store _protocol and partner fees_ in the settlement contract.
   - Solvers are allowed to store funds to cover _network fees_ in the contract.
   - Solvers are allowed to use funds in the settlement contract to offset price variations on liquidity sources, also referred to as _slippage_.
-  - Solvers are allowed to use funds in the settlement contract for executing trades, also referred to as _internalizations_, if the token which accumulates in the contract is marked as `"trusted": true` in the auction json, see the [API specification](../../apis/driver.mdx).
+  - Solvers are allowed to use funds in the settlement contract for executing trades, also referred to as _internalizations_, in any token.
+    Accumulating tokens in a way that exposes the protocol to significant inventory risk is still forbidden, see [illegal use of internal buffers](#governance).
     Solvers bear responsibility for all changes to balances of the settlement contract. The concrete implementation of buffer accounting is described in the [accounting section](accounting).
 
 :::note
