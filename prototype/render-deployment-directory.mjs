@@ -1,4 +1,4 @@
-import { environments, evmOrderBooks, linea, production, robinhoodVerifiedOn, sepolia, solana, staging, verifiedOn } from './network-deployments.v1.mjs'
+import { environments, eulerWrappers, evmContracts, evmOrderBooks, flashLoans, linea, production, robinhoodVerifiedOn, sepolia, solana, staging, verifiedOn } from './network-deployments.v1.mjs'
 
 const code = (value) => `\`${value}\``
 const link = (label, url) => `[${label}](${url})`
@@ -7,6 +7,27 @@ function table(header, rows) {
   return [header, header.map(() => '---'), ...rows]
     .map((row) => `| ${row.join(' | ')} |`)
     .join('\n')
+}
+
+function deploymentTables({ id }) {
+  const deploymentTable = (contracts) => table(
+    ['Contract', 'Address'],
+    contracts.map((contract) => [contract.name, contract[id] ? code(contract[id]) : 'No confirmed address']),
+  )
+
+  return `The following [core](/cow-protocol/reference/contracts/core#deployments) and [periphery](/cow-protocol/reference/contracts/periphery#deployments) addresses apply to the [listed EVM mainnets](#evm-order-books).
+
+${deploymentTable(evmContracts)}
+
+#### [Euler wrappers](/cow-protocol/reference/contracts/periphery/wrapper)
+
+${deploymentTable(eulerWrappers)}
+
+#### [Flash loan router and borrowers](/cow-protocol/reference/contracts/periphery/flashloans)
+
+These addresses apply to Base (8453) and Robinhood Chain (4663).
+
+${deploymentTable(flashLoans)}`
 }
 
 export function renderDeploymentDirectory() {
@@ -67,7 +88,7 @@ Look up your chain ID in the environment-specific SDK maps. The settlement is th
 
 ${evmAddressMapTable}
 
-Use the [core deployment reference](/cow-protocol/reference/contracts/core#deployments) for production contracts. The address maps describe SDK configuration. On the intended chain, verify deployed bytecode and confirm that settlement’s ${code('vaultRelayer()')} returns the configured spender before approving or signing. [Pinned SDK contract configuration](https://www.npmjs.com/package/@cowprotocol/sdk-config/v/2.11.2), [address-map source](https://github.com/cowprotocol/cow-sdk/blob/f1ccd36b9cfe00c332a23f79ba0ec10ac3c197ad/packages/config/src/chains/const/contracts.ts)
+The address maps describe SDK configuration. On the intended chain, verify deployed bytecode and confirm that settlement’s ${code('vaultRelayer()')} returns the configured spender before approving or signing. [Pinned SDK contract configuration](https://www.npmjs.com/package/@cowprotocol/sdk-config/v/2.11.2), [address-map source](https://github.com/cowprotocol/cow-sdk/blob/f1ccd36b9cfe00c332a23f79ba0ec10ac3c197ad/packages/config/src/chains/const/contracts.ts)
 
 ### Sepolia test deployment {#sepolia-test-deployment}
 
@@ -78,6 +99,20 @@ ${sepoliaDeploymentTable}
 The Sepolia RPC reported chain ID ${code(sepolia.chainId)}, bytecode at all four addresses, and the expected relayer from each settlement on ${verifiedOn}. [Sepolia production deployment artifact](https://github.com/cowprotocol/contracts/blob/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/deployments/sepolia/GPv2Settlement.json)
 
 For conditional orders on Sepolia, the published ComposableCoW at ${code(sepolia.deployments.prod.composableCoW)} was constructed with the **production** settlement in the table above. Use ${code(production.apiOrigin + sepolia.apiPath)}, the production Vault Relayer and a Sepolia RPC. Before proposing a rule, read ${code('domainSeparator()')} on both ComposableCoW and settlement and require equality. Registration can succeed even when a client has selected a different domain. [Archived Sepolia constructor transaction](https://github.com/cowprotocol/composable-cow/blob/c0435953ac8312a606d66c91554f2bb4d22ec686/broadcast/Deployment1/11155111/run-1705069217.json#L24-L40) · [Executable Safe setup and domain check](/build/advanced/programmatic-orders/custom-conditional-order#configure-the-safe)
+
+## Deployments
+
+### Production {#production-deployments}
+
+${deploymentTables(production)}
+
+### Staging {#staging-deployments}
+
+Staging on mainnet uses real assets and gas.
+
+${deploymentTables(staging)}
+
+On Robinhood Chain, the staging authenticator returned ${code('false')} for ${code('isSolver(router)')} at block 144115830. Check authorization before use.
 
 ## Solana mainnet-beta {#solana-mainnet-beta}
 
