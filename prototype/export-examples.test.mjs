@@ -57,8 +57,8 @@ test('all displayed imports survive Markdown cleanup as fenced source', () => {
 
 test('all contract pages export Markdown links in tables, lists and standalone expressions', () => {
   const pages = {
-    'contracts/core/README.mdx': [6, 69],
-    'contracts/periphery/README.mdx': [8, 59],
+    'contracts/core/README.mdx': [3, 36],
+    'contracts/periphery/README.mdx': [7, 48],
     'core/signing_schemes.mdx': [5, 15],
   }
   for (const [file, [calls, links]] of Object.entries(pages)) {

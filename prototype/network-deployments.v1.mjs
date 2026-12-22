@@ -22,6 +22,26 @@ export const staging = {
 
 export const environments = [production, staging]
 
+export const stagingContracts = {
+  settlement: '0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13',
+  vaultRelayer: '0xC7242d167563352E2BCA4d71C043fbe542DB8FB2',
+  authenticator: '0x02073540567FA1EABcBf74C2F7E6F9029ca7d800',
+  ethFlow: '0xb37aDD6AC288BD3825a901Cba6ec65A89f31B8CC',
+  hooksTrampoline: '0xd496F9fCfba14d7bd1E45E4840d38aD85ded14dD',
+}
+
+export const stagingEulerWrappers = [
+  ['Open position', '0x891cf92cf082CD159aCAF6A62Ab010495B5Ab4aE', '0x030dbe842A7d9d8E2686d8f0A82cBb68a9B6CeF3'],
+  ['Close position', '0x212EbC94997746285924b4e516e9936664B96275', '0x2b72C3E789A0213b88677eCf555125E3dCe1f310'],
+  ['Swap collateral', '0x4f501061d2288f52dF5693f9A1a25e04c77B4163', '0x58Dfb05F17575Ec325023D231e4Ad10475eC927D'],
+]
+
+export const stagingFlashLoans = [
+  ['FlashLoanRouter', '0x78FEb0D033FEE26a944cCf031C2489D2a9d25f69'],
+  ['AaveBorrower', '0x5090AD0936d3CC85658172dcBd170c920A28bCd1'],
+  ['ERC3156Borrower', '0x05CA1638c3ba0416E0DB2C70286c3dcdfa692836'],
+]
+
 export const sepolia = {
   name: 'Sepolia testnet',
   chainId: 11155111,
@@ -34,8 +54,8 @@ export const sepolia = {
       vaultRelayer: '0xC92E8bdf79f0507f65a392b0ab4667716BFE0110',
     },
     staging: {
-      settlement: '0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13',
-      vaultRelayer: '0xC7242d167563352E2BCA4d71C043fbe542DB8FB2',
+      settlement: stagingContracts.settlement,
+      vaultRelayer: stagingContracts.vaultRelayer,
     },
   },
 }

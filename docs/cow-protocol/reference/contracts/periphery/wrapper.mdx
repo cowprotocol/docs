@@ -141,14 +141,6 @@ Entry point for bundle execution. Validates caller authentication and delegates 
 - `settleData`: Original `GPv2Settlement.settle(...)` calldata
 - `chainedWrapperData`: Encoded bundle chain — see [Calldata Encoding Specification](#calldata-encoding-specification)
 
-## Staging Euler wrappers
-
-| Operation | Ethereum (1) | Base (8453) |
-| --- | --- | --- |
-| Open position | `0x891cf92cf082CD159aCAF6A62Ab010495B5Ab4aE` | `0x030dbe842A7d9d8E2686d8f0A82cBb68a9B6CeF3` |
-| Close position | `0x212EbC94997746285924b4e516e9936664B96275` | `0x2b72C3E789A0213b88677eCf555125E3dCe1f310` |
-| Swap collateral | `0x4f501061d2288f52dF5693f9A1a25e04c77B4163` | `0x58Dfb05F17575Ec325023D231e4Ad10475eC927D` |
-
 ## CowWrapperHelpers
 
 A view-only periphery contract for validating and encoding bundle chains. See the [source code](https://github.com/cowprotocol/euler-integration-contracts/blob/master/src/CowWrapperHelpers.sol) for the complete implementation.
@@ -160,7 +152,7 @@ The contract is deployed via `CREATE2`:
 | Environment | Address |
 |-------------|---------|
 | Production | `0x8C8f88F3081A7d54fCbC2Bd7C6Cf5E9Fc26e30E9` |
-| Staging | No verified deployment |
+| Staging | `0xfd1a35C8E7AEC58a4bB6AeDca0B2Bf9c9Be9E07F` |
 
 :::note
 `CowWrapperHelpers` may not yet be deployed on all networks supported by CoW Protocol.

@@ -39,6 +39,36 @@ Look up your chain ID in the environment-specific SDK maps. The settlement is th
 
 Use the [core deployment reference](/cow-protocol/reference/contracts/core#deployments) for production contracts. The address maps describe SDK configuration. On the intended chain, verify deployed bytecode and confirm that settlement’s `vaultRelayer()` returns the configured spender before approving or signing. [Pinned SDK contract configuration](https://www.npmjs.com/package/@cowprotocol/sdk-config/v/2.11.2), [address-map source](https://github.com/cowprotocol/cow-sdk/blob/f1ccd36b9cfe00c332a23f79ba0ec10ac3c197ad/packages/config/src/chains/const/contracts.ts)
 
+### Staging deployments {#staging-deployments}
+
+These addresses are the same on all [listed EVM networks](#evm-order-books). Staging on mainnet uses real assets and gas.
+
+| Contract | Staging address |
+| --- | --- |
+| GPv2Settlement | `0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13` |
+| GPv2AllowListAuthentication (proxy) | `0x02073540567FA1EABcBf74C2F7E6F9029ca7d800` |
+| GPv2VaultRelayer | `0xC7242d167563352E2BCA4d71C043fbe542DB8FB2` |
+| EthFlow | `0xb37aDD6AC288BD3825a901Cba6ec65A89f31B8CC` |
+| HooksTrampoline | `0xd496F9fCfba14d7bd1E45E4840d38aD85ded14dD` |
+
+#### [Euler wrappers](/cow-protocol/reference/contracts/periphery/wrapper)
+
+| Operation | Ethereum (1) | Base (8453) |
+| --- | --- | --- |
+| Open position | `0x891cf92cf082CD159aCAF6A62Ab010495B5Ab4aE` | `0x030dbe842A7d9d8E2686d8f0A82cBb68a9B6CeF3` |
+| Close position | `0x212EbC94997746285924b4e516e9936664B96275` | `0x2b72C3E789A0213b88677eCf555125E3dCe1f310` |
+| Swap collateral | `0x4f501061d2288f52dF5693f9A1a25e04c77B4163` | `0x58Dfb05F17575Ec325023D231e4Ad10475eC927D` |
+
+#### [Flash loan router and borrowers](/cow-protocol/reference/contracts/periphery/flashloans)
+
+| Contract | Base (8453) and Robinhood Chain (4663) |
+| --- | --- |
+| FlashLoanRouter | `0x78FEb0D033FEE26a944cCf031C2489D2a9d25f69` |
+| AaveBorrower | `0x5090AD0936d3CC85658172dcBd170c920A28bCd1` |
+| ERC3156Borrower | `0x05CA1638c3ba0416E0DB2C70286c3dcdfa692836` |
+
+On Robinhood Chain, `isSolver(router)` returned `false` at block 144115830. Check authorization before use.
+
 ### Sepolia test deployment {#sepolia-test-deployment}
 
 For the Build quickstarts’ test configuration, select **chain ID `11155111`**, `env: 'staging'` and API base `https://barn.api.cow.fi/sepolia`. The pinned SDK maps Sepolia’s settlement and Vault Relayer by environment.

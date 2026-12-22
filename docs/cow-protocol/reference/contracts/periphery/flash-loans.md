@@ -29,16 +29,6 @@ Before using the route, check the deployed code and read these values on the tar
 1. The router’s `settlementContract()` must equal the selected settlement. Its `settlementAuthentication()` must equal that settlement’s `authenticator()`. Check that the authenticator’s `isSolver(address)` returns `true` for both callers. The solver calls the router, and the router calls `settle`. [Router checks](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/FlashLoanRouter.sol#L51-L75) · [Router call to settlement](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/FlashLoanRouter.sol#L120-L126) · [Settlement authorization](https://github.com/cowprotocol/contracts/blob/ea0c36591b6da73b9ba4e2e2107897080c7f9b68/src/contracts/GPv2Settlement.sol#L85-L126)
 2. Read `router()` and `settlementContract()` on the **actual borrower adapter**. Both must match the selected contracts. A protocol-specific adapter can differ from the standard borrowers in the manifest. [Borrower bindings](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/mixin/Borrower.sol#L20-L43)
 
-### Staging on Base and Robinhood Chain
-
-| Contract | Address on both chains |
-| --- | --- |
-| FlashLoanRouter | `0x78FEb0D033FEE26a944cCf031C2489D2a9d25f69` |
-| AaveBorrower | `0x5090AD0936d3CC85658172dcBd170c920A28bCd1` |
-| ERC3156Borrower | `0x05CA1638c3ba0416E0DB2C70286c3dcdfa692836` |
-
-On Robinhood Chain, `isSolver(router)` returned `false` at block 144115830. Check authorization before use.
-
 ## `IFlashLoanRouter` contract
 
 The router requests the loans through the specified borrowers, then calls settlement. An authorized solver starts this flow and the router itself must also be an authorized solver on the target settlement. [Router implementation](https://github.com/cowprotocol/flash-loan-router/blob/4be8576f0de6c5c693111348a80d7681b6f72bdc/src/FlashLoanRouter.sol#L51-L103)
