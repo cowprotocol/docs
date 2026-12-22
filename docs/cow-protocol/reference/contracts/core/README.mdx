@@ -63,6 +63,16 @@ The security considerations of upgradeability are discussed in the [GPv2AllowLis
 
 </details>
 
+### Staging {#staging-deployments}
+
+Staging on mainnet uses real assets. Use the staging Settlement for signing and the staging Vault Relayer for token approvals.
+
+| Contract | Staging address and chains |
+| --- | --- |
+| [`GPv2Settlement`](core/settlement) | `0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13`<br />{explorerLinks(["Arbitrum One","Avalanche","Base","BNB","Ethereum","Gnosis","Ink","Plasma","Polygon","Robinhood","Sepolia",], "0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13")} |
+| [`GPv2AllowListAuthentication`](core/allowlist) (proxy) | `0x02073540567FA1EABcBf74C2F7E6F9029ca7d800`<br />{explorerLinks(["Arbitrum One","Avalanche","Base","BNB","Ethereum","Gnosis","Ink","Plasma","Polygon","Robinhood","Sepolia",], "0x02073540567FA1EABcBf74C2F7E6F9029ca7d800")} |
+| [`GPv2VaultRelayer`](core/vault-relayer) | `0xC7242d167563352E2BCA4d71C043fbe542DB8FB2`<br />{explorerLinks(["Arbitrum One","Avalanche","Base","BNB","Ethereum","Gnosis","Ink","Plasma","Polygon","Robinhood","Sepolia",], "0xC7242d167563352E2BCA4d71C043fbe542DB8FB2")} |
+
 ## Security / known issues
 
 ### Disabled settlement path
