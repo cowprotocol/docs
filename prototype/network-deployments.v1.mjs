@@ -22,35 +22,6 @@ export const staging = {
 
 export const environments = [production, staging]
 
-const productionSettlement = '0x9008D19f58AAbD9eD0D60971565AA8510560ab41'
-const productionVaultRelayer = '0xC92E8bdf79f0507f65a392b0ab4667716BFE0110'
-const stagingSettlement = '0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13'
-const stagingVaultRelayer = '0xC7242d167563352E2BCA4d71C043fbe542DB8FB2'
-
-// Each row lists the contract, production address and staging address.
-export const evmContracts = [
-  ['GPv2Settlement', productionSettlement, stagingSettlement],
-  ['GPv2AllowListAuthentication (proxy)', '0x2c4c28DDBdAc9C5E7055b4C863b72eA0149D8aFE', '0x02073540567FA1EABcBf74C2F7E6F9029ca7d800'],
-  ['GPv2VaultRelayer', productionVaultRelayer, stagingVaultRelayer],
-  ['EthFlow', '0xbA3cB449bD2B4ADddBc894D8697F5170800EAdeC', '0xb37aDD6AC288BD3825a901Cba6ec65A89f31B8CC'],
-  ['HooksTrampoline', '0x60Bf78233f48eC42eE3F101b9a05eC7878728006', '0xd496F9fCfba14d7bd1E45E4840d38aD85ded14dD'],
-]
-
-export const eulerWrappers = [
-  ['Open position (Ethereum)', '0x59684A689D4a1CAc0f0632F54ec8cDd42612D728', '0x891cf92cf082CD159aCAF6A62Ab010495B5Ab4aE'],
-  ['Close position (Ethereum)', '0xa18c87849eF90190117FF1E1e8b4acE6Dac7A54b', '0x212EbC94997746285924b4e516e9936664B96275'],
-  ['Swap collateral (Ethereum)', '0x175FBD01874e92C9b081F493371fEFE009760a42', '0x4f501061d2288f52dF5693f9A1a25e04c77B4163'],
-  ['Open position (Base)', null, '0x030dbe842A7d9d8E2686d8f0A82cBb68a9B6CeF3'],
-  ['Close position (Base)', null, '0x2b72C3E789A0213b88677eCf555125E3dCe1f310'],
-  ['Swap collateral (Base)', null, '0x58Dfb05F17575Ec325023D231e4Ad10475eC927D'],
-]
-
-export const flashLoans = [
-  ['FlashLoanRouter', '0x9da8B48441583a2b93e2eF8213aAD0EC0b392C69', '0x78FEb0D033FEE26a944cCf031C2489D2a9d25f69'],
-  ['AaveBorrower', '0x7d9C4DeE56933151Bc5C909cfe09DEf0d315CB4A', '0x5090AD0936d3CC85658172dcBd170c920A28bCd1'],
-  ['ERC3156Borrower', '0x47d71b4B3336AB2729436186C216955F3C27cD04', '0x05CA1638c3ba0416E0DB2C70286c3dcdfa692836'],
-]
-
 export const sepolia = {
   name: 'Sepolia testnet',
   chainId: 11155111,
@@ -58,13 +29,13 @@ export const sepolia = {
   explorerPath: '/sepolia',
   deployments: {
     prod: {
-      settlement: productionSettlement,
+      settlement: '0x9008D19f58AAbD9eD0D60971565AA8510560ab41',
       composableCoW: '0xfdaFc9d1902f4e0b84f65F49f244b32b31013b74',
-      vaultRelayer: productionVaultRelayer,
+      vaultRelayer: '0xC92E8bdf79f0507f65a392b0ab4667716BFE0110',
     },
     staging: {
-      settlement: stagingSettlement,
-      vaultRelayer: stagingVaultRelayer,
+      settlement: '0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13',
+      vaultRelayer: '0xC7242d167563352E2BCA4d71C043fbe542DB8FB2',
     },
   },
 }
@@ -81,6 +52,29 @@ export const evmOrderBooks = [
   { name: 'Ink', chainId: 57073, apiPath: '/ink', explorerPath: '/ink' },
   { name: 'Robinhood Chain', chainId: 4663, apiPath: '/robinhood', explorerPath: '/robinhood' },
   sepolia,
+]
+
+export const evmContracts = [
+  { name: 'GPv2Settlement', prod: '0x9008D19f58AAbD9eD0D60971565AA8510560ab41', staging: '0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13' },
+  { name: 'GPv2AllowListAuthentication (proxy)', prod: '0x2c4c28DDBdAc9C5E7055b4C863b72eA0149D8aFE', staging: '0x02073540567FA1EABcBf74C2F7E6F9029ca7d800' },
+  { name: 'GPv2VaultRelayer', prod: '0xC92E8bdf79f0507f65a392b0ab4667716BFE0110', staging: '0xC7242d167563352E2BCA4d71C043fbe542DB8FB2' },
+  { name: 'EthFlow', prod: '0xbA3cB449bD2B4ADddBc894D8697F5170800EAdeC', staging: '0xb37aDD6AC288BD3825a901Cba6ec65A89f31B8CC' },
+  { name: 'HooksTrampoline', prod: '0x60Bf78233f48eC42eE3F101b9a05eC7878728006', staging: '0xd496F9fCfba14d7bd1E45E4840d38aD85ded14dD' },
+]
+
+export const eulerWrappers = [
+  { name: 'Open position (Ethereum)', prod: '0x59684A689D4a1CAc0f0632F54ec8cDd42612D728', staging: '0x891cf92cf082CD159aCAF6A62Ab010495B5Ab4aE' },
+  { name: 'Close position (Ethereum)', prod: '0xa18c87849eF90190117FF1E1e8b4acE6Dac7A54b', staging: '0x212EbC94997746285924b4e516e9936664B96275' },
+  { name: 'Swap collateral (Ethereum)', prod: '0x175FBD01874e92C9b081F493371fEFE009760a42', staging: '0x4f501061d2288f52dF5693f9A1a25e04c77B4163' },
+  { name: 'Open position (Base)', staging: '0x030dbe842A7d9d8E2686d8f0A82cBb68a9B6CeF3' },
+  { name: 'Close position (Base)', staging: '0x2b72C3E789A0213b88677eCf555125E3dCe1f310' },
+  { name: 'Swap collateral (Base)', staging: '0x58Dfb05F17575Ec325023D231e4Ad10475eC927D' },
+]
+
+export const flashLoans = [
+  { name: 'FlashLoanRouter', prod: '0x9da8B48441583a2b93e2eF8213aAD0EC0b392C69', staging: '0x78FEb0D033FEE26a944cCf031C2489D2a9d25f69' },
+  { name: 'AaveBorrower', prod: '0x7d9C4DeE56933151Bc5C909cfe09DEf0d315CB4A', staging: '0x5090AD0936d3CC85658172dcBd170c920A28bCd1' },
+  { name: 'ERC3156Borrower', prod: '0x47d71b4B3336AB2729436186C216955F3C27cD04', staging: '0x05CA1638c3ba0416E0DB2C70286c3dcdfa692836' },
 ]
 
 export const linea = { name: 'Linea', chainId: 59144, apiPath: '/linea', status: 'removed' }
