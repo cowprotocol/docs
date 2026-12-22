@@ -1,4 +1,4 @@
-import { environments, evmOrderBooks, linea, production, robinhoodVerifiedOn, sepolia, solana, staging, stagingContracts, stagingEulerWrappers, stagingFlashLoans, verifiedOn } from './network-deployments.v1.mjs'
+import { environments, eulerWrappers, evmContracts, evmOrderBooks, flashLoans, linea, production, robinhoodVerifiedOn, sepolia, solana, staging, verifiedOn } from './network-deployments.v1.mjs'
 
 const code = (value) => `\`${value}\``
 const link = (label, url) => `[${label}](${url})`
@@ -7,6 +7,13 @@ function table(header, rows) {
   return [header, header.map(() => '---'), ...rows]
     .map((row) => `| ${row.join(' | ')} |`)
     .join('\n')
+}
+
+function deploymentTable(rows) {
+  return table(
+    ['Contract', 'Production', 'Staging'],
+    rows.map(([contract, prod, staging]) => [contract, prod ? code(prod) : 'No confirmed address', code(staging)]),
+  )
 }
 
 export function renderDeploymentDirectory() {
@@ -24,17 +31,6 @@ export function renderDeploymentDirectory() {
     environments.map((env) => [
       `${env.label} (${code(env.id)})`, code(env.settlementAddressMap), code(env.vaultRelayerAddressMap),
     ]),
-  )
-
-  const stagingDeploymentTable = table(
-    ['Contract', 'Staging address'],
-    [
-      ['GPv2Settlement', code(stagingContracts.settlement)],
-      ['GPv2AllowListAuthentication (proxy)', code(stagingContracts.authenticator)],
-      ['GPv2VaultRelayer', code(stagingContracts.vaultRelayer)],
-      ['EthFlow', code(stagingContracts.ethFlow)],
-      ['HooksTrampoline', code(stagingContracts.hooksTrampoline)],
-    ],
   )
 
   const sepoliaDeploymentTable = table(
@@ -78,23 +74,25 @@ Look up your chain ID in the environment-specific SDK maps. The settlement is th
 
 ${evmAddressMapTable}
 
-Use the [core deployment reference](/cow-protocol/reference/contracts/core#deployments) for production contracts. The address maps describe SDK configuration. On the intended chain, verify deployed bytecode and confirm that settlement’s ${code('vaultRelayer()')} returns the configured spender before approving or signing. [Pinned SDK contract configuration](https://www.npmjs.com/package/@cowprotocol/sdk-config/v/2.11.2), [address-map source](https://github.com/cowprotocol/cow-sdk/blob/f1ccd36b9cfe00c332a23f79ba0ec10ac3c197ad/packages/config/src/chains/const/contracts.ts)
+The address maps describe SDK configuration. On the intended chain, verify deployed bytecode and confirm that settlement’s ${code('vaultRelayer()')} returns the configured spender before approving or signing. [Pinned SDK contract configuration](https://www.npmjs.com/package/@cowprotocol/sdk-config/v/2.11.2), [address-map source](https://github.com/cowprotocol/cow-sdk/blob/f1ccd36b9cfe00c332a23f79ba0ec10ac3c197ad/packages/config/src/chains/const/contracts.ts)
 
-### Staging deployments {#staging-deployments}
+### Production and staging deployments {#staging-deployments}
 
-These addresses are the same on all [listed EVM networks](#evm-order-books). Staging on mainnet uses real assets and gas.
+The following [core](/cow-protocol/reference/contracts/core#deployments) and [periphery](/cow-protocol/reference/contracts/periphery#deployments) addresses apply to all [listed EVM networks](#evm-order-books). Staging on mainnet uses real assets and gas.
 
-${stagingDeploymentTable}
+${deploymentTable(evmContracts)}
 
 #### [Euler wrappers](/cow-protocol/reference/contracts/periphery/wrapper)
 
-${table(['Operation', 'Ethereum (1)', 'Base (8453)'], stagingEulerWrappers.map(([operation, ethereum, base]) => [operation, code(ethereum), code(base)]))}
+${deploymentTable(eulerWrappers)}
 
 #### [Flash loan router and borrowers](/cow-protocol/reference/contracts/periphery/flashloans)
 
-${table(['Contract', 'Base (8453) and Robinhood Chain (4663)'], stagingFlashLoans.map(([contract, address]) => [contract, code(address)]))}
+These addresses apply to Base (8453) and Robinhood Chain (4663).
 
-On Robinhood Chain, ${code('isSolver(router)')} returned ${code('false')} at block 144115830. Check authorization before use.
+${deploymentTable(flashLoans)}
+
+On Robinhood Chain, the staging authenticator returned ${code('false')} for ${code('isSolver(router)')} at block 144115830. Check authorization before use.
 
 ### Sepolia test deployment {#sepolia-test-deployment}
 

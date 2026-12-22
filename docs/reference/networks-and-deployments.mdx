@@ -37,37 +37,42 @@ Look up your chain ID in the environment-specific SDK maps. The settlement is th
 | Production (`prod`) | `COW_PROTOCOL_SETTLEMENT_CONTRACT_ADDRESS` | `COW_PROTOCOL_VAULT_RELAYER_ADDRESS` |
 | Staging (`staging`) | `COW_PROTOCOL_SETTLEMENT_CONTRACT_ADDRESS_STAGING` | `COW_PROTOCOL_VAULT_RELAYER_ADDRESS_STAGING` |
 
-Use the [core deployment reference](/cow-protocol/reference/contracts/core#deployments) for production contracts. The address maps describe SDK configuration. On the intended chain, verify deployed bytecode and confirm that settlement’s `vaultRelayer()` returns the configured spender before approving or signing. [Pinned SDK contract configuration](https://www.npmjs.com/package/@cowprotocol/sdk-config/v/2.11.2), [address-map source](https://github.com/cowprotocol/cow-sdk/blob/f1ccd36b9cfe00c332a23f79ba0ec10ac3c197ad/packages/config/src/chains/const/contracts.ts)
+The address maps describe SDK configuration. On the intended chain, verify deployed bytecode and confirm that settlement’s `vaultRelayer()` returns the configured spender before approving or signing. [Pinned SDK contract configuration](https://www.npmjs.com/package/@cowprotocol/sdk-config/v/2.11.2), [address-map source](https://github.com/cowprotocol/cow-sdk/blob/f1ccd36b9cfe00c332a23f79ba0ec10ac3c197ad/packages/config/src/chains/const/contracts.ts)
 
-### Staging deployments {#staging-deployments}
+### Production and staging deployments {#staging-deployments}
 
-These addresses are the same on all [listed EVM networks](#evm-order-books). Staging on mainnet uses real assets and gas.
+The following [core](/cow-protocol/reference/contracts/core#deployments) and [periphery](/cow-protocol/reference/contracts/periphery#deployments) addresses apply to all [listed EVM networks](#evm-order-books). Staging on mainnet uses real assets and gas.
 
-| Contract | Staging address |
-| --- | --- |
-| GPv2Settlement | `0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13` |
-| GPv2AllowListAuthentication (proxy) | `0x02073540567FA1EABcBf74C2F7E6F9029ca7d800` |
-| GPv2VaultRelayer | `0xC7242d167563352E2BCA4d71C043fbe542DB8FB2` |
-| EthFlow | `0xb37aDD6AC288BD3825a901Cba6ec65A89f31B8CC` |
-| HooksTrampoline | `0xd496F9fCfba14d7bd1E45E4840d38aD85ded14dD` |
+| Contract | Production | Staging |
+| --- | --- | --- |
+| GPv2Settlement | `0x9008D19f58AAbD9eD0D60971565AA8510560ab41` | `0xf553d092b50bdcbddeD1A99aF2cA29FBE5E2CB13` |
+| GPv2AllowListAuthentication (proxy) | `0x2c4c28DDBdAc9C5E7055b4C863b72eA0149D8aFE` | `0x02073540567FA1EABcBf74C2F7E6F9029ca7d800` |
+| GPv2VaultRelayer | `0xC92E8bdf79f0507f65a392b0ab4667716BFE0110` | `0xC7242d167563352E2BCA4d71C043fbe542DB8FB2` |
+| EthFlow | `0xbA3cB449bD2B4ADddBc894D8697F5170800EAdeC` | `0xb37aDD6AC288BD3825a901Cba6ec65A89f31B8CC` |
+| HooksTrampoline | `0x60Bf78233f48eC42eE3F101b9a05eC7878728006` | `0xd496F9fCfba14d7bd1E45E4840d38aD85ded14dD` |
 
 #### [Euler wrappers](/cow-protocol/reference/contracts/periphery/wrapper)
 
-| Operation | Ethereum (1) | Base (8453) |
+| Contract | Production | Staging |
 | --- | --- | --- |
-| Open position | `0x891cf92cf082CD159aCAF6A62Ab010495B5Ab4aE` | `0x030dbe842A7d9d8E2686d8f0A82cBb68a9B6CeF3` |
-| Close position | `0x212EbC94997746285924b4e516e9936664B96275` | `0x2b72C3E789A0213b88677eCf555125E3dCe1f310` |
-| Swap collateral | `0x4f501061d2288f52dF5693f9A1a25e04c77B4163` | `0x58Dfb05F17575Ec325023D231e4Ad10475eC927D` |
+| Open position (Ethereum) | `0x59684A689D4a1CAc0f0632F54ec8cDd42612D728` | `0x891cf92cf082CD159aCAF6A62Ab010495B5Ab4aE` |
+| Close position (Ethereum) | `0xa18c87849eF90190117FF1E1e8b4acE6Dac7A54b` | `0x212EbC94997746285924b4e516e9936664B96275` |
+| Swap collateral (Ethereum) | `0x175FBD01874e92C9b081F493371fEFE009760a42` | `0x4f501061d2288f52dF5693f9A1a25e04c77B4163` |
+| Open position (Base) | No confirmed address | `0x030dbe842A7d9d8E2686d8f0A82cBb68a9B6CeF3` |
+| Close position (Base) | No confirmed address | `0x2b72C3E789A0213b88677eCf555125E3dCe1f310` |
+| Swap collateral (Base) | No confirmed address | `0x58Dfb05F17575Ec325023D231e4Ad10475eC927D` |
 
 #### [Flash loan router and borrowers](/cow-protocol/reference/contracts/periphery/flashloans)
 
-| Contract | Base (8453) and Robinhood Chain (4663) |
-| --- | --- |
-| FlashLoanRouter | `0x78FEb0D033FEE26a944cCf031C2489D2a9d25f69` |
-| AaveBorrower | `0x5090AD0936d3CC85658172dcBd170c920A28bCd1` |
-| ERC3156Borrower | `0x05CA1638c3ba0416E0DB2C70286c3dcdfa692836` |
+These addresses apply to Base (8453) and Robinhood Chain (4663).
 
-On Robinhood Chain, `isSolver(router)` returned `false` at block 144115830. Check authorization before use.
+| Contract | Production | Staging |
+| --- | --- | --- |
+| FlashLoanRouter | `0x9da8B48441583a2b93e2eF8213aAD0EC0b392C69` | `0x78FEb0D033FEE26a944cCf031C2489D2a9d25f69` |
+| AaveBorrower | `0x7d9C4DeE56933151Bc5C909cfe09DEf0d315CB4A` | `0x5090AD0936d3CC85658172dcBd170c920A28bCd1` |
+| ERC3156Borrower | `0x47d71b4B3336AB2729436186C216955F3C27cD04` | `0x05CA1638c3ba0416E0DB2C70286c3dcdfa692836` |
+
+On Robinhood Chain, the staging authenticator returned `false` for `isSolver(router)` at block 144115830. Check authorization before use.
 
 ### Sepolia test deployment {#sepolia-test-deployment}
 
