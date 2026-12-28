@@ -18,7 +18,11 @@ The competition auction ID is a string. On a quote request the driver sends `id:
 
 ### `tokens`
 
-The keys are token contract addresses. Each entry describes the token’s decimals, symbol, reference price, settlement buffer balance and whether the token is trusted for internalization. A reference price, when available, is an integer string equal to the number of native-token atoms per token atom, scaled by 10¹⁸. For example, the fixture below uses `"1000000000000000000"` for WETH. Use `availableBalance` and `trusted` when deciding whether to [use internal buffers](#using-internal-buffers).
+The keys are token contract addresses.
+Each entry describes the token’s decimals, symbol, reference price and settlement buffer balance.
+A reference price, when available, is an integer string equal to the number of native-token atoms per token atom, scaled by 10¹⁸.
+For example, the fixture below uses `"1000000000000000000"` for WETH.
+Use `availableBalance` when deciding whether to [use internal buffers](#using-internal-buffers).
 
 ### `orders`
 
@@ -56,15 +60,13 @@ The examples preserve the Rust wire values. A validator using the unmodified YAM
       "decimals": 18,
       "symbol": "WETH",
       "referencePrice": "1000000000000000000",
-      "availableBalance": "1412206645170290748",
-      "trusted": true
+      "availableBalance": "1412206645170290748"
     },
     "0xDEf1CA1fb7FBcDC777520aa7f396b4E015F497aB": {
       "decimals": 18,
       "symbol": "COW",
       "referencePrice": "53125132573502",
-      "availableBalance": "740264138483556450389",
-      "trusted": true
+      "availableBalance": "740264138483556450389"
     }
   },
   "orders": [
@@ -180,4 +182,8 @@ List calls in execution order. A `liquidity` interaction refers to a source in t
 
 #### Using internal buffers
 
-When the incoming token is trusted and the settlement contract has enough of the outgoing token, the engine can mark an eligible interaction `internalize: true`. The driver can then retain the incoming tokens and pay the outgoing amount from its buffer. The example uses `false`, so the pool interaction is part of the execution. [Buffer policy](/cow-protocol/reference/core/auctions/competition-rules)
+When the settlement contract has enough of the outgoing token, the engine can mark an eligible interaction `internalize: true`, whatever the tokens involved.
+The driver can then retain the incoming tokens and pay the outgoing amount from its buffer.
+On a quote request the driver executes every interaction, whatever its `internalize` flag.
+The example uses `false`, so the pool interaction is part of the execution.
+[Buffer policy](/cow-protocol/reference/core/auctions/competition-rules)
