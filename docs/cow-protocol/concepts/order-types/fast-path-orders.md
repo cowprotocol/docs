@@ -9,7 +9,7 @@ Fast path lets the solver that wins the quote competition try to fill your order
 
 ## The flow
 
-1. Request a fast-path quote. Solvers compete to offer you a price.
+1. Request an `optimal` or `verified` quote with `metadata.enableFastPath` set to `true`. Solvers compete to offer you a price.
 2. Review the amounts and fees, then sign and submit the order with the quote ID.
 3. If the deployment supports fast path, Autopilot checks for the stored quote competition, an enabled solver driver and a price that meets your limit after fees. If those checks pass, the winning solver gets a short exclusive window to settle on-chain.
 
@@ -25,7 +25,9 @@ Use a **fill-or-kill EVM market order** with an immediately valid [EIP-712, `eth
 
 ### Matching the quote
 
-Keep the same token pair, order kind and fixed amount (`sellAmount` for a sell order or `buyAmount` for a buy order). Submit before the quote’s `expiration`. If it expires, request a fresh quote and review the new terms. The Order Book can [recompute a missing quote](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/shared/src/order_validation.rs#L1275-L1323) without fast path.
+Keep the same token pair, order kind and fixed amount. For a buy order, keep `buyAmount` unchanged. For a `sellAmountBeforeFee` quote, set the signed `sellAmount` to the full input amount, which includes `quote.feeAmount`. Set the signed `feeAmount` to zero. See the [API quickstart](/cow-protocol/integrate/api#build-and-authorize-the-http-request) for the calculation.
+
+Submit before the quote’s `expiration`. If it expires, request a fresh quote and review the new terms. The Order Book can [recompute a missing quote](https://github.com/cowprotocol/services/blob/e2b4bb1aee93f09c136c89e6caafbfded2bd3513/crates/shared/src/order_validation.rs#L1275-L1323) without fast path.
 
 ### Partner fees and signed limits
 
