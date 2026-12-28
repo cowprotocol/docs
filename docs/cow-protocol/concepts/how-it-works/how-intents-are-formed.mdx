@@ -362,6 +362,41 @@ Slippage tolerance uses the same calculation as the partner fee, but it is appli
 slippageAmount = afterPartnerFees × slippagePercent / 100
 ```
 
+## Compare quotes across providers
+
+For a fixed sell amount, compare **estimated net output** for the same total input. CoW Protocol’s [sell quote](#sell-order-response) already reflects settlement gas and any quoted protocol volume fee in `quote.buyAmount`. If another provider quotes output before gas and the trader pays gas separately, convert that cost to the buy token and subtract it once. Skip this step if the provider already includes gas.
+
+Suppose you sell **10 USDT for USDC** with no protocol or partner fees. In this example, CoW Protocol quotes a 1:1 rate and estimates 0.40 USDT in network costs. The other provider quotes 9.99 USDC and the trader pays gas in ETH worth 0.40 USDC.
+
+| Output in USDC | CoW Protocol | Other provider |
+|---|---:|---:|
+| Quoted output | 9.60 | 9.99 |
+| Estimated output before gas | 9.60 + 0.40 = 10.00 | 9.99 |
+| Estimated net output | **9.60** | 9.99 − 0.40 = **9.59** |
+
+The higher quoted output leaves the trader with **0.01 USDC less** after gas.
+
+For a `sellAmountBeforeFee` request, pass the raw `quoteResponse.quote` to the helper below. Calculate any [partner volume fee](#partner-fee) from `beforeAllFees.buyAmount` and pass it as a `BigInt` in buy-token base units. Both tokens in this example have six decimals.
+
+```js
+function compareSellQuote(quote, partnerFee = 0n) {
+  const sell = BigInt(quote.sellAmount)
+  if (quote.kind !== 'sell' || sell <= 0n) throw new Error('Expected a positive sell quote')
+  const buy = BigInt(quote.buyAmount)
+  const gas = BigInt(quote.feeAmount) // sell-token units
+  const net = buy - partnerFee
+  const gasInBuyToken = (buy * gas) / sell
+  return { totalInput: sell + gas, net, beforeGas: net + gasInBuyToken }
+}
+
+compareSellQuote({ kind: 'sell', sellAmount: '9600000', feeAmount: '400000', buyAmount: '9600000' })
+// { totalInput: 10000000n, net: 9600000n, beforeGas: 10000000n }
+```
+
+`beforeGas` estimates the output at the quoted rate, still net of any protocol volume fee. Use it only for display. Integer division rounds down to the nearest buy-token base unit.
+
+For a [fixed buy amount](#buy-order-response), compare **total input** instead. For CoW Protocol, add `quote.sellAmount`, `quote.feeAmount` and any partner volume fee in sell-token base units. If another provider charges gas separately, convert it to sell-token units and add it to that provider’s input. Prefer the lower estimated spend for the same output.
+
 ## Forming the final order
 
 The signed order combines the quote API response with UI/integrator settings:
