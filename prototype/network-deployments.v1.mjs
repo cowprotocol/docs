@@ -1,6 +1,7 @@
 // Verified sources are linked from the generated Networks and deployments page.
 export const verifiedOn = 'November 18, 2026'
 export const robinhoodVerifiedOn = 'December 10, 2026'
+export const robinhoodStagingRouterCheckBlock = 149127234
 
 export const production = {
   id: 'prod',
@@ -9,6 +10,7 @@ export const production = {
   explorerOrigin: 'https://explorer.cow.fi',
   settlementAddressMap: 'COW_PROTOCOL_SETTLEMENT_CONTRACT_ADDRESS',
   vaultRelayerAddressMap: 'COW_PROTOCOL_VAULT_RELAYER_ADDRESS',
+  robinhoodRouterDeployment: 'https://robinhoodchain.blockscout.com/tx/0xfcc52fb363d64f7f5c8679cd5be7955e24c778bd7b6c15b490ba93ba87a3e1ff',
 }
 
 export const staging = {
@@ -18,6 +20,7 @@ export const staging = {
   explorerOrigin: 'https://staging.explorer.cow.fi',
   settlementAddressMap: 'COW_PROTOCOL_SETTLEMENT_CONTRACT_ADDRESS_STAGING',
   vaultRelayerAddressMap: 'COW_PROTOCOL_VAULT_RELAYER_ADDRESS_STAGING',
+  robinhoodRouterDeployment: 'https://robinhoodchain.blockscout.com/tx/0x0557d9afcb8c7e056b603c5117d4b92bd63b5418b5f8bd6c6bcba68e12c64c44',
 }
 
 export const environments = [production, staging]
