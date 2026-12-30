@@ -66,12 +66,12 @@ Follow [Runtime prerequisites](/cow-protocol/integrate/widget#runtime-prerequisi
 | Symptom | Check |
 | --- | --- |
 | Solana is not in the network selector | Set `enableSolana: true` and use `@cowprotocol/widget-lib` 5.0.0 or later. With `standaloneMode: false`, use 5.4.0 or later. |
-| Solana is listed but no account is connected in dapp mode | Pass a `solanaProvider`. The EVM `provider` cannot sign Solana transactions. |
+| Solana is listed but no account is connected in dapp mode | Pass a `solanaProvider` and check that its `connect()` returns an eligible account. The EVM `provider` cannot sign Solana transactions. |
 | The widget reloads when the wallet state changes | Reuse one `solanaProvider` object. A different object reloads the iframe. |
 | Solana token selectors are empty | Your `tokenLists` replaced the defaults. Add a Solana list. |
 | No partner fee on Solana trades | Give `partnerFee.recipient` a base58 public key for network `1000000001`. |
 
-See [Solana wallet in dapp mode](/build/widget/events-and-wallet-provider#solana-wallet) and [Configure: Solana](/cow-protocol/tutorials/widget#solana).
+See [Solana wallet in dapp mode](/build/widget/events-and-wallet-provider#solana-wallet), [Switching between Solana and EVM networks](/build/widget/events-and-wallet-provider#solana-network-switch) and [Configure: Solana](/cow-protocol/tutorials/widget#solana).
 
 ## Solana creation, indexing or settlement is delayed
 

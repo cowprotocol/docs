@@ -89,6 +89,7 @@ const params: CowSwapWidgetParams = {
   appCode: 'your-app',
   standaloneMode: false,
   enableSolana: true,
+  chainId: 1000000001, // Solana; omit to open on Ethereum
 }
 
 export function mountWithWallets(
@@ -102,7 +103,7 @@ export function mountWithWallets(
 `StandardWallet` is a structural type, so a Wallet Standard `Wallet` object satisfies it without a cast. As with the EVM provider, select and connect the wallet in your host after a user action.
 
 - The helper throws if the wallet lacks the `solana:signTransaction` feature. It skips an account that declares `chains` without a `solana:` chain, or `features` without `solana:signTransaction`. An account that leaves `chains` or `features` out passes that check.
-- The widget calls `connect()` when it loads and trades from the first address returned. The helper’s `connect()` uses the wallet’s `standard:connect` feature when it has one, and the wallet’s current accounts otherwise.
+- The widget calls `connect()` when it loads and trades from the first address returned. The helper’s `connect()` uses the wallet’s `standard:connect` feature when it has one, and the wallet’s current accounts otherwise. To verify, open the widget on Solana and check that it shows that address.
 - When the wallet has the `standard:events` feature, the helper forwards its `change` events, so the widget follows account switches and disconnects.
 - Without a `solanaProvider`, the widget still lists Solana but has no Solana account, so the user cannot trade there. The library logs a `console.debug` message in this case.
 
@@ -126,6 +127,7 @@ const params: CowSwapWidgetParams = {
   appCode: 'your-app',
   standaloneMode: false,
   enableSolana: true,
+  chainId: 1000000001, // Solana; omit to open on Ethereum
 }
 
 export function SolanaWidgetPanel({ provider, wallet }: { provider: EthereumProvider; wallet?: StandardWallet }) {
@@ -162,6 +164,26 @@ enum SolanaProviderEvent {
 - `signTransactions(transactions, account)` receives serialized unsigned transactions. Resolve to the signed transactions in the same order.
 - Sign with the `account` the request names, or throw. The connected account can change while a request is pending, and a signature from another account is not what the widget asked for. The message of a thrown `Error` is passed back to the widget.
 - `on` and `removeListener` are optional. If you implement `on`, call the handler with the new addresses on `accountsChanged` and with an empty array on `disconnect`. If you do not, the widget only reads the account when it loads; pass a new provider object to make it load again.
+
+### Switching between Solana and EVM networks {#solana-network-switch}
+
+In dapp mode, pass both `provider` and `solanaProvider` if users should trade on both Solana and EVM networks. The widget cannot connect a wallet you did not pass.
+
+The user moves between Solana and the EVM networks in the widget’s network selector. A switch does not reload the iframe. In dapp mode both wallets stay connected, and the widget shows the account for the network it is on: the EVM account on EVM networks, the Solana account on Solana.
+
+| Mode | Action | Result |
+| --- | --- | --- |
+| Dapp | The user moves from an EVM network to Solana | The widget shows the first account your `solanaProvider` returned when the widget loaded. It sends no request to the EVM `provider` and makes no new call to `solanaProvider`. |
+| Dapp | The user moves to Solana without a Solana account | Solana opens without an account, and the Connect Wallet button is disabled. With no `solanaProvider`, the switch first waits up to 3 seconds for one. |
+| Dapp | The user moves from Solana to an EVM network | The widget asks the wallet behind your EVM `provider` to switch to that network (`wallet_switchEthereumChain`). If the wallet refuses, the widget stays on Solana. |
+| Standalone | The connected wallet supports both Solana and EVM | The widget connects the same wallet on the target network. If the wallet cannot do that, the widget opens its wallet list. The first connection stays. |
+| Standalone | The connected wallet supports only one of them | The widget asks the user to confirm, disconnects the wallet, and opens its wallet list for the target network. |
+
+The widget never opens its own wallet list in dapp mode.
+
+To switch from the host, change `chainId` with `updateParams`, or with the `params` prop in React. This does not reload the iframe. The widget navigates to the new network and then switches as it does for the user. Set `sell` and `buy` for the new network in the same update. When the user picks another network in the network selector, the widget loads that network’s default tokens.
+
+No event reports the network or the wallet. `ON_CHANGE_TRADE_PARAMS` carries the new trade state. Its `chainId` is the network of the sell token, `1000000001` on Solana.
 
 ### Custom RPC URLs {#rpc-urls}
 
