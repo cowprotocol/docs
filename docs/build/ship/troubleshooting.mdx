@@ -61,6 +61,18 @@ For provider-instance changes, use the pinned example’s controlled remount and
 
 Follow [Runtime prerequisites](/cow-protocol/integrate/widget#runtime-prerequisites), [Existing wallet provider](/build/widget/events-and-wallet-provider#existing-wallet-provider) and [Lifecycle and cleanup](/build/widget/events-and-wallet-provider#lifecycle-and-cleanup).
 
+### Solana in the Widget {#widget-solana}
+
+| Symptom | Check |
+| --- | --- |
+| Solana is not in the network selector | Set `enableSolana: true` and use `@cowprotocol/widget-lib` 5.0.0 or later. With `standaloneMode: false`, use 5.4.0 or later. |
+| Solana is listed but no account is connected in dapp mode | Pass a `solanaProvider`. The EVM `provider` cannot sign Solana transactions. |
+| The widget reloads when the wallet state changes | Reuse one `solanaProvider` object. A different object reloads the iframe. |
+| Solana token selectors are empty | Your `tokenLists` replaced the defaults. Add a Solana list. |
+| No partner fee on Solana trades | Give `partnerFee.recipient` a base58 public key for network `1000000001`. |
+
+See [Solana wallet in dapp mode](/build/widget/events-and-wallet-provider#solana-wallet) and [Configure: Solana](/cow-protocol/tutorials/widget#solana).
+
 ## Solana creation, indexing or settlement is delayed
 
 Use the [Solana troubleshooting guide](/build/solana/troubleshooting) for a sponsored POST timeout, a successful creation followed by a 404, or an open order with a missing fill. For an ambiguous RPC send, start with the [owner-funded recovery steps](/build/solana/quickstart-api#owner-funded-submission).

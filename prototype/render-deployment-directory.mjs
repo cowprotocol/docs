@@ -83,6 +83,8 @@ For conditional orders on Sepolia, the published ComposableCoW at ${code(sepolia
 
 Both environments use mainnet-beta with real tokens and SOL. Select the same environment in the SDK and order-book client. Verify the settlement program and versioned state, delegate and buffer configuration using your installed SDK. The versioned settlement state PDA is the token delegate.
 
+The SDK and the Widget identify Solana by chain ID ${code(solana.chainId)} (${code('SupportedChainId.SOLANA')}). It is a CoW SDK identifier, not a Solana cluster ID.
+
 ${solanaDeploymentTable}
 
 The mainnet-beta RPC reported executable accounts at both program addresses on ${verifiedOn}. The documented configuration covers mainnet-beta. Follow [Solana’s test setup](/build/solana/test-and-go-live#establish-the-environment-first) for the matching account checks. [Solana API and environment guide](https://docs.cow.fi/cow-protocol/integrate/solana#choose-an-environment), [program IDs](https://github.com/cowprotocol/solana-programs/blob/2374764558959dedfdb5a34abafbe55e72dcb4a8/interface/src/lib.rs)

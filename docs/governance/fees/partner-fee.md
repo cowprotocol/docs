@@ -10,7 +10,7 @@ id: partner-fee
 
 Partner fees are subject to the [Integrator Terms](https://cow.fi/legal/integrator-terms).
 
-For one volume fee, put `volumeBps` and `recipient` under `metadata.partnerFee` in the appData document. `50` means 50 basis points (0.5%). Verify that `recipient` is the intended payout address, a `0x`-prefixed 20-byte EVM address. The order's `receiver` is a separate field for the tokens bought by the trader.
+For one volume fee, put `volumeBps` and `recipient` under `metadata.partnerFee` in the appData document. `50` means 50 basis points (0.5%). Verify that `recipient` is the intended payout address, a `0x`-prefixed 20-byte EVM address. For a Solana recipient in the Widget, see [Recipient on Solana](/cow-protocol/tutorials/widget#partner-fee-solana). The reconciliation and payment steps on this page cover EVM chains. The order's `receiver` is a separate field for the tokens bought by the trader.
 
 ```json
 {
