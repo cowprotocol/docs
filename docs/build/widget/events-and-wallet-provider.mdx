@@ -1,6 +1,6 @@
 ---
 title: Events and wallet provider
-description: Subscribe to real Widget events and manage an existing EVM wallet provider with the pinned lifecycle.
+description: Subscribe to real Widget events and manage an existing EVM or Solana wallet provider with the pinned lifecycle.
 ---
 
 import CodeBlock from '@theme/CodeBlock';
@@ -25,6 +25,8 @@ Call `listeners(report)` to build the array. The host supplies `report(message)`
 `handler.updateListeners(next)` removes the previous application listener list and installs the new one. `updateListeners([])` unsubscribes all application event handlers. Keep one list/owner and avoid adding your own listeners repeatedly on each render. Keep one listener array for the lifetime of a React mount. With widget-react 3.3.5, passing list A, then B, then the original A leaves B installed. The panel below builds its listeners once around the stable React state setter. If you need to replace the subscriptions, change the component key to remount it with the new list. [Pinned React listener effect](https://github.com/cowprotocol/cowswap/blob/6c149fdcb76a5e4f89a6068f751b46792a221052/libs/widget-react/src/lib/CowSwapWidget.tsx#L154-L159)
 
 Render event messages as text, not HTML. The example uses `textContent` or React text. UI events are useful notifications, not backend authorization or settlement proofs. Deduplicate analytics by relevant event/order/chain identifiers and reconcile fills through the matching API/RPC before financial completion.
+
+On [Solana](/reference/sdks/widget-parameters#solana), the same events carry Solana values. `orderUid` is the [Solana order UID](/build/solana/concepts/intent-model). `ON_POSTED_ORDER.orderCreationHash` is the signature of the creation transaction, and is undefined for a [sponsored order](/build/solana/concepts/sponsored-orders). In `ON_ONCHAIN_TRANSACTION`, `receipt.transactionHash` is a base58 signature, `receipt.blockNumber` is the slot, and `receipt.to` and `receipt.contractAddress` are empty strings. `ON_ONCHAIN_TRANSACTION` is not emitted for a successful Solana order creation or cancellation transaction, only for their failures and for other transactions such as wrap and unwrap. Do not parse these fields as EVM values.
 
 ## Pass an existing wallet provider {#existing-wallet-provider}
 
@@ -68,6 +70,123 @@ The library bridge forwards `connect`, `disconnect`, `close`, `chainChanged` and
 
 When the selected provider instance changes, use the example’s `setProvider(next)` (DOM) or pass the new provider prop (React). The example **destroys and recreates** the frame. With the default popup policy, calling `setProvider(undefined)` returns the DOM example to standalone mode. With `disableWindowOpen: true`, the same call removes the frame and displays a disconnected message. Keep your host’s reconnect control outside the Widget container. After the user reconnects, call `setProvider(selectedProvider)` on the same handle to restore the frame with its previous settings and listeners.
 
+### Solana wallet in dapp mode {#solana-wallet}
+
+The EVM `provider` cannot sign Solana transactions. With `standaloneMode: false` and `enableSolana: true`, pass your Solana wallet in the separate `solanaProvider` prop. Requires `@cowprotocol/widget-lib` 5.4.0 or later (`@cowprotocol/widget-react` 3.4.0 or later). In standalone mode the widget ignores `solanaProvider` and the user connects a Solana wallet inside the widget.
+
+Browser Solana wallets register through the [Wallet Standard](https://github.com/wallet-standard/wallet-standard). Wrap the wallet your host connected with `solanaProviderFromStandardWallet`:
+
+```typescript
+import {
+  createCowSwapWidget,
+  solanaProviderFromStandardWallet,
+  type CowSwapWidgetParams,
+  type EthereumProvider,
+  type StandardWallet,
+} from '@cowprotocol/widget-lib'
+
+const params: CowSwapWidgetParams = {
+  appCode: 'your-app',
+  standaloneMode: false,
+  enableSolana: true,
+  chainId: 1000000001, // Solana; omit to open on Ethereum
+}
+
+export function mountWithWallets(
+  container: HTMLElement, provider: EthereumProvider, wallet: StandardWallet
+) {
+  const solanaProvider = solanaProviderFromStandardWallet(wallet)
+  return createCowSwapWidget(container, { params, provider, solanaProvider })
+}
+```
+
+`StandardWallet` is a structural type, so a Wallet Standard `Wallet` object satisfies it without a cast. As with the EVM provider, select and connect the wallet in your host after a user action.
+
+- The helper throws if the wallet lacks the `solana:signTransaction` feature. It skips an account that declares `chains` without a `solana:` chain, or `features` without `solana:signTransaction`. An account that leaves `chains` or `features` out passes that check.
+- The widget calls `connect()` when it loads and trades from the first address returned. The helper’s `connect()` uses the wallet’s `standard:connect` feature when it has one, and the wallet’s current accounts otherwise. The widget does not display the address in dapp mode. To verify, open the widget on Solana and check that the trade button no longer reads Connect Wallet and that the balances of that address load.
+- When the wallet has the `standard:events` feature, the helper forwards its `change` events, so the widget follows account switches and disconnects.
+- Without a `solanaProvider`, the widget still lists Solana but has no Solana account, so the user cannot trade there. The library logs a `console.debug` message in this case.
+
+#### Keep the provider object stable
+
+`handler.updateSolanaProvider(next)` replaces the wallet. In dapp mode, passing a different object than the current one reloads the widget iframe and discards a trade in progress. Create the provider once per connected wallet and reuse it. Do not call `solanaProviderFromStandardWallet` on every render or update.
+
+The React wrapper calls `updateSolanaProvider` whenever the `solanaProvider` prop changes identity, so memoize it:
+
+```tsx
+import { useMemo } from 'react'
+import {
+  CowSwapWidget,
+  solanaProviderFromStandardWallet,
+  type CowSwapWidgetParams,
+  type EthereumProvider,
+  type StandardWallet,
+} from '@cowprotocol/widget-react'
+
+const params: CowSwapWidgetParams = {
+  appCode: 'your-app',
+  standaloneMode: false,
+  enableSolana: true,
+  chainId: 1000000001, // Solana; omit to open on Ethereum
+}
+
+export function SolanaWidgetPanel({ provider, wallet }: { provider: EthereumProvider; wallet?: StandardWallet }) {
+  const solanaProvider = useMemo(
+    () => (wallet ? solanaProviderFromStandardWallet(wallet) : undefined),
+    [wallet],
+  )
+  return <CowSwapWidget params={params} provider={provider} solanaProvider={solanaProvider} />
+}
+```
+
+#### Implement `SolanaProvider` yourself
+
+If your wallet does not implement the Wallet Standard, pass an object with this shape:
+
+```typescript
+interface SolanaProvider {
+  connect(): Promise<string[]>
+  disconnect(): Promise<void>
+  signTransactions(transactions: Uint8Array[], account: string): Promise<Uint8Array[]>
+  on?(event: SolanaProviderEvent, handler: SolanaProviderEventHandler): void
+  removeListener?(event: SolanaProviderEvent, handler: SolanaProviderEventHandler): void
+}
+
+type SolanaProviderEventHandler = (accounts: string[]) => void
+
+enum SolanaProviderEvent {
+  ACCOUNTS_CHANGED = 'accountsChanged',
+  DISCONNECT = 'disconnect',
+}
+```
+
+- `connect()` resolves to the base58 addresses of the connected accounts. The widget trades from the first one.
+- `signTransactions(transactions, account)` receives serialized unsigned transactions. Resolve to the signed transactions in the same order.
+- Sign with the `account` the request names, or throw. The connected account can change while a request is pending, and a signature from another account is not what the widget asked for. The message of a thrown `Error` is passed back to the widget.
+- `on` and `removeListener` are optional. If you implement `on`, call the handler with the new addresses on `accountsChanged` and with an empty array on `disconnect`. If you do not, the widget only reads the account when it loads; pass a new provider object to make it load again.
+
+### Switching between Solana and EVM networks {#solana-network-switch}
+
+In dapp mode, pass both `provider` and `solanaProvider` if users should trade on both Solana and EVM networks. The widget cannot connect a wallet you did not pass.
+
+The user moves between Solana and the EVM networks in the widget’s network selector. A switch does not reload the iframe. In dapp mode both wallets stay connected, and the widget trades from the account for the network it is on: the EVM account on EVM networks, the Solana account on Solana.
+
+| Mode | Action | Result |
+| --- | --- | --- |
+| Dapp | The user moves from an EVM network to Solana | The widget uses the Solana account it already has from your `solanaProvider`. It sends no request to the EVM `provider` and makes no new call to `solanaProvider`. |
+| Dapp | The user moves to Solana without a Solana account | Solana opens without an account, and the Connect Wallet button is disabled. With no `solanaProvider`, the switch first waits up to 3 seconds for one. |
+| Dapp | The user moves from Solana to an EVM network | The widget asks the wallet behind your EVM `provider` to switch to that network (`wallet_switchEthereumChain`). If the wallet refuses, the widget stays on Solana. |
+| Standalone | The connected wallet supports both Solana and EVM | The widget connects the same wallet on the target network. If the wallet cannot do that, the widget opens its wallet list. The first connection stays. |
+| Standalone | The connected wallet supports only one of them | The widget asks the user to confirm, disconnects the wallet, and opens its wallet list for the target network. |
+
+The widget never opens its own wallet list in dapp mode.
+
+To switch from the host, change `chainId` with `updateParams`, or with the `params` prop in React. This does not reload the iframe. The widget navigates to the new network and then switches as it does for the user. Set `sell` and `buy` for the new network in the same update. When the user picks another network in the network selector, the widget loads that network’s default tokens.
+
+Every `updateParams` call sends your `chainId` again, and the widget goes back to that network unless only the theme changed. If the user switched in the network selector, read `chainId` from `ON_CHANGE_TRADE_PARAMS` and pass it in your next update. Without `chainId`, the update takes the widget to Ethereum.
+
+No event reports the network or the wallet. `ON_CHANGE_TRADE_PARAMS` carries the new trade state. Its `chainId` is the network of the sell token, `1000000001` on Solana.
+
 ### Custom RPC URLs {#rpc-urls}
 
 With your own provider (`standaloneMode: false`), the widget still reads chain data through CoW Swap's RPCs. Use `rpcUrls` to replace them with your own RPC, per network. Requires `@cowprotocol/widget-lib` 5.2.0 or later (`@cowprotocol/widget-react` 3.3.12 or later).
@@ -89,6 +208,7 @@ createCowSwapWidget(container, { params, provider })
 
 - `createCowSwapWidget` and `updateParams` throw if a URL isn't `https`, or if `standaloneMode` isn't explicitly `false`.
 - Networks left out keep CoW Swap's RPCs.
+- For Solana, add an entry under `1000000001`. The widget then uses that URL as its Solana RPC. The Solana entry requires `@cowprotocol/widget-lib` 5.4.0 or later (`@cowprotocol/widget-react` 3.4.0 or later), the first release with Solana in dapp mode.
 - When your RPC fails, some reads, including balances, fall back to Reown's RPC (`rpc.walletconnect.org`), except on Ink, Plasma and Robinhood. Other reads have no fallback.
 - If CoW Swap's balance service is down, the widget polls token balances for the active token lists through your RPC, about every 30 seconds.
 - The URLs are sent in the widget iframe URL and may appear in error reports. Use domain-restricted API keys, not secret ones.

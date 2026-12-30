@@ -13,7 +13,7 @@ Embed CoW Swap’s hosted trading UI instead of building your own form. This qui
 <span id="key-features" />
 <span id="when-to-use-the-widget" />
 
-The host library creates an iframe, passes configuration and relays supported events. The remote application supplies trading, wallet selection and network-dependent capabilities. Installing a host package does not pin the deployed iframe application, prove liquidity, or establish support for every CoW chain/product. The verified path here is an EVM wallet integration; these releases’ Ethereum provider interface does not establish Solana wallet support. Use the [Solana SDK path](/build/solana/quickstart-sdk) for that separately verified integration.
+The host library creates an iframe, passes configuration and relays supported events. The remote application supplies trading, wallet selection and network-dependent capabilities. Installing a host package does not pin the deployed iframe application, prove liquidity, or establish support for every CoW chain/product. The verified path here is an EVM wallet integration. Solana is off by default and needs a later release than the ones pinned here: see [Solana](/cow-protocol/tutorials/widget#solana). To build Solana orders in your own code, use the [Solana SDK path](/build/solana/quickstart-sdk).
 
 ## 1. Install the packages {#installation}
 
@@ -100,6 +100,7 @@ Keep the library’s iframe sandbox, permissions and referrer policy intact. The
 | Parameters disappear on an update | The library takes a complete params object; merge application state before calling it. |
 | Wrong wallet/duplicate provider requests | Use a single selected provider and the remount pattern; see the pinned transport limitation. |
 | Expected chain/product is absent | Verify the deployed widget/configurator, actual token/network availability and selected trade mode; SDK enum membership alone is not evidence. |
+| Solana is missing from the network selector | Set `enableSolana: true` with `@cowprotocol/widget-lib` 5.0.0 or later. With `standaloneMode: false`, use 5.4.0 or later (`@cowprotocol/widget-react` 3.4.0 or later). See [Solana](/cow-protocol/tutorials/widget#solana). |
 
 ## Continue {#next-steps}
 

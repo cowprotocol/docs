@@ -57,6 +57,7 @@ export const evmOrderBooks = [
 export const linea = { name: 'Linea', chainId: 59144, apiPath: '/linea', status: 'removed' }
 
 export const solana = {
+  chainId: 1000000001,
   path: '/solana',
   settlementPrograms: {
     prod: 'Moook87DzJ25dELx3LXJ3dnu5a4ERVFwKo1PWWF4p7Y',

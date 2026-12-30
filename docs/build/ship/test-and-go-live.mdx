@@ -13,6 +13,8 @@ Open your host’s Widget at desktop and phone widths. First, render it without 
 
 Before launch, verify your actual allowed frame origin/CSP, network access, sizing, accessible labels, product/chain availability, parameter updates, wallet-provider replacement and cleanup. Review the pinned transport's [duplicate-RPC/residual-listener limitation](/build/widget/events-and-wallet-provider#verified-release-limitation); the example remounts for provider changes rather than using raw in-place replacement. Keep Partner fees explicit and follow the [canonical policy](/governance/fees/partner-fee) if enabling one.
 
+If you set `enableSolana: true`, also check the [Solana path](/cow-protocol/tutorials/widget#solana): Solana appears in the network selector, the Solana token selectors are populated when you pass your own token lists, and a configured partner fee has a Solana recipient. In dapp mode, confirm the widget trades from the account your `solanaProvider` returns and that passing the same `solanaProvider` object again does not reload the iframe, while a different object does. Solana listed without a connected account means the `solanaProvider` is missing, or its `connect()` rejected or returned no eligible account.
+
 A rendered widget is not evidence of quote availability or settlement. Any funded approval/signing/trade acceptance test needs the wallet owner's separate explicit consent and recorded results.
 
 

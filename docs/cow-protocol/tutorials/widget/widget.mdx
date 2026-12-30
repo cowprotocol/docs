@@ -8,7 +8,7 @@ import CodeBlock from '@theme/CodeBlock';
 import configSource from '!!raw-loader!@site/static/code-examples/widget/src/config.ts';
 import domSource from '!!raw-loader!@site/static/code-examples/widget/src/dom.ts';
 
-Start with [Embed the widget](/cow-protocol/integrate/widget). This guide reuses the pinned, compiled configuration; the exhaustive parameter/event tables now live in [Widget parameters](/reference/sdks/widget-parameters). It covers the EVM widget path, not every network or capability available elsewhere in CoW Protocol.
+Start with [Embed the widget](/cow-protocol/integrate/widget). This guide reuses the pinned, compiled configuration; the exhaustive parameter/event tables now live in [Widget parameters](/reference/sdks/widget-parameters). Its examples use Ethereum; [Solana](#solana) lists what differs there. It does not cover every network or capability available elsewhere in CoW Protocol.
 
 ## App key
 
@@ -31,6 +31,8 @@ Deprecated width/height declarations mention 450px/640px, but this release does 
 ### Token lists {#tokenlists}
 
 Use `tokenLists` for lists available to both selectors, or `sellTokenLists`/`buyTokenLists` for side-specific lists. The side lists also contribute to the globally enabled list set; they are not independent security boundaries. Provide trusted HTTPS token-list URLs following the [token-list standard](https://tokenlists.org/). A token’s appearance in a list does not establish supported transfer behavior or liquidity.
+
+Passing any of these lists replaces the widget’s default lists instead of adding to them. A widget with `enableSolana: true` therefore needs a Solana list, or its Solana token selectors stay empty. The widget’s own default Solana lists are `https://files.cow.fi/token-lists/CowSwap.1000000001.json` and `https://files.cow.fi/token-lists/CoinGeckoRwa.1000000001.json`.
 
 ### Token metadata {#customtokens}
 
@@ -77,9 +79,40 @@ In the [widget configurator](https://widget.cow.fi), set it under Tokens → "Pr
 
 ### Directional blocked pairs {#token-pair-constraints}
 
-**`tokenPairConstraints` forbids the listed sell → buy combinations.** It is not a pair allowlist and does not lock the widget to only those pairs. The contract addresses are matched case-insensitively with their chain IDs; reverse direction needs a separate entry. Both the published type and official frontend validator agree on this behavior.
+**`tokenPairConstraints` forbids the listed sell → buy combinations.** It is not a pair allowlist and does not lock the widget to only those pairs. EVM contract addresses are matched case-insensitively with their chain IDs; Solana mint addresses must match exactly. Reverse direction needs a separate entry. Both the published type and official frontend validator agree on this behavior.
 
 The compiled example blocks USDC → DAI. It does not block DAI → USDC. To narrow choices, use the side-selector filters and verify all relevant paths in the live UI; do not treat a client setting as an authorization rule.
+
+## Solana {#solana}
+
+Solana is off by default. Set `enableSolana: true` to add it to the widget’s networks. In standalone mode the user connects a Solana wallet inside the widget. Requires `@cowprotocol/widget-lib` 5.0.0 or later (`@cowprotocol/widget-react` 3.3.10 or later).
+
+```typescript
+import { createCowSwapWidget, type CowSwapWidgetParams } from '@cowprotocol/widget-lib'
+
+const container = document.getElementById('cow-swap')
+if (!container) throw new Error('Missing CoW Swap container')
+
+const params: CowSwapWidgetParams = {
+  appCode: 'your-app',
+  enableSolana: true,
+  chainId: 1000000001, // Solana; omit to open on Ethereum
+}
+
+createCowSwapWidget(container, { params })
+```
+
+- Solana’s `chainId` is `1000000001` (`SupportedChainId.SOLANA` in `@cowprotocol/cow-sdk`). Use it wherever a parameter is keyed by network.
+- Solana supports swap and limit orders. TWAP is unavailable: its tab is disabled on Solana.
+- A cross-chain swap cannot sell from Solana.
+- For `sell.asset` and `buy.asset`, use the token mint address or a symbol. Several tokens can share a symbol, so prefer the mint address. Mint addresses are case-sensitive.
+- If you pass [token lists](#tokenlists), include a Solana list. Your lists replace the defaults.
+- A [partner fee](#partner-fee) on Solana needs a Solana recipient.
+- Changing `enableSolana` with `updateParams` reloads the widget iframe, which discards a trade in progress.
+
+With your own wallet provider (`standaloneMode: false`), the widget also needs your Solana wallet. See [Solana wallet in dapp mode](/build/widget/events-and-wallet-provider#solana-wallet) and [Switching between Solana and EVM networks](/build/widget/events-and-wallet-provider#solana-network-switch).
+
+If Solana does not behave as expected, see [Solana in the Widget](/build/ship/troubleshooting#widget-solana).
 
 ## Slippage configuration
 
@@ -112,6 +145,25 @@ Fee calculation, payment terms and limits belong to [Partner fees](/governance/f
 <span id="recipient" />
 
 The type supports `FlexibleConfig<T>` for `bps` and recipient, including per-chain and per-trade-type values; [the reference](/reference/sdks/widget-parameters#supporting-types) gives the exact shape. An event-driven fee update must handle missing tokens in partial trade-parameter events, retain complete params and avoid update loops. Use a nonzero fee recipient and pass the complete widget params when updating fees.
+
+### Recipient on Solana {#partner-fee-solana}
+
+`recipient` is an EVM address on EVM chains and a base58 public key on Solana. The widget resolves the recipient for the network of each trade. If the resolved value is a valid address of the other kind, the trade carries no partner fee. A single EVM recipient therefore charges nothing on Solana, and a single Solana recipient charges nothing on EVM chains. A value that is neither an EVM address nor a base58 Solana public key fails validation. The widget then shows a configuration error screen with the validation message instead of the trade form, on every network. To charge on both, key the recipient by network:
+
+```typescript
+import type { CowSwapWidgetParams } from '@cowprotocol/widget-lib'
+
+const partnerFee: CowSwapWidgetParams['partnerFee'] = {
+  bps: 50,
+  recipient: {
+    1: '0x2222222222222222222222222222222222222222', // Ethereum
+    42161: '0x2222222222222222222222222222222222222222', // Arbitrum One
+    1000000001: 'YourSolanaRecipientPublicKey', // Solana, base58
+  },
+}
+```
+
+Replace the placeholders with your own addresses. `'YourSolanaRecipientPublicKey'` is not a valid public key, so the widget shows the configuration error if you leave it in. A network left out of the map has no recipient, so trades there carry no partner fee.
 
 ## Other customization {#customization}
 

@@ -56,6 +56,8 @@ For conditional orders on Sepolia, the published ComposableCoW at `0xfdaFc9d1902
 
 Both environments use mainnet-beta with real tokens and SOL. Select the same environment in the SDK and order-book client. Verify the settlement program and versioned state, delegate and buffer configuration using your installed SDK. The versioned settlement state PDA is the token delegate.
 
+The SDK and the Widget identify Solana by chain ID `1000000001` (`SupportedChainId.SOLANA`). It is a CoW SDK identifier, not a Solana cluster ID.
+
 | Environment | API base | Settlement program | CoW Explorer |
 | --- | --- | --- | --- |
 | Production (`prod`) | `https://api.cow.fi/solana` | `Moook87DzJ25dELx3LXJ3dnu5a4ERVFwKo1PWWF4p7Y` | [Production](https://explorer.cow.fi/solana) |
